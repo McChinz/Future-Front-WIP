@@ -3,6 +3,24 @@ extends RefCounted
 
 const DATA = {
  "version": 2,
+ "categories": [
+  "ar",
+  "smg",
+  "lmg",
+  "shotgun",
+  "dmr",
+  "sniper",
+  "pistol"
+ ],
+ "category_names": {
+  "ar": "Assault Rifles",
+  "smg": "SMGs",
+  "lmg": "LMGs",
+  "shotgun": "Shotguns",
+  "dmr": "Marksman Rifles",
+  "sniper": "Sniper Rifles",
+  "pistol": "Pistols"
+ },
  "weapons": [
   {
    "id": "m4",
@@ -37,7 +55,9 @@ const DATA = {
     "stock",
     "ammo",
     "finish"
-   ]
+   ],
+   "desc": "The M4 Carbine's versatility makes it a force to be reckoned with. Light, accurate and endlessly customizable.",
+   "category": "Assault Rifles"
   },
   {
    "id": "vector",
@@ -72,7 +92,9 @@ const DATA = {
     "stock",
     "ammo",
     "finish"
-   ]
+   ],
+   "desc": "Its delayed-blowback system tames recoil, so it can lay down a blistering rate of fire up close.",
+   "category": "SMGs"
   },
   {
    "id": "m870",
@@ -107,7 +129,9 @@ const DATA = {
     "stock",
     "ammo",
     "finish"
-   ]
+   ],
+   "desc": "A pump-action workhorse. Devastating inside ten meters.",
+   "category": "Shotguns"
   },
   {
    "id": "ak74",
@@ -142,7 +166,9 @@ const DATA = {
     "stock",
     "ammo",
     "finish"
-   ]
+   ],
+   "desc": "A rugged 5.45 mm rifle with punchy damage and a sharp recoil kick.",
+   "category": "Assault Rifles"
   },
   {
    "id": "rpk",
@@ -177,7 +203,9 @@ const DATA = {
     "stock",
     "ammo",
     "finish"
-   ]
+   ],
+   "desc": "Its long, heavy barrel and big magazine let you keep up the pressure.",
+   "category": "LMGs"
   },
   {
    "id": "mp5",
@@ -212,7 +240,9 @@ const DATA = {
     "stock",
     "ammo",
     "finish"
-   ]
+   ],
+   "desc": "The classic close-quarters SMG: smooth, controllable and accurate.",
+   "category": "SMGs"
   },
   {
    "id": "m14",
@@ -247,7 +277,9 @@ const DATA = {
     "stock",
     "ammo",
     "finish"
-   ]
+   ],
+   "desc": "A semi-auto battle rifle in a modern chassis that hits hard at range.",
+   "category": "Marksman Rifles"
   },
   {
    "id": "scarh",
@@ -282,7 +314,9 @@ const DATA = {
     "stock",
     "ammo",
     "finish"
-   ]
+   ],
+   "desc": "A 7.62 mm battle rifle with heavy damage per shot and a modular monolithic rail.",
+   "category": "Assault Rifles"
   },
   {
    "id": "l115",
@@ -317,7 +351,9 @@ const DATA = {
     "stock",
     "ammo",
     "finish"
-   ]
+   ],
+   "desc": "A bolt-action .338 sniper rifle. One body shot downs a target at almost any range.",
+   "category": "Sniper Rifles"
   },
   {
    "id": "p90",
@@ -352,7 +388,9 @@ const DATA = {
     "stock",
     "ammo",
     "finish"
-   ]
+   ],
+   "desc": "A bullpup PDW with a 50-round magazine mounted on top.",
+   "category": "SMGs"
   },
   {
    "id": "aa12",
@@ -387,7 +425,9 @@ const DATA = {
     "stock",
     "ammo",
     "finish"
-   ]
+   ],
+   "desc": "A fully automatic shotgun with surprisingly manageable recoil.",
+   "category": "Shotguns"
   },
   {
    "id": "m1911",
@@ -420,7 +460,9 @@ const DATA = {
     "magazine",
     "ammo",
     "finish"
-   ]
+   ],
+   "desc": "The classic .45 sidearm, with heavy stopping power.",
+   "category": "Pistols"
   },
   {
    "id": "glock18",
@@ -453,7 +495,9 @@ const DATA = {
     "magazine",
     "ammo",
     "finish"
-   ]
+   ],
+   "desc": "A select-fire Glock that empties its magazine in a blink.",
+   "category": "Pistols"
   },
   {
    "id": "deagle",
@@ -486,7 +530,9 @@ const DATA = {
     "magazine",
     "ammo",
     "finish"
-   ]
+   ],
+   "desc": "A massive .50 AE hand cannon.",
+   "category": "Pistols"
   }
  ],
  "attachments": [

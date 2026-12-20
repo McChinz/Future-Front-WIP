@@ -137,6 +137,38 @@ func _unhandled_input(event: InputEvent) -> void:
 		_close_picker()
 		get_viewport().set_input_as_handled()
 		return
+	if current == "loadout":
+		if event.is_action_pressed("ui_cancel") and dropdown != null and is_instance_valid(dropdown):
+			_close_dropdown()
+			get_viewport().set_input_as_handled()
+			return
+		var dir := 0
+		if event.is_action_pressed("spec_prev"):
+			dir = -1
+		elif event.is_action_pressed("spec_next"):
+			dir = 1
+		if dir != 0:
+			var lsx: Array = Game.save["loadouts"]
+			var n := lsx.size()
+			Game.save["active_loadout"] = (int(Game.save["active_loadout"]) + dir + n) % n
+			Game.save_game()
+			Game.sfx("ui_select", -6.0)
+			show_loadout()
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("ui_modify"):
+			var f := get_viewport().gui_get_focus_owner()
+			for k in card_buttons.keys():
+				if card_buttons[k] == f and str(k) != "equipment" and Game.loadout_gun(str(k)) != "":
+					show_customize(Game.loadout_gun(str(k)))
+					get_viewport().set_input_as_handled()
+					return
+	if event.is_action_pressed("ui_cancel") and (current == "customize" or current == "weaponselect"):
+		Game.sfx("ui_move", -6.0, 0.8)
+		Game.save_game()
+		show_loadout()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("ui_cancel") and current != "main" and current != "results":
 		Game.sfx("ui_move", -6.0, 0.8)
 		Game.save_game()
@@ -201,6 +233,8 @@ func show_main() -> void:
 	right.add_child(sp2)
 	for slot: String in ["primary", "secondary"]:
 		var gid := Game.loadout_gun(slot)
+		if gid == "":
+			continue
 		var v := _panel(right)
 		var gl := Game.gun_level(gid)
 		_lbl(v, "%s   -   %s" % [slot.to_upper(), Game.weapons[gid]["name"]], 32, Color(1, 1, 1))
@@ -226,55 +260,452 @@ func _deploy() -> void:
 
 
 # ------------------------------------------------------------------ loadout
+const SEG_ON := Color(0.95, 0.74, 0.2)
+const SEG_OFF := Color(0.16, 0.16, 0.17)
+var info_box: VBoxContainer = null
+var dropdown: VBoxContainer = null
+var dropdown_slot: String = ""
+var card_buttons: Dictionary = {}
+var soldier_root: Node3D = null
+var preview_cache: Dictionary = {}
+var select_slot: String = ""
+var select_cat: String = ""
+var select_info: VBoxContainer = null
+var select_prev: Dictionary = {}
+var custom_prev: Dictionary = {}
+var _t: float = 0.0
+
+
+func _process(dt: float) -> void:
+	_t += dt
+	if soldier_root != null and is_instance_valid(soldier_root):
+		soldier_root.rotation.y = sin(_t * 0.5) * 0.5 - 0.35
+
+
+# ------------------------------------------------------------------ 3D previews (own worlds)
+func _preview(size: Vector2) -> Dictionary:
+	var c := SubViewportContainer.new()
+	c.stretch = true
+	c.custom_minimum_size = size
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vp := SubViewport.new()
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.size = Vector2i(int(size.x), int(size.y))
+	vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	c.add_child(vp)
+	var world := Node3D.new()
+	vp.add_child(world)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.6, 0.62, 0.66)
+	env.ambient_light_energy = 0.7
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var we := WorldEnvironment.new()
+	we.environment = env
+	world.add_child(we)
+	var key := DirectionalLight3D.new()
+	key.rotation_degrees = Vector3(-35, 40, 0)
+	key.light_energy = 1.6
+	world.add_child(key)
+	var rim := DirectionalLight3D.new()
+	rim.rotation_degrees = Vector3(-15, -140, 0)
+	rim.light_energy = 1.0
+	world.add_child(rim)
+	var cam := Camera3D.new()
+	cam.fov = 26.0
+	world.add_child(cam)
+	cam.current = true
+	var holder := Node3D.new()
+	world.add_child(holder)
+	return {"container": c, "vp": vp, "cam": cam, "holder": holder, "world": world}
+
+
+func _show_gun(prev: Dictionary, gid: String, side: bool = true) -> void:
+	var holder: Node3D = prev["holder"]
+	for ch in holder.get_children():
+		ch.queue_free()
+	if gid == "" or not GunModel.has_model(gid):
+		return
+	var st := Game.compute_stats(gid)
+	var d := GunModel.build(gid, st["atts"], st["finish"], Color.WHITE, false)
+	holder.add_child(d["node"])
+	var cam: Camera3D = prev["cam"]
+	var pistol := str(Game.weapons[gid]["cls"]) == "pistol"
+	var span := 0.42 if pistol else 1.05
+	var cz := -0.02 if pistol else -0.12
+	if side:
+		cam.position = Vector3(span * 1.25, span * 0.10, cz + span * 0.18)
+	else:
+		cam.position = Vector3(span * 0.95, span * 0.24, cz + span * 0.45)
+	cam.look_at(Vector3(0, -0.035 if not pistol else -0.03, cz), Vector3.UP)
+
+
+func _seg_bar(parent: Node, title: String, v: float) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	parent.add_child(row)
+	var l := _lbl(row, title, 22, Color(0.85, 0.86, 0.9))
+	l.custom_minimum_size = Vector2(170, 0)
+	var n := clampi(roundi(v * 10.0), 0, 10)
+	for i: int in 10:
+		var r := ColorRect.new()
+		r.custom_minimum_size = Vector2(30, 12)
+		r.color = SEG_ON if i < n else SEG_OFF
+		row.add_child(r)
+
+
+func _weapon_info(parent: VBoxContainer, gid: String, slot_title: String) -> void:
+	for c in parent.get_children():
+		c.queue_free()
+	if gid == "":
+		_lbl(parent, slot_title, 30, ACCENT)
+		_lbl(parent, "Empty slot. Press A and choose Swap to pick a weapon.", 24)
+		return
+	var w: Dictionary = Game.weapons[gid]
+	var bar := PanelContainer.new()
+	bar.add_theme_stylebox_override("panel", _sb(Color(0.85, 0.86, 0.88, 0.95), Color(0, 0, 0, 0), 0))
+	parent.add_child(bar)
+	_lbl(bar, Game.category_name(str(w["cls"])), 30, Color(0.1, 0.1, 0.12))
+	var box := _panel(parent)
+	_lbl(box, str(w["name"]), 32, Color(1, 1, 1))
+	var dl := _lbl(box, str(w.get("desc", "")), 22, Color(0.8, 0.81, 0.85))
+	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dl.custom_minimum_size = Vector2(600, 0)
+	var s := Game.compute_stats(gid)
+	_seg_bar(box, "Damage", float(s["damage"]) * float(s["pellets"]) / 110.0)
+	_seg_bar(box, "Accuracy", 1.0 - float(s["ads_spread"]) / 1.2 - float(s["recoil"]) / 9.0)
+	_seg_bar(box, "Hip Fire", 1.0 - float(s["hip_spread"]) / 9.0)
+	_seg_bar(box, "Range", (float(s["range"]) + float(s["max_range"])) * 0.5 / 160.0)
+	_seg_bar(box, "Rate of Fire", float(s["rpm"]) / 1100.0)
+	_seg_bar(box, "Mobility", (float(s["move"]) - 0.8) / 0.3)
+	_lbl(box, "Gun Level %d   |   Challenges %d/%d   |   Mag %d" % [Game.gun_level(gid), Game.challenges_done(gid), Game.challenges.size(), int(s["mag"])], 20, ACCENT)
+	var parts: Array = []
+	for aid in Game.equipped_atts(gid):
+		var a: Dictionary = Game.attachments[aid]
+		if int(a.get("price", 0)) > 0 or str(a.get("challenge", "")) != "":
+			parts.append(str(a["name"]))
+	var al := _lbl(box, ("Attachments: " + ", ".join(PackedStringArray(parts))) if parts.size() > 0 else "No attachments", 20, Color(0.7, 0.72, 0.76))
+	al.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	al.custom_minimum_size = Vector2(600, 0)
+
+
+# ------------------------------------------------------------------ loadout overview
 func show_loadout() -> void:
 	current = "loadout"
+	dropdown = null
+	_clear()
+	card_buttons.clear()
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 12)
+	content.add_child(outer)
+	# loadout tabs
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	outer.add_child(tabs)
+	_tab_label(tabs, "LB", false)
+	var ls: Array = Game.save["loadouts"]
+	for i: int in ls.size():
+		_tab_label(tabs, "Loadout %02d" % (i + 1), i == int(Game.save["active_loadout"]))
+	_tab_label(tabs, "RB", false)
+	var spc := Control.new()
+	spc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.add_child(spc)
+	credits_lbl = _lbl(tabs, "CREDITS  " + _cr(Game.credits()), 26, Color(0.55, 0.9, 0.55))
+
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 24)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(h)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 10)
+	h.add_child(left)
+	var first: Button = null
+	for slot: String in ["primary", "secondary", "equipment"]:
+		var b := _card(left, slot)
+		if first == null:
+			first = b
+	info_box = VBoxContainer.new()
+	info_box.custom_minimum_size = Vector2(640, 0)
+	info_box.add_theme_constant_override("separation", 8)
+	h.add_child(info_box)
+	# soldier preview
+	var sp := _preview(Vector2(520, 760))
+	h.add_child(sp["container"])
+	_build_soldier(sp)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 30)
+	outer.add_child(foot)
+	for t: String in ["A  Select", "X  Modify", "B  Exit", "LB / RB  Switch loadout"]:
+		_lbl(foot, t, 22, Color(0.8, 0.82, 0.86))
+	_focus_first(first)
+
+
+func _tab_label(parent: Node, txt: String, active: bool) -> void:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _sb(Color(0.85, 0.86, 0.88, 0.95) if active else Color(0.1, 0.11, 0.13, 0.9), Color(1, 1, 1, 0.1), 2))
+	parent.add_child(p)
+	_lbl(p, txt, 24, Color(0.1, 0.1, 0.12) if active else Color(0.85, 0.86, 0.9))
+
+
+func _card(parent: Node, slot: String) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(520, 230)
+	parent.add_child(b)
+	card_buttons[slot] = b
+	var gid := Game.loadout_gun(slot) if slot != "equipment" else ""
+	if slot != "equipment":
+		var pv := _preview(Vector2(500, 200))
+		var cont: Control = pv["container"]
+		cont.position = Vector2(10, 6)
+		cont.size = Vector2(500, 200)
+		b.add_child(cont)
+		_show_gun(pv, gid, true)
+	var titles := {"primary": "Primary Weapon", "secondary": "Secondary Weapon", "equipment": "Equipment"}
+	var title: String = titles[slot]
+	var tl := _lbl(b, title, 22, Color(0.85, 0.86, 0.9))
+	tl.position = Vector2(16, 196)
+	var name_txt := "Empty"
+	if slot == "equipment":
+		name_txt = "Frag Grenade x%d" % Game.max_grenades()
+		var gl := _lbl(b, "FRAG", 64, Color(0.4, 0.45, 0.35))
+		gl.position = Vector2(170, 60)
+	elif gid != "":
+		name_txt = str(Game.weapons[gid]["name"])
+	var nl := _lbl(b, name_txt, 24, Color(1, 1, 1))
+	nl.position = Vector2(300, 196)
+	b.focus_entered.connect(func() -> void: _on_card_focus(slot))
+	b.pressed.connect(func() -> void: _open_dropdown(slot))
+	return b
+
+
+func _on_card_focus(slot: String) -> void:
+	Game.sfx("ui_move", -10.0)
+	if slot == "equipment":
+		for c in info_box.get_children():
+			c.queue_free()
+		var bar := PanelContainer.new()
+		bar.add_theme_stylebox_override("panel", _sb(Color(0.85, 0.86, 0.88, 0.95), Color(0, 0, 0, 0), 0))
+		info_box.add_child(bar)
+		_lbl(bar, "Equipment", 30, Color(0.1, 0.1, 0.12))
+		var box := _panel(info_box)
+		_lbl(box, "Frag Grenade", 32)
+		var dl := _lbl(box, "Cookable fragmentation grenade. Thrown with R1. You carry 1, or 2 from Rank 12.", 22, Color(0.8, 0.81, 0.85))
+		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dl.custom_minimum_size = Vector2(600, 0)
+		_seg_bar(box, "Damage", 0.9)
+		_seg_bar(box, "Radius", 0.6)
+		return
+	_weapon_info(info_box, Game.loadout_gun(slot), "Primary Weapon" if slot == "primary" else "Secondary Weapon")
+
+
+func _build_soldier(prev: Dictionary) -> void:
+	var holder: Node3D = prev["holder"]
+	var cam: Camera3D = prev["cam"]
+	cam.fov = 30.0
+	cam.position = Vector3(1.3, 1.25, -2.9)
+	cam.look_at(Vector3(0.0, 0.92, 0.0), Vector3.UP)
+	soldier_root = Node3D.new()
+	holder.add_child(soldier_root)
+	var meshes := GunModel.soldier_meshes(Color(0.24, 0.32, 0.44), Color(0.20, 0.23, 0.24))
+	for k in meshes.keys():
+		var mi := MeshInstance3D.new()
+		mi.mesh = meshes[k]
+		if str(k) != "upper":
+			mi.position = Vector3(0, 0.9, 0)
+		soldier_root.add_child(mi)
+	var gid := Game.loadout_gun("primary")
+	if gid == "":
+		gid = Game.loadout_gun("secondary")
+	if gid != "" and GunModel.has_model(gid):
+		var st := Game.compute_stats(gid)
+		var d := GunModel.build(gid, st["atts"], st["finish"], Color.WHITE, false)
+		var g: Node3D = d["node"]
+		var grip := GunModel._vec(GunModel.gun_meta(gid).get("grip", [0, -0.08, 0.07]))
+		g.position = GunModel.soldier_hand() - grip
+		soldier_root.add_child(g)
+
+
+func _open_dropdown(slot: String) -> void:
+	if slot == "equipment":
+		Game.sfx("empty")
+		return
+	Game.sfx("ui_select", -6.0)
+	if dropdown != null and is_instance_valid(dropdown):
+		dropdown.queue_free()
+	dropdown_slot = slot
+	var card: Button = card_buttons[slot]
+	dropdown = VBoxContainer.new()
+	dropdown.add_theme_constant_override("separation", 4)
+	add_child(dropdown)
+	dropdown.position = card.global_position + Vector2(card.size.x - 230, 30)
+	var b1 := _btn(dropdown, "Customize", func() -> void: _dd("customize"), 240.0, 54.0)
+	_btn(dropdown, "Swap", func() -> void: _dd("swap"), 240.0, 54.0)
+	_btn(dropdown, "Remove", func() -> void: _dd("remove"), 240.0, 54.0)
+	_focus_first(b1)
+
+
+func _close_dropdown() -> void:
+	if dropdown != null and is_instance_valid(dropdown):
+		dropdown.queue_free()
+	dropdown = null
+	if card_buttons.has(dropdown_slot):
+		_focus_first(card_buttons[dropdown_slot])
+
+
+func _dd(action: String) -> void:
+	var slot := dropdown_slot
+	if dropdown != null and is_instance_valid(dropdown):
+		dropdown.queue_free()
+	dropdown = null
+	if action == "customize":
+		var gid := Game.loadout_gun(slot)
+		if gid == "":
+			show_weapon_select(slot)
+		else:
+			show_customize(gid)
+	elif action == "swap":
+		show_weapon_select(slot)
+	else:
+		var other := "secondary" if slot == "primary" else "primary"
+		if Game.loadout_gun(other) == "":
+			Game.sfx("empty")
+			_close_dropdown()
+			return
+		Game.set_loadout_gun(slot, "")
+		Game.sfx("ui_move", -4.0, 0.7)
+		show_loadout()
+		_focus_first(card_buttons[slot])
+
+
+# ------------------------------------------------------------------ weapon selection with category filters
+func show_weapon_select(slot: String) -> void:
+	current = "weaponselect"
+	select_slot = slot
 	_clear()
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 12)
 	content.add_child(outer)
-	_lbl(outer, "LOADOUT", 56, Color(1, 1, 1))
+	_lbl(outer, "SELECT %s WEAPON" % slot.to_upper(), 48, Color(1, 1, 1))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 26)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(h)
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(560, 0)
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.follow_focus = true
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	h.add_child(sc)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 4)
+	sc.add_child(list)
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 8)
+	h.add_child(right)
+	select_prev = _preview(Vector2(760, 300))
+	right.add_child(select_prev["container"])
+	select_info = VBoxContainer.new()
+	select_info.add_theme_constant_override("separation", 8)
+	right.add_child(select_info)
+	var cats: Array = ["pistol"] if slot == "secondary" else ["ar", "smg", "lmg", "shotgun", "dmr", "sniper"]
+	var cur_gid := Game.loadout_gun(slot)
+	if select_cat == "" or not cats.has(select_cat):
+		select_cat = str(Game.weapons[cur_gid]["cls"]) if cur_gid != "" else str(cats[0])
+	var focus_btn: Button = null
+	for cat in cats:
+		var c := str(cat)
+		var hb := Button.new()
+		hb.text = ("v  " if c == select_cat else ">  ") + Game.category_name(c)
+		hb.custom_minimum_size = Vector2(540, 48)
+		hb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		hb.add_theme_stylebox_override("normal", _sb(Color(0.85, 0.86, 0.88, 0.95) if c == select_cat else Color(0.14, 0.15, 0.17, 0.92)))
+		if c == select_cat:
+			hb.add_theme_color_override("font_color", Color(0.1, 0.1, 0.12))
+		hb.pressed.connect(_on_cat.bind(c))
+		list.add_child(hb)
+		if c != select_cat:
+			continue
+		for id in Game.weapon_order:
+			var gid := str(id)
+			if str(Game.weapons[gid]["cls"]) != c or str(Game.weapons[gid]["slot"]) != slot:
+				continue
+			var locked := not Game.is_weapon_unlocked(gid)
+			var txt := "      %s" % Game.weapons[gid]["name"]
+			if locked:
+				txt += "      LOCKED  Rank %d" % int(Game.weapons[gid]["unlock"])
+			else:
+				txt += "      Lv %d" % Game.gun_level(gid) + ("      EQUIPPED" if gid == cur_gid else "")
+			var wb := _btn(list, txt, func() -> void: _choose_weapon(gid), 540.0, 46.0)
+			if locked:
+				wb.modulate = Color(0.55, 0.55, 0.58)
+			wb.focus_entered.connect(_on_select_focus.bind(gid))
+			if focus_btn == null or gid == cur_gid:
+				focus_btn = wb
+		if focus_btn == null:
+			focus_btn = hb
+	_focus_first(focus_btn)
+
+
+func _on_cat(c: String) -> void:
+	select_cat = c
+	Game.sfx("ui_select", -6.0)
+	show_weapon_select(select_slot)
+
+
+func _on_select_focus(gid: String) -> void:
+	Game.sfx("ui_move", -10.0)
+	_show_gun(select_prev, gid, false)
+	_weapon_info(select_info, gid, "")
+
+
+func _choose_weapon(gid: String) -> void:
+	if not Game.is_weapon_unlocked(gid):
+		Game.sfx("empty")
+		return
+	Game.set_loadout_gun(select_slot, gid)
+	Game.sfx("ui_select")
+	var slot := select_slot
+	show_loadout()
+	_focus_first(card_buttons[slot])
+
+
+# ------------------------------------------------------------------ customize (gunsmith)
+func show_customize(gid: String) -> void:
+	current = "customize"
+	_clear()
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 10)
+	content.add_child(outer)
 	var hrow := HBoxContainer.new()
 	hrow.add_theme_constant_override("separation", 40)
 	outer.add_child(hrow)
-	_lbl(hrow, "A: equip weapon / open slot      B: back      Gun levels unlock attachments, credits buy them.", 22, Color(0.7, 0.72, 0.76))
+	_lbl(hrow, "CUSTOMIZE", 48, Color(1, 1, 1))
 	credits_lbl = _lbl(hrow, "CREDITS  " + _cr(Game.credits()), 28, Color(0.55, 0.9, 0.55))
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 30)
+	h.add_theme_constant_override("separation", 24)
 	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer.add_child(h)
-
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(560, 0)
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.follow_focus = true
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	h.add_child(scroll)
 	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 8)
-	scroll.add_child(left)
-	var first: Button = null
-	for slot: String in ["primary", "secondary"]:
-		_lbl(left, slot.to_upper(), 26, ACCENT)
-		for id in Game.weapons_for_slot(slot):
-			var gid := str(id)
-			var b := _btn(left, "", func() -> void: _equip(gid), 520.0, 56.0)
-			b.focus_entered.connect(func() -> void: _set_edit(gid))
-			weapon_buttons[gid] = b
-			if first == null or gid == Game.loadout_gun("primary"):
-				if gid == Game.loadout_gun("primary") or first == null:
-					first = b
-	_refresh_weapon_buttons()
-
+	h.add_child(left)
+	custom_prev = _preview(Vector2(620, 330))
+	left.add_child(custom_prev["container"])
+	stats_box = VBoxContainer.new()
+	stats_box.custom_minimum_size = Vector2(620, 0)
+	stats_box.add_theme_constant_override("separation", 8)
+	left.add_child(stats_box)
 	mid_box = VBoxContainer.new()
-	mid_box.custom_minimum_size = Vector2(560, 0)
+	mid_box.custom_minimum_size = Vector2(580, 0)
 	mid_box.add_theme_constant_override("separation", 8)
 	h.add_child(mid_box)
-	stats_box = VBoxContainer.new()
-	stats_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stats_box.add_theme_constant_override("separation", 8)
-	h.add_child(stats_box)
-	_set_edit(Game.loadout_gun("primary"))
-	_focus_first(first)
+	_set_edit(gid)
+	_show_gun(custom_prev, gid, false)
+	for c in mid_box.get_children():
+		if c is Button:
+			_focus_first(c as Control)
+			break
 
 
 func _refresh_weapon_buttons() -> void:
@@ -473,6 +904,8 @@ func _pick(aid: String) -> void:
 	Game.set_att(gid, picker_slot, aid)
 	Game.save_game()
 	_close_picker()
+	if current == "customize" and not custom_prev.is_empty():
+		_show_gun(custom_prev, gid, false)
 
 
 func _close_picker() -> void:

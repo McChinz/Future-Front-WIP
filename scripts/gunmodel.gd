@@ -325,21 +325,17 @@ static func _add_arms(root: Node3D, gm: Dictionary, sleeve: Color, pistol: bool)
 	var sm := StandardMaterial3D.new()
 	sm.albedo_color = sleeve
 	sm.roughness = 1.0
-	if Game.textures.has("concrete"):
-		sm.albedo_texture = Game.textures["concrete"]
-		sm.uv1_triplanar = true
-		sm.uv1_scale = Vector3.ONE * 6.0
 	var gl := StandardMaterial3D.new()
 	gl.albedo_color = Color(0.09, 0.085, 0.08)
 	gl.roughness = 0.85
 	var grip := _vec(gm.get("grip", [0, -0.08, 0.07]))
 	var hand := _vec(gm.get("hand", [0, -0.02, -0.3]))
 	var r_el := Vector3(0.17, -0.25, grip.z + 0.30)
-	_fist(root, grip + Vector3(0.008, 0.01, 0.0), gl, Vector3(0.05, 0.075, 0.06))
+	_fist(root, grip + Vector3(0.008, 0.01, 0.0), gl, Vector3(0.042 if pistol else 0.05, 0.065 if pistol else 0.075, 0.05 if pistol else 0.06))
 	_limb(root, grip + Vector3(0.01, -0.01, 0.02), r_el, 0.028, 0.036, sm)
 	if pistol:
-		var l := grip + Vector3(-0.03, -0.01, -0.005)
-		_fist(root, l, gl, Vector3(0.05, 0.07, 0.06))
+		var l := grip + Vector3(-0.026, -0.012, -0.004)
+		_fist(root, l, gl, Vector3(0.04, 0.06, 0.05))
 		var l_el := Vector3(-0.16, -0.24, l.z + 0.30)
 		_limb(root, l + Vector3(-0.01, -0.01, 0.02), l_el, 0.028, 0.036, sm)
 	else:

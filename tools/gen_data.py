@@ -17,6 +17,23 @@ def w(id, name, slot, cls, unlock, damage, min_damage, rng, max_range, rpm, auto
                 pellets=pellets, headshot=headshot, sound=sound,
                 slots=PRI_SLOTS if slot == "primary" else SEC_SLOTS)
 
+DESCS = {
+    "m4": "The M4 Carbine's versatility makes it a force to be reckoned with. Light, accurate and endlessly customizable.",
+    "vector": "Its delayed-blowback system tames recoil, so it can lay down a blistering rate of fire up close.",
+    "m870": "A pump-action workhorse. Devastating inside ten meters.",
+    "ak74": "A rugged 5.45 mm rifle with punchy damage and a sharp recoil kick.",
+    "rpk": "Its long, heavy barrel and big magazine let you keep up the pressure.",
+    "mp5": "The classic close-quarters SMG: smooth, controllable and accurate.",
+    "m14": "A semi-auto battle rifle in a modern chassis that hits hard at range.",
+    "scarh": "A 7.62 mm battle rifle with heavy damage per shot and a modular monolithic rail.",
+    "l115": "A bolt-action .338 sniper rifle. One body shot downs a target at almost any range.",
+    "p90": "A bullpup PDW with a 50-round magazine mounted on top.",
+    "aa12": "A fully automatic shotgun with surprisingly manageable recoil.",
+    "m1911": "The classic .45 sidearm, with heavy stopping power.",
+    "glock18": "A select-fire Glock that empties its magazine in a blink.",
+    "deagle": "A massive .50 AE hand cannon.",
+}
+CATS = {"ar": "Assault Rifles", "smg": "SMGs", "lmg": "LMGs", "shotgun": "Shotguns", "dmr": "Marksman Rifles", "sniper": "Sniper Rifles", "pistol": "Pistols"}
 WEAPONS = [
     w("m4", "M4 Carbine", "primary", "ar", 1, 28, 20, 40, 85, 780, True, 30, 4, 2.1, 4.0, 0.25, 0.9, 0.22, 0.95, 1.25, "ar_shot"),
     w("vector", "Vector SMG", "primary", "smg", 1, 22, 14, 18, 45, 1050, True, 25, 5, 1.8, 3.0, 0.45, 0.65, 0.16, 1.03, 1.15, "smg_shot"),
@@ -135,7 +152,9 @@ Zero Atlas Banshee Cutter Drifter Ember Flint Gator Hollow Icarus Jackal Knox La
 Torch Union Vex Wasp Axel Bandit Crow Diesel Edge Fury Gauge Husk Ivory Jolt Kestrel Locust Mongrel Night Orbit""".split()
 
 CHALLENGES = [dict(id=c[0], name=c[1], desc=c[2].format(g=c[3]), goal=c[3], level=c[4], finish=c[5]) for c in [('longshot', 'Marksman', 'Get {g} kills from 50 m or more', 10, 3, 'fin_tan', 'Desert Tan', '#8a7550'), ('headshot', 'Headhunter', 'Get {g} headshot kills', 15, 5, 'fin_olive', 'Olive Drab', '#4c5a3a'), ('jetkill', 'Sky Hunter', 'Get {g} kills while flying on your jetpack', 5, 8, 'fin_urban', 'Urban Grey', '#6f747a'), ('wallkill', 'Wall Runner', 'Get {g} kills while wall running', 3, 11, 'fin_woodland', 'Woodland', '#5d6a3e'), ('cqb', 'Close Quarters', 'Get {g} kills within 8 m', 15, 14, 'fin_arctic', 'Arctic White', '#d5d9dc'), ('hipfire', 'Hip Shooter', 'Get {g} kills without aiming down sights', 15, 17, 'fin_crimson', 'Crimson', '#7a1f1f'), ('double', 'Double Down', 'Get {g} double kills (2 kills within 3 s)', 5, 20, 'fin_carbon', 'Carbon', '#2e3238'), ('above', 'Death From Above', 'Get {g} kills on enemies at least 6 m below you', 5, 24, 'fin_cobalt', 'Cobalt', '#2a4a7a'), ('antiair', 'Anti-Air', 'Get {g} kills on enemies in mid-air', 5, 28, 'fin_damascus', 'Damascus Steel', '#8d9298'), ('clutch', 'Clutch', 'Get {g} kills with less than 35 health', 5, 32, 'fin_obsidian', 'Obsidian', '#0d0d10')]]
-DATA = dict(version=2, weapons=WEAPONS, attachments=ATTACHMENTS, challenges=CHALLENGES, bot_names=BOT_NAMES)
+for _w in WEAPONS:
+    _w["desc"] = DESCS.get(_w["id"], ""); _w["category"] = CATS[_w["cls"]]
+DATA = dict(version=2, categories=["ar", "smg", "lmg", "shotgun", "dmr", "sniper", "pistol"], category_names=CATS, weapons=WEAPONS, attachments=ATTACHMENTS, challenges=CHALLENGES, bot_names=BOT_NAMES)
 
 os.makedirs(os.path.join(PROJ, "scripts"), exist_ok=True)
 with open(os.path.join(PROJ, "scripts", "game_data.gd"), "w") as f:

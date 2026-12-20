@@ -309,6 +309,9 @@ func default_save() -> Dictionary:
 		"owned": {},
 		"chal": {},
 		"loadout": {"primary": "m4", "secondary": "m1911", "att": {}},
+		"loadouts": [{"primary": "m4", "secondary": "m1911"}, {"primary": "vector", "secondary": "m1911"},
+			{"primary": "m870", "secondary": "m1911"}, {"primary": "m4", "secondary": "m1911"}],
+		"active_loadout": 0,
 		"settings": {"sens": 1.0, "invert_y": false, "aim_assist": true, "difficulty": 1, "fov": 80.0,
 			"render_scale": 1.0, "volume": 0.8, "shadows": true, "bumper_fire": false, "assist_strength": 0.6},
 		"stats": {"matches": 0, "wins": 0, "kills": 0, "deaths": 0, "headshots": 0, "best_kills": 0},
@@ -551,11 +554,32 @@ func equipped_atts(gun_id: String) -> Array:
 	return out
 
 
+func active_loadout() -> Dictionary:
+	var ls: Array = save["loadouts"]
+	var i := clampi(int(save.get("active_loadout", 0)), 0, ls.size() - 1)
+	return ls[i]
+
+
+## "" means the slot was removed by the player.
 func loadout_gun(slot: String) -> String:
-	var id := str(save["loadout"].get(slot, ""))
+	var lo := active_loadout()
+	if lo.has(slot) and str(lo[slot]) == "":
+		return ""
+	var id := str(lo.get(slot, ""))
 	if weapons.has(id) and is_weapon_unlocked(id) and str(weapons[id]["slot"]) == slot:
 		return id
 	return str(weapons_for_slot(slot)[0])
+
+
+func set_loadout_gun(slot: String, gid: String) -> void:
+	active_loadout()[slot] = gid
+	save_game()
+
+
+func category_name(cls: String) -> String:
+	var names := {"ar": "Assault Rifles", "smg": "SMGs", "lmg": "LMGs", "shotgun": "Shotguns", "dmr": "Marksman Rifles",
+		"sniper": "Sniper Rifles", "pistol": "Pistols"}
+	return str(names.get(cls, cls))
 
 
 ## Final weapon stats after attachments. Pass att_ids=null to use the saved loadout.
@@ -776,6 +800,7 @@ func setup_input() -> void:
 	_set_action("pause", [_key(KEY_ESCAPE), _key(KEY_P), _jb(JOY_BUTTON_START)])
 	_set_action("scoreboard", [_key(KEY_TAB), _jb(JOY_BUTTON_BACK)])
 	_set_action("fast_forward", [_key(KEY_F), _jb(JOY_BUTTON_Y)])
+	_set_action("ui_modify", [_key(KEY_X), _jb(JOY_BUTTON_X)])
 	# Make sure menus work with the controller.
 	_add_events("ui_accept", [_jb(JOY_BUTTON_A)])
 	_add_events("ui_cancel", [_jb(JOY_BUTTON_B)])

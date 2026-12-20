@@ -40,8 +40,8 @@ func run() -> void:
 	# A mid-progress profile so the menus show levels and unlocks
 	Game.save["player_xp"] = 9500
 	Game.save["gun_xp"] = {"m4": 5200, "vector": 1600, "m1911": 900, "glock18": 300, "m870": 400}
-	Game.save["loadout"]["primary"] = "m4"
-	Game.save["loadout"]["secondary"] = "m1911"
+	Game.set_loadout_gun("primary", "m4")
+	Game.set_loadout_gun("secondary", "m1911")
 	Game.save["credits"] = 12850
 	Game.save["owned"] = {"m4": {"holo": true, "comp": true, "longbarrel": true, "vgrip": true, "extmag": true, "fin_tan": true, "reddot": true, "kobra": true}}
 	Game.set_att("m4", "optic", "holo")
@@ -57,9 +57,21 @@ func run() -> void:
 	main_ref.menu.show_loadout()
 	await _wait(1.5)
 	await _snap("02_loadout")
+	main_ref.menu._open_dropdown("primary")
+	await _wait(0.8)
+	await _snap("02a_loadout_dropdown")
+	main_ref.menu.show_weapon_select("primary")
+	await _wait(1.2)
+	await _snap("02c_weapon_select")
+	main_ref.menu.show_customize("m4")
+	await _wait(1.2)
+	await _snap("02d_customize")
 	main_ref.menu._open_picker("m4", "optic")
 	await _wait(1.0)
 	await _snap("02b_attachment_picker")
+	main_ref.menu._open_picker("m4", "finish")
+	await _wait(1.0)
+	await _snap("02e_finish_challenges")
 	main_ref.menu.show_armory()
 	await _wait(1.5)
 	await _snap("03_armory")
@@ -94,8 +106,9 @@ func run() -> void:
 		p.pitch = asin(clampf(look.normalized().y, -1.0, 1.0))
 	await _wait(1.2)
 	await _snap("05_firefight")
+	p.sprinting = false
 	p.force_ads = true
-	await _wait(1.0)
+	await _wait(2.2)
 	await _snap("06_aim_down_sights")
 	p.force_ads = false
 	# real ADS through different sights
@@ -110,7 +123,7 @@ func run() -> void:
 		p.rebuild_weapon(int(t[1]), str(t[2]), t[3])
 		p.select_weapon(int(t[1]))
 		p.force_ads = true
-		await _wait(1.3)
+		await _wait(2.2)
 		await _snap(str(t[0]))
 		p.force_ads = false
 		await _wait(0.4)
