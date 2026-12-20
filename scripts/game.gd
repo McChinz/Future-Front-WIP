@@ -218,6 +218,11 @@ func mat(key: String, color: Color, tile: float = 4.0, rough: float = 0.9, tint:
 			m.normal_enabled = true
 			m.normal_texture = textures[key + "_n"]
 			m.normal_scale = 0.8
+		if textures.has(key + "_e"):
+			m.emission_enabled = true
+			m.emission = Color.WHITE
+			m.emission_texture = textures[key + "_e"]
+			m.emission_energy_multiplier = 1.6
 	_mat_cache[ck] = m
 	return m
 

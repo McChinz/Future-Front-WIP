@@ -20,8 +20,10 @@ const SURFACE := {
 static var _surface_cache: Dictionary = {}
 static var _reticle_tex: Dictionary = {}
 # dot-sight reticles: [style, z offset from the optic mount (inside the front glass)]
-const RETICLES := {"reddot": ["dot", -0.012], "rmr": ["dot", -0.011], "mro": ["dot", -0.024], "holo": ["holo", -0.028],
-	"kobra": ["kobra", -0.012], "prism": ["chevron", -0.040]}
+const RETICLES := {"reddot": ["dot", -0.012, Color(1.0, 0.15, 0.55)], "rmr": ["tri", -0.011, Color(0.2, 1.0, 0.6)],
+	"mro": ["circledot", -0.024, Color(1.0, 0.65, 0.1)], "holo": ["holo", -0.028, Color(0.25, 0.9, 1.0)],
+	"kobra": ["kobra", -0.012, Color(0.5, 1.0, 0.2)], "prism": ["chevron", -0.040, Color(1.0, 0.35, 0.1)]}
+const SCOPE_STYLE := {"acog": 1, "lpvo": 2, "scope4": 0, "scope8": 3, "scope12": 4}
 const EYEPIECE_R := {"acog": 0.0115, "lpvo": 0.0160, "scope4": 0.0160, "scope8": 0.0160, "scope12": 0.0160}
 const DEFAULT_DEV_LEN := {"m4": 0.055, "scarh": 0.055, "m14": 0.055, "ak74": 0.085, "rpk": 0.085, "l115": 0.075, "mp5": 0.025}
 const OPTIC_REAR := {"reddot": 0.022, "holo": 0.05, "acog": 0.078, "scope4": 0.137, "scope8": 0.164, "rmr": 0.02,
@@ -102,6 +104,20 @@ static func finish_material(col: Color) -> StandardMaterial3D:
 	m.roughness = 0.46
 	_detail(m, "gun_metal", "gun_metal_n", 9.0)
 	return m
+
+
+static var _neon: StandardMaterial3D = null
+
+
+static func neon_material() -> StandardMaterial3D:
+	if _neon == null:
+		_neon = StandardMaterial3D.new()
+		_neon.albedo_color = Color(0.3, 0.95, 1.0)
+		_neon.emission_enabled = true
+		_neon.emission = Color(0.3, 0.95, 1.0)
+		_neon.emission_energy_multiplier = 2.6
+		_neon.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return _neon
 
 
 static func surface_material(mname: String) -> StandardMaterial3D:
@@ -207,6 +223,8 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 				continue
 			if mat.resource_name == "finish":
 				mi.set_surface_override_material(i, fm)
+			elif mat.resource_name == "neon":
+				mi.set_surface_override_material(i, neon_material())
 			elif SURFACE.has(mat.resource_name):
 				mi.set_surface_override_material(i, surface_material(mat.resource_name))
 	var muzzle := Node3D.new()
@@ -214,34 +232,77 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 	root.add_child(muzzle)
 	var sight_h := float(gm.get("irons_h", 0.06))
 	var cheek := 0.34 if pistol else 0.21
+	# sight line: two gun-space points the eye looks along (rear -> front)
+	var sight_a := Vector3(0, sight_h, 0.05)
+	var sight_b := Vector3(0, sight_h, -0.30)
+	if gm.has("sight_rear") and gm.has("sight_front"):
+		sight_a = _vec(gm["sight_rear"])
+		sight_b = _vec(gm["sight_front"])
+		cheek = maxf(cheek, sight_a.z + (0.10 if pistol else 0.085))
 	if optic_model != "":
 		var mo := _vec(gm.get("mount_optic", [0, 0.04, 0]))
 		sight_h = mo.y + float(meta().get("optics", {}).get(optic_model, 0.04))
 		var rear := mo.z + float(OPTIC_REAR.get(optic_model, 0.03))
-		if optic_model.begins_with("scope") or optic_model == "acog":
+		sight_a = Vector3(mo.x, sight_h, rear)
+		sight_b = Vector3(mo.x, sight_h, mo.z - 0.06)
+		cheek = maxf(0.34 if pistol else 0.21, rear + 0.06)
+		if optic_model.begins_with("scope") or optic_model == "acog" or optic_model == "lpvo":
 			cheek = maxf(cheek, rear + 0.075)
 	var eyepiece := {}
 	if optic_model != "":
 		var mo2 := _vec(gm.get("mount_optic", [0, 0.04, 0]))
 		if RETICLES.has(optic_model):
 			var rd: Array = RETICLES[optic_model]
-			var ret := _reticle(str(rd[0]))
+			var ret := _reticle(str(rd[0]), rd[2])
 			ret.position = Vector3(0, sight_h, mo2.z + float(rd[1]))
 			(slide if slide != null and pistol else root).add_child(ret)
 		if EYEPIECE_R.has(optic_model):
 			eyepiece = {"pos": Vector3(0, sight_h, mo2.z + float(OPTIC_REAR.get(optic_model, 0.1)) + 0.0025),
-				"r": float(EYEPIECE_R[optic_model]), "style": 1 if optic_model == "acog" else (2 if optic_model == "lpvo" else 0)}
+				"r": float(EYEPIECE_R[optic_model]), "style": int(SCOPE_STYLE.get(optic_model, 0))}
 	if with_arms:
 		_add_arms(root, gm, sleeve, pistol)
 		var all_m: Array = []
 		_walk_meshes(root, all_m)
 		for mi2: MeshInstance3D in all_m:
 			mi2.layers = 2      # viewmodel layer (hidden from the scope camera)
-	return {"node": root, "sight_h": sight_h, "muzzle": muzzle, "slide": slide, "ads_z": -cheek, "optic": optic_model, "eyepiece": eyepiece}
+	var counter: Label3D = null
+	if gm.has("display"):
+		counter = _ammo_display(gm, optic_model)
+		(slide if slide != null and bool(gm.get("display_top", false)) else root).add_child(counter)
+		if with_arms:
+			counter.layers = 2
+	return {"node": root, "sight_h": sight_h, "muzzle": muzzle, "slide": slide, "ads_z": -cheek, "optic": optic_model,
+		"eyepiece": eyepiece, "sight_a": sight_a, "sight_b": sight_b, "eye_z": cheek, "counter": counter}
+
+
+## Live holographic magazine counter on the receiver (left side, or the slide top on pistols).
+static func _ammo_display(gm: Dictionary, optic_model: String) -> Label3D:
+	var l := Label3D.new()
+	l.text = "30"
+	l.font_size = 48
+	l.outline_size = 0
+	l.pixel_size = 0.00028
+	l.modulate = Color(0.35, 1.0, 1.0)
+	l.shaded = false
+	l.double_sided = false
+	var p := _vec(gm["display"])
+	l.position = p
+	if bool(gm.get("display_top", false)):
+		# readable from behind the slide: lying flat, facing up and slightly back
+		l.rotation = Vector3(-PI * 0.5 + 0.35, 0, 0)
+		l.pixel_size = 0.00016
+		l.position = p + Vector3(0, 0.0006, 0)
+		if optic_model != "":
+			l.position.z += 0.02
+	else:
+		l.rotation = Vector3(0, -PI * 0.5, 0)
+		l.position.x -= 0.0006
+	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return l
 
 
 ## Small emissive reticle drawn inside a dot sight; it moves with the gun like a real optic.
-static func _reticle(style: String) -> MeshInstance3D:
+static func _reticle(style: String, col: Color) -> MeshInstance3D:
 	if not _reticle_tex.has(style):
 		var n := 64
 		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
@@ -252,10 +313,24 @@ static func _reticle(style: String) -> MeshInstance3D:
 				var p := Vector2(x + 0.5, y + 0.5)
 				var d := p.distance_to(c)
 				var a := 0.0
-				if style == "dot" or style == "holo" or style == "kobra":
-					a = maxf(a, clampf(3.2 - d, 0.0, 1.0))
+				if style == "dot" or style == "holo" or style == "kobra" or style == "circledot" or style == "tri":
+					a = maxf(a, clampf((2.2 if style == "tri" else 3.2) - d, 0.0, 1.0))
+				if style == "circledot":
+					a = maxf(a, clampf(1.4 - absf(d - 14.0), 0.0, 1.0))
+				if style == "tri":
+					var ty := c.y - p.y
+					if ty > -8.0 and ty < 10.0 and absf(absf(p.x - c.x) - (10.0 - ty) * 0.55) < 1.3:
+						a = 1.0
+					if absf(ty + 8.0) < 1.3 and absf(p.x - c.x) < 10.0:
+						a = 1.0
 				if style == "holo":
 					a = maxf(a, clampf(1.6 - absf(d - 24.0), 0.0, 1.0))
+					for k: int in 4:
+						var ang := k * PI * 0.5
+						var dir := Vector2(cos(ang), sin(ang))
+						var along := (p - c).dot(dir)
+						if along > 24.0 and along < 30.0 and absf((p - c).dot(Vector2(-dir.y, dir.x))) < 1.3:
+							a = 1.0
 				if style == "kobra":
 					var ax := absf(p.x - c.x)
 					var ay := p.y - c.y
@@ -269,10 +344,12 @@ static func _reticle(style: String) -> MeshInstance3D:
 					if dx < 12.0 and absf(p.y - target) < 1.6:
 						a = 1.0
 				if a > 0.0:
-					img.set_pixel(x, y, Color(1.0, 0.25, 0.15, a))
+					img.set_pixel(x, y, Color(1, 1, 1, a))
 		_reticle_tex[style] = ImageTexture.create_from_image(img)
 	var q := QuadMesh.new()
 	q.size = Vector2(0.0062, 0.0062) if style != "dot" else Vector2(0.0035, 0.0035)
+	if style == "circledot" or style == "tri":
+		q.size = Vector2(0.0050, 0.0050)
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -280,7 +357,7 @@ static func _reticle(style: String) -> MeshInstance3D:
 	m.no_depth_test = true
 	m.render_priority = 30
 	m.albedo_texture = _reticle_tex[style]
-	m.albedo_color = Color(1.0, 0.4, 0.3)
+	m.albedo_color = col
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var mi := MeshInstance3D.new()
 	mi.mesh = q
@@ -382,6 +459,13 @@ static func soldier_meshes(team_color: Color, gear_color: Color) -> Dictionary:
 	var gm := StandardMaterial3D.new()
 	gm.albedo_color = gear_color
 	gm.roughness = 0.9
+	var vm := StandardMaterial3D.new()
+	var glow := Color(0.2, 0.85, 1.0) if team_color.b > team_color.r else Color(1.0, 0.2, 0.45)
+	vm.albedo_color = glow
+	vm.emission_enabled = true
+	vm.emission = glow
+	vm.emission_energy_multiplier = 3.0
+	vm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	for k in _soldier.keys():
 		var src: Mesh = _soldier[k]
 		var dup := src.duplicate() as Mesh
@@ -393,6 +477,8 @@ static func soldier_meshes(team_color: Color, gear_color: Color) -> Dictionary:
 				dup.surface_set_material(i, um)
 			elif mat.resource_name == "gear":
 				dup.surface_set_material(i, gm)
+			elif mat.resource_name == "visor":
+				dup.surface_set_material(i, vm)
 		out[k] = dup
 	return out
 

@@ -75,12 +75,12 @@ func _ready() -> void:
 	tb.size = Vector2(660, 70)
 	top.add_child(tb)
 	blue_bar = ColorRect.new()
-	blue_bar.color = Color(0.3, 0.55, 1.0, 0.9)
+	blue_bar.color = Color(0.2, 0.85, 1.0, 0.9)
 	blue_bar.position = Vector2(10, 56)
 	blue_bar.size = Vector2(250, 8)
 	top.add_child(blue_bar)
 	red_bar = ColorRect.new()
-	red_bar.color = Color(1.0, 0.35, 0.28, 0.9)
+	red_bar.color = Color(1.0, 0.22, 0.55, 0.9)
 	red_bar.position = Vector2(400, 56)
 	red_bar.size = Vector2(250, 8)
 	top.add_child(red_bar)
@@ -106,7 +106,7 @@ func _ready() -> void:
 	_place(hp_back, Control.PRESET_BOTTOM_LEFT, Vector2(30, -70), Vector2(380, 22))
 	root.add_child(hp_back)
 	hp_bar = ColorRect.new()
-	hp_bar.color = Color(0.9, 0.92, 0.95)
+	hp_bar.color = Color(0.4, 1.0, 0.85)
 	hp_bar.position = Vector2(3, 3)
 	hp_bar.size = Vector2(374, 16)
 	hp_back.add_child(hp_bar)
@@ -338,7 +338,7 @@ func _process(dt: float) -> void:
 		reserve_lbl.text = "/ %d" % int(p.reserve[p.cur])
 		nade_lbl.text = ("FRAG x%d" % p.grenades) + ("     RELOADING" if p.reload_t > 0.0 else "")
 		hp_bar.size.x = 374.0 * p.hp / 100.0
-		hp_bar.color = Color(0.9, 0.92, 0.95) if p.hp > 35.0 else Color(1.0, 0.3, 0.25)
+		hp_bar.color = Color(0.4, 1.0, 0.85) if p.hp > 35.0 else Color(1.0, 0.3, 0.25)
 		vignette.color.a = clampf((60.0 - p.hp) / 60.0, 0.0, 1.0) * 0.35
 		fuel_bar.size.x = 376.0 * p.fuel / 100.0
 		fuel_bar.color = Color(0.45, 0.78, 1.0) if p.fuel >= 20.0 else Color(0.5, 0.5, 0.55)
@@ -453,7 +453,7 @@ func _draw_minimap() -> void:
 	var p: PlayerController = m.player
 	var sz := minimap.size
 	var c := sz * 0.5
-	minimap.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.05, 0.06, 0.07, 0.6))
+	minimap.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.03, 0.02, 0.08, 0.65))
 	var cam := get_viewport().get_camera_3d()
 	var origin := p.pos
 	var yaw := p.yaw
@@ -474,7 +474,7 @@ func _draw_minimap() -> void:
 		minimap.draw_line(a1, a2, Color(0.35, 0.36, 0.38, 0.8), 14.0 * sc)
 		var b1 := _mm(Vector2(-40.0, np.z), origin, right, fwd, c, sc)
 		var b2 := _mm(Vector2(csize + 40.0, np.z), origin, right, fwd, c, sc)
-		minimap.draw_line(b1, b2, Color(0.35, 0.36, 0.38, 0.8), 14.0 * sc)
+		minimap.draw_line(b1, b2, Color(0.25, 0.2, 0.45, 0.8), 14.0 * sc)
 	var now := float(m.elapsed)
 	for b: Bot in m.all_bots:
 		if not b.alive:
@@ -485,11 +485,11 @@ func _draw_minimap() -> void:
 		var mp := _mm(Vector2(b.pos.x, b.pos.z), origin, right, fwd, c, sc)
 		if mp.x < -5 or mp.y < -5 or mp.x > sz.x + 5 or mp.y > sz.y + 5:
 			continue
-		minimap.draw_circle(mp, 4.5, Color(0.35, 0.65, 1.0) if b.team == 0 else Color(1.0, 0.3, 0.25))
+		minimap.draw_circle(mp, 4.5, Color(0.2, 0.85, 1.0) if b.team == 0 else Color(1.0, 0.22, 0.55))
 	# player arrow
 	var pts := PackedVector2Array([c + Vector2(0, -11), c + Vector2(8, 9), c + Vector2(-8, 9)])
 	minimap.draw_colored_polygon(pts, Color.WHITE if p.alive else Color(0.7, 0.7, 0.7))
-	minimap.draw_rect(Rect2(Vector2.ZERO, sz), Color(1, 1, 1, 0.25), false, 2.0)
+	minimap.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.2, 0.9, 1.0, 0.55), false, 2.0)
 
 
 func _mm(world: Vector2, origin: Vector3, right: Vector2, fwd: Vector2, c: Vector2, sc: float) -> Vector2:

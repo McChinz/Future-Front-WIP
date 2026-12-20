@@ -111,28 +111,53 @@ func run() -> void:
 	await _wait(2.2)
 	await _snap("06_aim_down_sights")
 	p.force_ads = false
-	# real ADS through different sights
-	var sight_tests := [
-		["06b_ads_irons_m4", 0, "m4", ["iron", "nomuzzle", "stockbarrel", "nounder", "stdmag", "stdstock", "fmj", "fin_black"]],
-		["06c_ads_irons_ak74", 0, "ak74", ["iron", "nomuzzle", "stockbarrel", "nounder", "stdmag", "stdstock", "fmj", "fin_black"]],
-		["06d_ads_acog", 0, "m4", ["acog", "comp", "stockbarrel", "vgrip", "stdmag", "stdstock", "fmj", "fin_tan"]],
-		["06e_ads_sniper_scope", 0, "l115", ["scope8", "nomuzzle", "stockbarrel", "nounder", "stdmag", "stdstock", "fmj", "fin_olive"]],
-		["06f_ads_kobra", 0, "ak74", ["kobra", "nomuzzle", "stockbarrel", "nounder", "stdmag", "stdstock", "fmj", "fin_black"]],
-	]
-	for t in sight_tests:
-		p.rebuild_weapon(int(t[1]), str(t[2]), t[3])
-		p.select_weapon(int(t[1]))
+	# real ADS: measure every gun's sight line and every optic, snapshot a selection
+	var snap_set := {"m4": "06b_ads_irons_m4", "ak74": "06c_ads_irons_ak74", "m1911": "06g_ads_pistol_irons",
+		"aug": "06h_ads_aug_prism", "g36c": "06i_ads_irons_g36c", "python": "06j_ads_irons_python",
+		"spas12": "06k_ads_irons_spas12", "m82": "06l_ads_m82_scope", "mp7": "06m_ads_irons_mp7", "usp": "06n_ads_irons_usp"}
+	var worst := 0.0
+	var gids: Array = Game.weapons.keys()
+	gids.sort()
+	for gid: String in gids:
+		if not GunModel.has_model(gid):
+			continue
+		p.rebuild_weapon(0, gid, [])
+		p.select_weapon(0)
 		p.force_ads = true
-		await _wait(2.2)
-		await _snap(str(t[0]))
+		await _wait(1.4)
+		var e := p.sight_error()
+		worst = maxf(worst, maxf(e.x, e.y))
+		print("SIGHT ", gid, " iron/factory err_px=", snappedf(e.x, 0.01), ",", snappedf(e.y, 0.01))
+		if snap_set.has(gid):
+			await _snap(str(snap_set[gid]))
 		p.force_ads = false
-		await _wait(0.4)
-	p.select_weapon(1)
-	p.force_ads = true
-	await _wait(1.0)
-	await _snap("06g_ads_pistol_irons")
-	p.force_ads = false
+		await _wait(0.25)
+	var optic_shots := {"reddot": "06o_ads_reddot", "holo": "06p_ads_holo", "acog": "06d_ads_acog", "kobra": "06f_ads_kobra",
+		"mro": "06q_ads_mro", "prism": "06r_ads_prism", "lpvo": "06s_ads_lpvo", "scope4": "06t_ads_scope4",
+		"scope8": "06e_ads_sniper_scope", "scope12": "06u_ads_scope12", "rmr": "06v_ads_rmr_pistol"}
+	for o: String in optic_shots.keys():
+		var host := "m4"
+		if o == "scope8" or o == "scope12":
+			host = "l115"
+		elif o == "rmr":
+			host = "glock18"
+		elif o == "kobra":
+			host = "ak74"
+		p.rebuild_weapon(0, host, [o if o != "rmr" else "reddot"])
+		p.select_weapon(0)
+		p.force_ads = true
+		await _wait(1.6)
+		var e2 := p.sight_error()
+		worst = maxf(worst, maxf(e2.x, e2.y))
+		print("SIGHT ", host, " ", o, " err_px=", snappedf(e2.x, 0.01), ",", snappedf(e2.y, 0.01))
+		await _snap(str(optic_shots[o]))
+		p.force_ads = false
+		await _wait(0.25)
+	print("SIGHT WORST px ", worst)
+	p.rebuild_weapon(0, "m4", ["holo", "comp", "vgrip", "extmag"])
 	p.select_weapon(0)
+	await _wait(0.6)
+	await _snap("06w_hip_ammo_counter")
 	# jetpack view: hovering above the street
 	var keep := p.global_position
 	p.global_position = keep + Vector3(0, 9.0, 0)
@@ -237,6 +262,18 @@ func _gun_range() -> void:
 		["m1911", {}, Color("#6f747a")],
 		["glock18", {"optic": "reddot", "muzzle": "suppressor", "magazine": "extmag", "underbarrel": "plight"}, Color("#232427")],
 		["deagle", {}, Color("#d4ab4a")],
+		["aug", {"muzzle": "flashhider"}, Color("#4c5a3a")],
+		["g36c", {"optic": "reddot"}, Color("#232427")],
+		["mcx", {"optic": "holo", "muzzle": "suppressor"}, Color("#232427")],
+		["ump45", {"optic": "mro"}, Color("#232427")],
+		["mp7", {"optic": "rmr", "muzzle": "suppressor"}, Color("#232427")],
+		["svd", {}, Color("#232427")],
+		["m82", {"underbarrel": "bipod"}, Color("#8a7550")],
+		["m249", {"optic": "acog"}, Color("#232427")],
+		["spas12", {}, Color("#232427")],
+		["ksg", {"optic": "reddot"}, Color("#232427")],
+		["usp", {}, Color("#232427")],
+		["python", {}, Color("#6f747a")],
 	]
 	var idx := 0
 	for su in setups:

@@ -16,6 +16,86 @@ var rng := RandomNumberGenerator.new()
 var block_type: Array = []
 var perches: Array = []      # rooftop sniper spots: {pos, node, yaw, taken}
 var _box_meshes: Dictionary = {}
+const NEON := [Color(0.2, 0.9, 1.0), Color(1.0, 0.2, 0.65), Color(0.7, 0.3, 1.0), Color(1.0, 0.7, 0.2), Color(0.3, 1.0, 0.55)]
+var neon_xf: Array = []       # per NEON colour: Array of Transform3D (unit cube scaled)
+var holo_xf: Array = []       # per ad texture: Array of Transform3D (unit quad scaled)
+var pool_xf: Array = []       # ground light pools: [Transform3D, Color]
+var projectors: Array = []    # plaza hologram centres
+const HOLO_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, blend_add, depth_draw_never;
+uniform sampler2D tex : source_color, filter_linear_mipmap;
+uniform vec4 tint : source_color = vec4(1.0);
+void fragment() {
+	vec4 c = texture(tex, UV);
+	float wy = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).x * 0.37;
+	float scan = 0.72 + 0.28 * sin((UV.y * 140.0) - TIME * 6.0);
+	float flick = 0.86 + 0.14 * step(0.93, fract(sin(floor(TIME * 9.0 + wy) * 12.9898) * 43758.55));
+	float glitch = step(0.985, fract(sin(floor(TIME * 3.0 + UV.y * 9.0 + wy) * 78.233) * 43758.55));
+	c = texture(tex, UV + vec2(glitch * 0.03, 0.0));
+	ALBEDO = c.rgb * tint.rgb * scan * flick * 1.6;
+	ALPHA = c.a * 0.9;
+}
+"""
+const GLOBE_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, blend_add, depth_draw_never;
+uniform vec4 col : source_color = vec4(0.2, 0.9, 1.0, 1.0);
+void vertex() {
+	float a = TIME * 0.6;
+	VERTEX.xz = mat2(vec2(cos(a), -sin(a)), vec2(sin(a), cos(a))) * VERTEX.xz;
+	VERTEX.y += sin(TIME * 1.3) * 0.15;
+}
+void fragment() {
+	float lat = abs(fract(UV.y * 10.0) - 0.5);
+	float lon = abs(fract(UV.x * 16.0) - 0.5);
+	float line = max(step(0.44, lat), step(0.44, lon));
+	float scan = 0.6 + 0.4 * sin(UV.y * 60.0 - TIME * 4.0);
+	ALBEDO = col.rgb * (line * 1.6 + 0.08) * scan;
+	ALPHA = 1.0;
+}
+"""
+const BEAM_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, blend_add, depth_draw_never;
+uniform vec4 col : source_color = vec4(0.2, 0.9, 1.0, 1.0);
+void fragment() {
+	float f = (1.0 - UV.y) * (0.6 + 0.4 * sin(UV.y * 40.0 + TIME * 5.0));
+	ALBEDO = col.rgb * f * 0.55;
+}
+"""
+const POOL_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
+void fragment() {
+	float d = length(UV - vec2(0.5)) * 2.0;
+	float f = pow(clamp(1.0 - d, 0.0, 1.0), 2.2);
+	ALBEDO = COLOR.rgb * f * 0.55;
+}
+"""
+const CAR_SHADER := """
+shader_type spatial;
+render_mode cull_back;
+uniform float lane_len = 600.0;
+varying vec3 lp;
+void vertex() {
+	lp = VERTEX;
+	float t = mod(TIME * INSTANCE_CUSTOM.x + INSTANCE_CUSTOM.y, lane_len);
+	VERTEX.z -= t;
+	VERTEX.y += sin(TIME * 1.7 + INSTANCE_CUSTOM.y) * 0.25;
+}
+void fragment() {
+	ALBEDO = vec3(0.05, 0.05, 0.07) + COLOR.rgb * 0.1;
+	METALLIC = 0.8;
+	ROUGHNESS = 0.3;
+	vec3 e = vec3(0.0);
+	if (lp.z > 1.95) { e = vec3(1.0, 0.1, 0.15) * 3.0; }
+	if (lp.z < -1.95) { e = vec3(1.0, 0.95, 0.85) * 2.5; }
+	if (lp.y < -0.30) { e = COLOR.rgb * 2.5; }
+	if (abs(lp.y - 0.05) < 0.04 && abs(lp.x) > 0.85) { e = COLOR.rgb * 2.0; }
+	EMISSION = e;
+}
+"""
 
 
 func node_pos(ix: int, iz: int) -> Vector3:
@@ -105,7 +185,16 @@ func build(parent: Node3D, seed_value: int) -> void:
 	root.name = "City"
 	parent.add_child(root)
 
-	var asphalt := Game.mat("asphalt", Color(0.22, 0.22, 0.23), 6.0, 0.95)
+	neon_xf.clear()
+	holo_xf.clear()
+	for c in NEON:
+		neon_xf.append([])
+	for i: int in 6:
+		holo_xf.append([])
+	pool_xf.clear()
+	projectors.clear()
+	var asphalt := Game.mat("asphalt", Color(0.22, 0.22, 0.23), 6.0, 0.42, Color(0.55, 0.55, 0.62))
+	asphalt.metallic = 0.25
 	var sidewalk := Game.mat("sidewalk", Color(0.6, 0.59, 0.56), 4.0, 0.9)
 	var concrete := Game.mat("concrete", Color(0.55, 0.54, 0.52), 4.0, 0.9)
 	var grass := Game.mat("grass", Color(0.25, 0.37, 0.17), 4.0, 1.0)
@@ -189,6 +278,9 @@ func build(parent: Node3D, seed_value: int) -> void:
 	_street_props(concrete)
 	_spawn_areas(concrete, facades, roof)
 	_boundary(concrete, facades)
+	_curb_neon()
+	_finish_neon()
+	_hover_traffic()
 
 
 func _building(cx: float, cz: float, w: float, d: float, hscale: float, facades: Array, roof: Material) -> void:
@@ -221,6 +313,7 @@ func _building(cx: float, cz: float, w: float, d: float, hscale: float, facades:
 				p.x += rng.randf_range(-w * 0.3, w * 0.3)
 			var street := p + face * (w * 0.5 if ax < 2 else d * 0.5)
 			perches.append({"pos": p, "node": nearest_node(street), "yaw": atan2(-face.x, -face.z), "taken": false})
+	_building_neon(cx, cz, w, d, h)
 	# ground floor awning / ledge for detail
 	if rng.randf() < 0.6:
 		var dark := Game.flat_mat(Color(0.12, 0.13, 0.14), 0.6)
@@ -255,8 +348,11 @@ func _park(cx: float, cz: float) -> void:
 
 func _plaza(cx: float, cz: float, concrete: Material) -> void:
 	cyl(Vector3(cx, 0.6, cz), 4.0, 1.0, concrete, true)
-	var water := Game.flat_mat(Color(0.2, 0.35, 0.45), 0.05, 0.2)
-	cyl(Vector3(cx, 1.12, cz), 3.6, 0.05, water, false)
+	var plate := Game.flat_mat(Color(0.08, 0.09, 0.12), 0.3, 0.7)
+	cyl(Vector3(cx, 1.12, cz), 3.6, 0.05, plate, false)
+	var ci := rng.randi() % NEON.size()
+	_neon_ring(Vector3(cx, 1.16, cz), 3.4, ci)
+	projectors.append({"pos": Vector3(cx, 1.15, cz), "col": NEON[ci]})
 	for i: int in 6:
 		var a := i * TAU / 6.0 + 0.3
 		box(Vector3(cx + cos(a) * 11.0, 0.65, cz + sin(a) * 11.0), Vector3(3.0, 1.0, 3.0), concrete, true, a)
@@ -300,6 +396,11 @@ func _street_props(concrete: Material) -> void:
 			if (ix + iz) % 2 == 0:
 				var c := node_pos(ix, iz)
 				cyl(c + Vector3(6.6, 3.5, 6.6), 0.12, 7.0, pole, true)
+				var ci := (ix * 3 + iz) % NEON.size()
+				box(c + Vector3(5.6, 7.0, 5.6), Vector3(2.2, 0.12, 0.12), pole, false, PI * 0.25, false)
+				_neon_box(c + Vector3(4.9, 6.92, 4.9), Vector3(1.0, 0.06, 0.22), ci, PI * 0.25)
+				_neon_box(c + Vector3(6.6, 3.0, 6.6), Vector3(0.05, 4.0, 0.26), ci, PI * 0.25)
+				pool_xf.append([Transform3D(Basis(Vector3.RIGHT, -PI * 0.5) * Basis.from_scale(Vector3(11, 11, 1)), c + Vector3(4.9, 0.03, 4.9)), NEON[ci]])
 
 
 func _spawn_areas(concrete: Material, facades: Array, roof: Material) -> void:
@@ -343,3 +444,220 @@ func _boundary(concrete: Material, facades: Array) -> void:
 		var w := rng.randf_range(16.0, 30.0)
 		var fm: Material = facades[rng.randi() % facades.size()]
 		box(p + Vector3(0, h * 0.5, 0), Vector3(w, h, w), fm, false, 0.0, false)
+
+
+# ------------------------------------------------------------------ cyberpunk dressing
+func _neon_box(pos: Vector3, sz: Vector3, ci: int, rot_y: float = 0.0) -> void:
+	var b := Basis(Vector3.UP, rot_y) * Basis.from_scale(sz)
+	neon_xf[ci % NEON.size()].append(Transform3D(b, pos))
+
+
+func _neon_ring(c: Vector3, r: float, ci: int) -> void:
+	for k: int in 16:
+		var a := k * TAU / 16.0
+		var seg := TAU * r / 16.0
+		_neon_box(c + Vector3(cos(a) * r, 0, sin(a) * r), Vector3(seg * 1.02, 0.06, 0.14), ci, -a + PI * 0.5)
+
+
+func _building_neon(cx: float, cz: float, w: float, d: float, h: float) -> void:
+	var ci := rng.randi() % NEON.size()
+	# roof edge band
+	if rng.randf() < 0.6:
+		var y := 0.08 + h + 0.05
+		_neon_box(Vector3(cx, y, cz - d * 0.5 - 0.22), Vector3(w + 0.4, 0.14, 0.06), ci)
+		_neon_box(Vector3(cx, y, cz + d * 0.5 + 0.22), Vector3(w + 0.4, 0.14, 0.06), ci)
+		_neon_box(Vector3(cx - w * 0.5 - 0.22, y, cz), Vector3(0.06, 0.14, d + 0.4), ci)
+		_neon_box(Vector3(cx + w * 0.5 + 0.22, y, cz), Vector3(0.06, 0.14, d + 0.4), ci)
+	# vertical blade signs sticking out of a corner
+	if rng.randf() < 0.55 and h > 14.0:
+		var sh := minf(h - 6.0, rng.randf_range(6.0, 14.0))
+		var sx := 1.0 if rng.randf() < 0.5 else -1.0
+		var sz := 1.0 if rng.randf() < 0.5 else -1.0
+		var p := Vector3(cx + sx * (w * 0.5 + 0.8), 5.0 + sh * 0.5, cz + sz * (d * 0.5 - 1.2))
+		box(p, Vector3(1.4, sh, 0.35), Game.flat_mat(Color(0.05, 0.05, 0.07), 0.4, 0.5), false, 0.0, false)
+		var c2 := (ci + 1 + rng.randi() % 3) % NEON.size()
+		for k: int in int(sh / 1.6):
+			_neon_box(p + Vector3(0, -sh * 0.5 + 0.9 + k * 1.6, 0), Vector3(1.0, 0.9, 0.42), c2)
+		_neon_box(p + Vector3(0, sh * 0.5, 0), Vector3(1.5, 0.08, 0.45), c2)
+		_neon_box(p - Vector3(0, sh * 0.5, 0), Vector3(1.5, 0.08, 0.45), c2)
+	# holographic billboard on a street-facing wall
+	if rng.randf() < 0.35 and h > 12.0:
+		var ax := rng.randi() % 4
+		var bw := minf(w, d) * 0.7
+		var bh := bw * 0.5
+		var y := rng.randf_range(7.0 + bh * 0.5, maxf(8.0 + bh * 0.5, h - bh * 0.5 - 1.0))
+		var n := Vector3.ZERO
+		var p := Vector3(cx, y, cz)
+		if ax == 0:
+			n = Vector3(1, 0, 0); p.x += w * 0.5 + 0.6
+		elif ax == 1:
+			n = Vector3(-1, 0, 0); p.x -= w * 0.5 + 0.6
+		elif ax == 2:
+			n = Vector3(0, 0, 1); p.z += d * 0.5 + 0.6
+		else:
+			n = Vector3(0, 0, -1); p.z -= d * 0.5 + 0.6
+		var b := Basis.looking_at(-n, Vector3.UP) * Basis.from_scale(Vector3(bw, bh, 1.0))
+		holo_xf[rng.randi() % 6].append(Transform3D(b, p))
+		var fr := Game.flat_mat(Color(0.06, 0.06, 0.08), 0.4, 0.6)
+		box(p - n * 0.5 + Vector3(0, -bh * 0.5 - 0.2, 0), Vector3(bw if ax > 1 else 0.3, 0.3, bw if ax < 2 else 0.3), fr, false, 0.0, false)
+
+
+func _curb_neon() -> void:
+	for bx: int in N:
+		for bz: int in N:
+			if rng.randf() < 0.5:
+				continue
+			var x0 := bx * PITCH + STREET
+			var z0 := bz * PITCH + STREET
+			var ci := (bx + bz * 2) % NEON.size()
+			var y := 0.10
+			_neon_box(Vector3(x0 + BLOCK * 0.5, y, z0 - 0.02), Vector3(BLOCK, 0.05, 0.05), ci)
+			_neon_box(Vector3(x0 + BLOCK * 0.5, y, z0 + BLOCK + 0.02), Vector3(BLOCK, 0.05, 0.05), ci)
+			_neon_box(Vector3(x0 - 0.02, y, z0 + BLOCK * 0.5), Vector3(0.05, 0.05, BLOCK), ci)
+			_neon_box(Vector3(x0 + BLOCK + 0.02, y, z0 + BLOCK * 0.5), Vector3(0.05, 0.05, BLOCK), ci)
+
+
+func _finish_neon() -> void:
+	var cube := BoxMesh.new()
+	cube.size = Vector3.ONE
+	for ci: int in NEON.size():
+		var arr: Array = neon_xf[ci]
+		if arr.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = cube
+		mm.instance_count = arr.size()
+		for i: int in arr.size():
+			mm.set_instance_transform(i, arr[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = Game.glow_mat(NEON[ci], 3.2)
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mmi)
+	# holographic billboards
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	var hs := Shader.new()
+	hs.code = HOLO_SHADER
+	for ai: int in holo_xf.size():
+		var arr2: Array = holo_xf[ai]
+		var key := "holo_ad_%d" % ai
+		if arr2.is_empty() or not Game.textures.has(key):
+			continue
+		var mm2 := MultiMesh.new()
+		mm2.transform_format = MultiMesh.TRANSFORM_3D
+		mm2.mesh = quad
+		mm2.instance_count = arr2.size()
+		for i: int in arr2.size():
+			mm2.set_instance_transform(i, arr2[i])
+		var hm := ShaderMaterial.new()
+		hm.shader = hs
+		hm.set_shader_parameter("tex", Game.textures[key])
+		var mmi2 := MultiMeshInstance3D.new()
+		mmi2.multimesh = mm2
+		mmi2.material_override = hm
+		mmi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mmi2)
+	# light pools on the wet street
+	if not pool_xf.is_empty():
+		var ps := Shader.new()
+		ps.code = POOL_SHADER
+		var pm := ShaderMaterial.new()
+		pm.shader = ps
+		var mm3 := MultiMesh.new()
+		mm3.transform_format = MultiMesh.TRANSFORM_3D
+		mm3.use_colors = true
+		mm3.mesh = quad
+		mm3.instance_count = pool_xf.size()
+		for i: int in pool_xf.size():
+			var e: Array = pool_xf[i]
+			mm3.set_instance_transform(i, e[0])
+			mm3.set_instance_color(i, e[1])
+		var mmi3 := MultiMeshInstance3D.new()
+		mmi3.multimesh = mm3
+		mmi3.material_override = pm
+		mmi3.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mmi3)
+	# plaza hologram projectors: wireframe globe + light beam
+	var gsh := Shader.new()
+	gsh.code = GLOBE_SHADER
+	var bsh := Shader.new()
+	bsh.code = BEAM_SHADER
+	for pr: Dictionary in projectors:
+		var gm := ShaderMaterial.new()
+		gm.shader = gsh
+		gm.set_shader_parameter("col", pr["col"])
+		var globe := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 2.4
+		sm.height = 4.8
+		sm.radial_segments = 24
+		sm.rings = 12
+		globe.mesh = sm
+		globe.material_override = gm
+		globe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		globe.position = (pr["pos"] as Vector3) + Vector3(0, 5.2, 0)
+		root.add_child(globe)
+		var bm := ShaderMaterial.new()
+		bm.shader = bsh
+		bm.set_shader_parameter("col", pr["col"])
+		var beam := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 2.2
+		cm.bottom_radius = 0.5
+		cm.height = 3.0
+		cm.cap_top = false
+		cm.cap_bottom = false
+		beam.mesh = cm
+		beam.material_override = bm
+		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		beam.position = (pr["pos"] as Vector3) + Vector3(0, 1.5, 0)
+		root.add_child(beam)
+
+
+func _hover_traffic() -> void:
+	var lane_len := size + 240.0
+	var xfs: Array = []
+	for i: int in nodes_n:
+		var c := node_pos(i, 0).x
+		for hk: int in 3:
+			var y := 30.0 + hk * 11.0 + (i % 2) * 3.0
+			for dir: int in 2:
+				var off := 3.0 if dir == 0 else -3.0
+				for k: int in 2:
+					var phase := rng.randf() * lane_len
+					var spd := rng.randf_range(14.0, 26.0)
+					var col: Color = NEON[rng.randi() % NEON.size()]
+					# along +z / -z (north-south) and along x (east-west)
+					var start_z := size + 120.0 if dir == 0 else -120.0
+					var bz := Basis() if dir == 0 else Basis(Vector3.UP, PI)
+					xfs.append([Transform3D(bz, Vector3(c + off, y, start_z)), spd, phase, col])
+					var start_x := size + 120.0 if dir == 0 else -120.0
+					var bx := Basis(Vector3.UP, PI * 0.5) if dir == 0 else Basis(Vector3.UP, -PI * 0.5)
+					xfs.append([Transform3D(bx, Vector3(start_x, y + 1.5, c + off)), spd, phase, col])
+	var car := BoxMesh.new()
+	car.size = Vector3(1.9, 0.75, 4.2)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = car
+	mm.instance_count = xfs.size()
+	for i: int in xfs.size():
+		var e: Array = xfs[i]
+		mm.set_instance_transform(i, e[0])
+		mm.set_instance_custom_data(i, Color(float(e[1]), float(e[2]), 0, 0))
+		mm.set_instance_color(i, e[3])
+	var sh := Shader.new()
+	sh.code = CAR_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("lane_len", lane_len)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = m
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.custom_aabb = AABB(Vector3(-200, 0, -200), Vector3(size + 400, 120, size + 400))
+	mmi.extra_cull_margin = 0.0
+	root.add_child(mmi)

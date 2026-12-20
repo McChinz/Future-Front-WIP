@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Procedurally generates textures (PNG) and sounds (16-bit WAV) for the Concrete Front data pack."""
+"""Procedurally generates textures (PNG) and sounds (16-bit WAV) for the Future Front data pack."""
 import os, sys, wave, json, math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -92,6 +92,8 @@ def facade(name, wall, wall_var, win_col, frame_col, style, seed):
     n = tile_noise(S, 30, 4, seed)
     a = colorize(wall, n, wall_var)
     h = n * 0.2
+    em = np.zeros((S, S, 3))
+    NEONS = [np.array(c) for c in ([0.25, 0.9, 1.0], [1.0, 0.25, 0.7], [0.75, 0.3, 1.0], [1.0, 0.75, 0.3], [1.0, 0.85, 0.6])]
     if style == "brick":
         bh = 8
         for y in range(0, S, bh):
@@ -117,22 +119,36 @@ def facade(name, wall, wall_var, win_col, frame_col, style, seed):
                 x0, x1, wy0, wy1 = bay * 256 + 64, bay * 256 + 192, y0 + 70, y0 + 210
             yy = np.linspace(0, 1, wy1 - wy0)[:, None]
             xx = np.linspace(0, 1, x1 - x0)[None, :]
-            lit = rng.random() < 0.18
+            lit = rng.random() < 0.55
             refl = 0.55 + 0.45 * np.clip(1.2 - yy * 1.1 + 0.25 * np.sin(xx * 3 + yy * 2), 0, 1)
-            col = np.array(win_col)[None, None, :] * refl[..., None]
-            if lit: col = col * 0.4 + np.array([0.55, 0.48, 0.3])[None, None, :]
+            col = np.array(win_col)[None, None, :] * refl[..., None] * 0.6
+            if lit:
+                tint = NEONS[int(rng.integers(0, len(NEONS)))] if rng.random() < 0.45 else np.array([1.0, 0.82, 0.55])
+                glow = (0.45 + 0.55 * np.clip(1.0 - np.abs(yy - 0.45) * 1.4, 0, 1)) * (0.8 + 0.2 * rng.random())
+                col = col * 0.4 + tint[None, None, :] * 0.45
+                em[wy0:wy1, x0:x1] = tint[None, None, :] * glow[..., None] * np.ones((1, x1 - x0, 1)) * 0.85
             a[wy0:wy1, x0:x1] = col
             h[wy0:wy1, x0:x1] = -0.8
             fw = 6
             a[wy0:wy0 + fw, x0:x1] = frame_col; a[wy1 - fw:wy1, x0:x1] = frame_col
             a[wy0:wy1, x0:x0 + fw] = frame_col; a[wy0:wy1, x1 - fw:x1] = frame_col
             mx = (x0 + x1) // 2; a[wy0:wy1, mx - 3:mx + 3] = frame_col
+            for (ya, yb, xa, xb) in [(wy0, wy0 + fw, x0, x1), (wy1 - fw, wy1, x0, x1), (wy0, wy1, x0, x0 + fw), (wy0, wy1, x1 - fw, x1), (wy0, wy1, mx - 3, mx + 3)]:
+                em[ya:yb, xa:xb] = 0
             if style != "glass":
                 a[wy1:wy1 + 10, x0 - 8:x1 + 8] = np.array(wall) * 1.15; h[wy1:wy1 + 10, x0 - 8:x1 + 8] = 0.7
     grime = tile_noise(S, 3, 2, seed + 50)
     vert = np.linspace(0, 1, S)[:, None] * np.ones((1, S))
     a *= (0.82 + 0.18 * grime[..., None]) * (1 - 0.1 * (vert[..., None] % 0.5))
+    # neon trim line along each floor slab on some facades
+    if style in ("panel", "glass"):
+        c = NEONS[seed % len(NEONS)]
+        for fl in range(2):
+            em[fl * 256 + 12:fl * 256 + 14, :] = c
+            a[fl * 256 + 12:fl * 256 + 14, :] = c * 0.6
+    a *= 0.62   # night: darker walls
     save_rgb(name, a); save_normal(name, h, 2.5)
+    save_rgb(name + "_e", np.clip(em, 0, 1))
 
 facade("facade_1", [0.50, 0.24, 0.18], 0.12, [0.25, 0.32, 0.38], [0.18, 0.17, 0.16], "brick", 11)
 facade("facade_2", [0.55, 0.54, 0.52], 0.10, [0.22, 0.30, 0.36], [0.30, 0.30, 0.31], "panel", 12)
@@ -172,14 +188,22 @@ grain = 0.5 + 0.5 * np.sin((yy * 38 + warp * 4.0) * 2 * math.pi)
 wood = 0.68 + 0.22 * grain ** 3 + 0.1 * tile_noise(G, 80, 2, 34)
 save_rgb("wood_grain", np.repeat(np.clip(wood, 0, 1)[..., None], 3, -1))
 
-# ---------------------------------------------------------------- menu background (1920x1080)
+# ---------------------------------------------------------------- menu background (1920x1080): neon night skyline
+from PIL import ImageFont
+FONT_SIGN = "/usr/share/fonts/truetype/google-fonts/ofl/anton/Anton-Regular.ttf"
+FONT_BLK = "/usr/share/fonts/truetype/google-fonts/ofl/archivoblack/ArchivoBlack-Regular.ttf"
+def font(path, size):
+    try: return ImageFont.truetype(path, size)
+    except Exception: return ImageFont.load_default(size)
 W, H = 1920, 1080
 yy = np.linspace(0, 1, H)[:, None, None]
-sky = np.array([0.08, 0.09, 0.12]) * (1 - yy) + np.array([0.45, 0.30, 0.20]) * yy
+sky = np.array([0.03, 0.02, 0.07]) * (1 - yy) ** 1.5 + np.array([0.42, 0.08, 0.36]) * yy ** 2.2 + np.array([0.05, 0.10, 0.22]) * yy
 bg = np.repeat(sky, W, axis=1)
 img = Image.fromarray((np.clip(bg, 0, 1) * 255).astype(np.uint8))
+glowl = Image.new("RGB", (W, H)); gd = ImageDraw.Draw(glowl)
 d = ImageDraw.Draw(img)
-for layer, (col, hmin, hmax, wmin, wmax) in enumerate([((40, 38, 42), 250, 650, 60, 160), ((22, 21, 25), 180, 500, 80, 220), ((10, 10, 12), 100, 360, 100, 260)]):
+NE = [(60, 230, 255), (255, 60, 180), (190, 80, 255), (255, 190, 70)]
+for layer, (col, hmin, hmax, wmin, wmax) in enumerate([((28, 22, 44), 300, 720, 60, 160), ((16, 13, 28), 200, 560, 80, 220), ((7, 6, 12), 110, 380, 100, 260)]):
     x = -50
     while x < W:
         bw = int(rng.integers(wmin, wmax)); bh = int(rng.integers(hmin, hmax))
@@ -187,10 +211,65 @@ for layer, (col, hmin, hmax, wmin, wmax) in enumerate([((40, 38, 42), 250, 650, 
         if layer < 2:
             for wy in range(H - bh + 20, H - 20, 26):
                 for wx in range(x + 10, x + bw - 10, 22):
-                    if rng.random() < 0.12: d.rectangle([wx, wy, wx + 8, wy + 12], fill=(200, 150, 80))
+                    if rng.random() < 0.18:
+                        c = NE[int(rng.integers(0, 4))] if rng.random() < 0.4 else (230, 190, 120)
+                        c = tuple(int(v * (0.55 if layer == 0 else 0.85)) for v in c)
+                        d.rectangle([wx, wy, wx + 8, wy + 12], fill=c)
+        if rng.random() < 0.45:
+            c = NE[int(rng.integers(0, 4))]
+            sx = x + bw // 2 - 10; sy = H - bh + 40
+            gd.rectangle([sx, sy, sx + 20, sy + int(rng.integers(80, 220))], fill=c)
+            d.rectangle([sx + 4, sy + 4, sx + 16, sy + 4 + int(rng.integers(60, 200))], fill=tuple(min(255, v + 60) for v in c))
+        if rng.random() < 0.5:
+            c = NE[int(rng.integers(0, 4))]
+            gd.line([x, H - bh, x + bw, H - bh], fill=c, width=4); d.line([x, H - bh, x + bw, H - bh], fill=c, width=2)
         x += bw + int(rng.integers(0, 30))
+# hover cars light trails
+for k in range(9):
+    y0 = int(rng.integers(120, 520)); c = NE[k % 4]
+    x0 = int(rng.integers(0, W - 600)); L = int(rng.integers(200, 600))
+    gd.line([x0, y0, x0 + L, y0 + int(rng.integers(-30, 30))], fill=c, width=3)
+img = Image.blend(img, Image.fromarray(np.maximum(np.array(img), np.array(glowl.filter(ImageFilter.GaussianBlur(10))))), 0.9)
+img = Image.fromarray(np.clip(np.array(img).astype(np.int32) + np.array(glowl.filter(ImageFilter.GaussianBlur(26))) // 2, 0, 255).astype(np.uint8))
 img = img.filter(ImageFilter.GaussianBlur(0.6))
 img.save(os.path.join(TEX, "menu_bg.png"))
+
+# ---------------------------------------------------------------- holographic billboards (fictional brands)
+ADS = [("NEO-COLA", "TASTE THE VOLTAGE", (255, 60, 160), "ring"),
+       ("KAIJU NOODLE", "24H  //  SECTOR 9", (255, 190, 60), "bars"),
+       ("AXIOM ARMS", "CHROME THAT KILLS", (60, 230, 255), "tri"),
+       ("SYNAPSE+", "UPGRADE YOUR MIND", (190, 90, 255), "grid"),
+       ("FUTURE FRONT", "ENLIST TODAY", (90, 255, 170), "chevron"),
+       ("HOLO-DATE", "NEVER BE ALONE", (255, 90, 120), "ring")]
+for i, (title, sub, col, motif) in enumerate(ADS):
+    AW, AH = 512, 256
+    im = Image.new("RGBA", (AW, AH), (0, 0, 0, 0)); dd = ImageDraw.Draw(im)
+    dim = tuple(int(v * 0.35) for v in col)
+    dd.rectangle([4, 4, AW - 5, AH - 5], outline=col + (255,), width=5)
+    dd.rectangle([14, 14, AW - 15, AH - 15], outline=dim + (200,), width=2)
+    if motif == "ring":
+        for r in (40, 58): dd.ellipse([AW - 120 - r, AH // 2 - r, AW - 120 + r, AH // 2 + r], outline=col + (255,), width=6)
+    elif motif == "bars":
+        for k in range(6): dd.rectangle([AW - 200 + k * 28, 170 - k * 18, AW - 182 + k * 28, 200], fill=col + (230,))
+    elif motif == "tri":
+        dd.polygon([(AW - 120, 50), (AW - 50, 190), (AW - 190, 190)], outline=col + (255,), width=6)
+    elif motif == "grid":
+        for k in range(5):
+            dd.line([AW - 200, 60 + k * 30, AW - 40, 60 + k * 30], fill=dim + (255,), width=2)
+            dd.line([AW - 200 + k * 40, 60, AW - 200 + k * 40, 180], fill=dim + (255,), width=2)
+        dd.ellipse([AW - 140, 100, AW - 100, 140], fill=col + (255,))
+    else:
+        for k in range(3): dd.line([AW - 190 + k * 45, 70, AW - 150 + k * 45, 128, AW - 190 + k * 45, 186], fill=col + (255,), width=10)
+    fs = 80
+    f1 = font(FONT_SIGN, fs)
+    while fs > 30 and dd.textlength(title, font=f1) > AW - 250:
+        fs -= 4; f1 = font(FONT_SIGN, fs)
+    f2 = font(FONT_BLK, 22)
+    dd.text((34, 40), title, font=f1, fill=(255, 255, 255, 255))
+    dd.text((36, 180), sub, font=f2, fill=col + (255,))
+    glow = im.filter(ImageFilter.GaussianBlur(6))
+    out = Image.alpha_composite(glow, im)
+    out.save(os.path.join(TEX, "holo_ad_%d.png" % i))
 
 # ================================================================ SOUNDS
 SR = 22050

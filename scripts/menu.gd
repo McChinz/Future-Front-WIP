@@ -15,7 +15,8 @@ var picker_gun: String = ""
 var credits_lbl: Label = null
 var slot_focus: String = ""
 
-const ACCENT := Color(0.95, 0.62, 0.18)
+const ACCENT := Color(0.15, 0.92, 1.0)
+const ACCENT2 := Color(1.0, 0.22, 0.62)
 const GOOD := Color(0.45, 0.9, 0.5)
 const BAD := Color(1.0, 0.45, 0.4)
 
@@ -48,12 +49,13 @@ func _ready() -> void:
 
 
 # ------------------------------------------------------------------ theme / helpers
-func _sb(bg: Color, border: Color = Color(1, 1, 1, 0.08), bw: int = 2, draw_center: bool = true) -> StyleBoxFlat:
+func _sb(bg: Color, border: Color = Color(0.4, 0.3, 1.0, 0.22), bw: int = 2, draw_center: bool = true) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
 	s.border_color = border
 	s.set_border_width_all(bw)
-	s.set_corner_radius_all(6)
+	s.set_corner_radius_all(2)
+	s.corner_detail = 1
 	s.set_content_margin_all(12)
 	s.content_margin_left = 20
 	s.content_margin_right = 20
@@ -64,17 +66,17 @@ func _sb(bg: Color, border: Color = Color(1, 1, 1, 0.08), bw: int = 2, draw_cent
 func _make_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font_size = 30
-	t.set_stylebox("normal", "Button", _sb(Color(0.1, 0.11, 0.13, 0.88)))
-	t.set_stylebox("hover", "Button", _sb(Color(0.17, 0.19, 0.23, 0.95)))
-	t.set_stylebox("pressed", "Button", _sb(Color(0.25, 0.2, 0.12, 0.95), ACCENT))
+	t.set_stylebox("normal", "Button", _sb(Color(0.05, 0.04, 0.10, 0.88)))
+	t.set_stylebox("hover", "Button", _sb(Color(0.10, 0.07, 0.20, 0.95), ACCENT2))
+	t.set_stylebox("pressed", "Button", _sb(Color(0.05, 0.18, 0.22, 0.95), ACCENT))
 	t.set_stylebox("focus", "Button", _sb(Color(0, 0, 0, 0), ACCENT, 4, false))
 	t.set_stylebox("disabled", "Button", _sb(Color(0.08, 0.08, 0.09, 0.7)))
 	t.set_color("font_color", "Button", Color(0.92, 0.93, 0.95))
 	t.set_color("font_focus_color", "Button", Color(1, 1, 1))
 	t.set_color("font_hover_color", "Button", Color(1, 1, 1))
 	t.set_color("font_disabled_color", "Button", Color(0.5, 0.5, 0.52))
-	t.set_stylebox("panel", "PanelContainer", _sb(Color(0.07, 0.08, 0.09, 0.82)))
-	t.set_stylebox("background", "ProgressBar", _sb(Color(0.15, 0.15, 0.17), Color(0, 0, 0, 0), 0))
+	t.set_stylebox("panel", "PanelContainer", _sb(Color(0.04, 0.03, 0.08, 0.84)))
+	t.set_stylebox("background", "ProgressBar", _sb(Color(0.12, 0.1, 0.18), Color(0, 0, 0, 0), 0))
 	t.set_stylebox("fill", "ProgressBar", _sb(ACCENT, Color(0, 0, 0, 0), 0))
 	t.set_stylebox("focus", "HSlider", _sb(Color(0, 0, 0, 0), ACCENT, 3, false))
 	return t
@@ -264,8 +266,8 @@ func _deploy() -> void:
 
 
 # ------------------------------------------------------------------ loadout
-const SEG_ON := Color(0.95, 0.74, 0.2)
-const SEG_OFF := Color(0.16, 0.16, 0.17)
+const SEG_ON := Color(0.2, 0.92, 1.0)
+const SEG_OFF := Color(0.12, 0.1, 0.18)
 var info_box: VBoxContainer = null
 var dropdown: VBoxContainer = null
 var dropdown_slot: String = ""

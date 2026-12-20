@@ -6,6 +6,7 @@ from gunsmith import extrude_z, side_x, rounded
 
 MATERIALS["uniform"] = dict(color=(0.45, 0.45, 0.42), metal=0.0, rough=0.95)
 MATERIALS["gear"] = dict(color=(0.32, 0.30, 0.24), metal=0.0, rough=0.9)
+MATERIALS["visor"] = dict(color=(0.4, 0.9, 1.0), metal=0.0, rough=0.3, emissive=(0.4, 0.9, 1.0))
 MATERIALS["skin"] = dict(color=(0.84, 0.66, 0.54), metal=0.0, rough=0.75)
 
 def capsule(p0, p1, r, mat, m, segs=12):
@@ -35,7 +36,15 @@ def build():
     helm = lathe([(-0.012, 0.128)] + [(0.135 * math.sin(t), 0.126 * math.cos(t) + 0.0001) for t in np.linspace(0.0, math.pi / 2, 8)], "gear", 20, 0, 0, None, caps=False)
     up.extend(helm, chain(T_translate(0, 1.635, 0.005), T_rot("x", -math.pi / 2)))
     box(0, 1.69, -0.12, 0.05, 0.035, 0.03, "polymer", 0.006, up)                 # NVG mount
-    box(0, 1.635, -0.092, 0.13, 0.022, 0.02, "polymer", 0.006, up)               # glasses
+    # cyber visor wrapping the face + neon accent lines
+    vis = lathe([(-0.022, 0.112), (0.022, 0.112)], "visor", 20, 0, 0, None, caps=False)
+    up.extend(vis, chain(T_translate(0, 1.64, -0.004), T_rot("x", -math.pi / 2), T_scale(0.94, 1.0, 1.0)))
+    box(0, 1.735, -0.03, 0.012, 0.006, 0.20, "visor", 0.002, up)                  # helmet crest strip
+    box(0, 1.19, -0.153, 0.26, 0.012, 0.012, "visor", 0.003, up)                  # chest light bar
+    for sx in (-1, 1):
+        box(sx * 0.205, 1.42, 0.0, 0.012, 0.012, 0.10, "visor", 0.003, up)        # shoulder lights
+    box(0, 1.33, 0.247, 0.20, 0.012, 0.004, "visor", 0.002, up)                   # pack status light
+    box(0, 0.94, -0.131, 0.36, 0.010, 0.004, "visor", 0.002, up)                  # belt line
     # arms holding a rifle at the shoulder
     R_sh, R_el, R_h = (0.20, 1.40, 0.0), (0.26, 1.18, -0.12), (0.12, 1.24, -0.30)
     L_sh, L_el, L_h = (-0.20, 1.40, 0.0), (-0.20, 1.22, -0.28), (0.04, 1.29, -0.55)
@@ -51,6 +60,7 @@ def build():
         capsule((x, 0.0, 0.0), (x, -0.42, -0.01), 0.078, "uniform", lg)
         capsule((x, -0.42, -0.01), (x, -0.80, 0.02), 0.062, "uniform", lg)
         box(x, -0.42, -0.07, 0.09, 0.11, 0.04, "polymer", 0.015, lg)             # knee pad
+        box(x, -0.42, -0.092, 0.06, 0.010, 0.004, "visor", 0.002, lg)
         box(x, -0.85, -0.03, 0.11, 0.10, 0.27, "rubber", 0.02, lg)              # boot
         box(x, -0.88, -0.03, 0.115, 0.03, 0.28, "polymer", 0.008, lg)
         box(x + sx * 0.08, -0.15, 0.0, 0.05, 0.14, 0.12, "gear", 0.012, lg)      # thigh pocket

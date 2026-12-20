@@ -59,6 +59,8 @@ var wallrun_t: float = 0.0
 var wall_cd: float = 0.0
 var roll: float = 0.0
 var slide_kick: float = 0.0
+var vm_off: Vector3 = Vector3.ZERO
+var vm_rot: Vector3 = Vector3.ZERO
 var jet_snd_t: float = 0.0
 var force_ads: bool = false
 var scope_vp: SubViewport = null
@@ -73,6 +75,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_opaque;
 uniform sampler2D scope_tex : source_color, filter_linear;
 uniform int style = 0;
+float ln(float v, float w) { return 1.0 - smoothstep(w * 0.6, w, abs(v)); }
 void fragment() {
 	vec2 uv = UV;
 	vec2 q = uv - vec2(0.5);
@@ -80,22 +83,57 @@ void fragment() {
 	if (d > 0.5) { discard; }
 	vec3 c = texture(scope_tex, uv).rgb;
 	float w = 0.0035;
+	vec3 ink = vec3(0.01, 0.01, 0.02);
+	vec3 neon = vec3(0.15, 0.95, 1.0);
+	vec3 hot = vec3(1.0, 0.15, 0.55);
 	if (style == 1) {
-		// ACOG chevron + stadia
-		float chev = step(abs(q.y - (abs(q.x) * 0.9 - 0.012)), w) * step(abs(q.x), 0.03) * step(q.y, 0.016);
-		float stem = step(abs(q.x), w * 0.6) * step(0.03, q.y) * step(q.y, 0.25);
-		c = mix(c, vec3(0.95, 0.25, 0.1), chev);
-		c = mix(c, vec3(0.02), stem);
-	} else {
-		// duplex crosshair (thick outer posts, fine centre)
-		float thin = (step(abs(q.y), w * 0.5) + step(abs(q.x), w * 0.5)) * step(0.0, 1.0);
-		float thick = (step(abs(q.y), w * 1.8) * step(0.2, abs(q.x)) + step(abs(q.x), w * 1.8) * step(0.2, abs(q.y)));
-		c = mix(c, vec3(0.02), clamp(thin + thick, 0.0, 1.0));
-		if (style == 2) {
-			float ring = step(abs(d - 0.06), w * 0.6);
-			c = mix(c, vec3(0.95, 0.25, 0.1), ring);
+		// ACOG: illuminated chevron with bullet-drop stadia
+		float chev = ln(q.y - (abs(q.x) * 0.9 - 0.012), w) * step(abs(q.x), 0.03) * step(q.y, 0.016);
+		float stem = ln(q.x, w * 0.6) * step(0.03, q.y) * step(q.y, 0.25);
+		float stad = 0.0;
+		for (int k = 1; k < 5; k++) {
+			float y = 0.03 + float(k) * 0.045;
+			stad += ln(q.y - y, w * 0.6) * step(abs(q.x), 0.03 - float(k) * 0.005);
 		}
-		c = mix(c, vec3(1.0, 0.15, 0.08), step(d, 0.006));
+		c = mix(c, ink, clamp(stem + stad, 0.0, 1.0));
+		c = mix(c, hot * 1.6, chev);
+	} else if (style == 3) {
+		// mil-dot: fine crosshair with dots every mil, thick outer posts
+		float thin = max(ln(q.y, w * 0.45), ln(q.x, w * 0.45));
+		float thick = ln(q.y, w * 1.8) * step(0.3, abs(q.x)) + ln(q.x, w * 1.8) * step(0.3, abs(q.y));
+		float dots = 0.0;
+		for (int k = 1; k < 6; k++) {
+			float o = float(k) * 0.05;
+			dots += 1.0 - smoothstep(0.004, 0.0055, length(vec2(abs(q.x) - o, q.y)));
+			dots += 1.0 - smoothstep(0.004, 0.0055, length(vec2(q.x, abs(q.y) - o)));
+		}
+		c = mix(c, ink, clamp(thin + thick + dots, 0.0, 1.0));
+		c = mix(c, neon * 1.5, 1.0 - smoothstep(0.0025, 0.004, d));
+	} else if (style == 4) {
+		// tactical: open centre with an illuminated dot, ranging hash marks, holographic ring
+		float gap = step(0.03, max(abs(q.x), abs(q.y)));
+		float thin = max(ln(q.y, w * 0.45), ln(q.x, w * 0.45)) * gap;
+		float hashes = 0.0;
+		for (int k = 1; k < 9; k++) {
+			float o = float(k) * 0.035;
+			float l = (k % 2 == 0) ? 0.014 : 0.008;
+			hashes += ln(abs(q.x) - o, w * 0.5) * step(abs(q.y), l);
+			hashes += ln(q.y - o, w * 0.5) * step(abs(q.x), l);
+		}
+		c = mix(c, ink, clamp(thin + hashes, 0.0, 1.0));
+		c = mix(c, neon * 1.3, ln(d - 0.11, w * 0.5) * 0.7);
+		c = mix(c, hot * 1.8, 1.0 - smoothstep(0.003, 0.0045, d));
+	} else {
+		// duplex crosshair (thick outer posts, fine centre); LPVO adds an illuminated ring
+		float thin = max(ln(q.y, w * 0.5), ln(q.x, w * 0.5));
+		float thick = ln(q.y, w * 1.8) * step(0.2, abs(q.x)) + ln(q.x, w * 1.8) * step(0.2, abs(q.y));
+		c = mix(c, ink, clamp(thin + thick, 0.0, 1.0));
+		if (style == 2) {
+			c = mix(c, neon * 1.4, ln(d - 0.06, w * 0.6));
+			c = mix(c, neon * 1.6, 1.0 - smoothstep(0.004, 0.0055, d));
+		} else {
+			c = mix(c, hot * 1.4, 1.0 - smoothstep(0.004, 0.0055, d));
+		}
 	}
 	c *= smoothstep(0.5, 0.42, d);
 	ALBEDO = c;
@@ -171,6 +209,8 @@ func setup(m: Node, spawn: Vector3, face_yaw: float) -> void:
 		scope_quads.append(_make_scope_lens(guns[i], gun_meta[i]))
 	assist_strength = float(Game.setting("assist_strength"))
 	vm_root.position = HIP_POS
+	if not weapons_st.is_empty() and str(weapons_st[0]["cls"]) == "pistol":
+		vm_root.position = PISTOL_HIP
 	var fill := OmniLight3D.new()
 	fill.position = Vector3(0.25, 0.3, 0.15)
 	fill.omni_range = 1.4
@@ -502,15 +542,15 @@ func _spread_dir(deg: float) -> Vector3:
 
 func _viewmodel(dt: float, st: Dictionary) -> void:
 	var meta: Dictionary = gun_meta[cur]
-	var sight_h: float = meta["sight_h"]
-	var ads_pos := Vector3(0.0, -sight_h * VM_SCALE, float(meta.get("ads_z", ADS_Z)))
 	var hip := PISTOL_HIP if str(st["cls"]) == "pistol" else HIP_POS
-	var p := hip.lerp(ads_pos, ads_amt)
+	var ads_t := ads_transform(meta)
+	var base_t := Transform3D(Basis(), hip).interpolate_with(ads_t, ads_amt)
+	var p := Vector3.ZERO
 	var sl = meta.get("slide", null)
 	if sl != null:
 		slide_kick = move_toward(slide_kick, 0.0, dt * 12.0)
 		(sl as Node3D).position.z = slide_kick * 0.03
-	var bob_amt := (0.012 if not sprinting else 0.03) * (1.0 - ads_amt * 0.85)
+	var bob_amt := (0.012 if not sprinting else 0.03) * (1.0 - ads_amt)
 	if moving:
 		p.x += sin(bob_t) * bob_amt
 		p.y += absf(cos(bob_t)) * bob_amt
@@ -527,8 +567,16 @@ func _viewmodel(dt: float, st: Dictionary) -> void:
 		rot.z += rf * 0.4
 	if switch_t > 0.0:
 		p.y -= switch_t * 0.5
-	vm_root.position = vm_root.position.lerp(p, clampf(dt * 20.0, 0.0, 1.0))
-	vm_root.rotation = vm_root.rotation.lerp(rot, clampf(dt * 10.0, 0.0, 1.0))
+	vm_off = vm_off.lerp(p, clampf(dt * 20.0, 0.0, 1.0))
+	vm_rot = vm_rot.lerp(rot, clampf(dt * 10.0, 0.0, 1.0))
+	var tgt := base_t
+	tgt.origin += vm_off
+	tgt.basis = Basis.from_euler(vm_rot) * tgt.basis
+	# follow the target closely; snaps exactly onto the sight line once fully aimed
+	vm_root.transform = vm_root.transform.interpolate_with(tgt, clampf(dt * 24.0, 0.0, 1.0))
+	if ads_amt >= 0.999 and vm_off.length() < 0.002 and vm_rot.length() < 0.002:
+		vm_root.transform = tgt
+	_update_counter()
 	var fl: Node3D = flashes[cur]
 	fl.visible = flash_t > 0.0
 	if fl.visible:
@@ -543,9 +591,48 @@ func _viewmodel(dt: float, st: Dictionary) -> void:
 			scope_cam.global_transform = cam.global_transform
 			var ep: Dictionary = meta.get("eyepiece", {})
 			var epos: Vector3 = ep.get("pos", Vector3.ZERO)
-			var eye_d := maxf(0.04, -(float(meta.get("ads_z", ADS_Z)) + epos.z))
+			var eye_d := maxf(0.04, float(meta.get("eye_z", 0.21)) - epos.z)
 			var lens_ang := rad_to_deg(2.0 * atan(float(ep.get("r", 0.016)) / eye_d))
 			scope_cam.fov = clampf(lens_ang / maxf(float(st["zoom"]), 1.0), 0.5, 60.0)
+
+
+## Camera-space transform that puts the eye exactly on the gun's sight line, looking down it.
+func ads_transform(meta: Dictionary) -> Transform3D:
+	var sh := float(meta.get("sight_h", 0.06))
+	var a: Vector3 = meta.get("sight_a", Vector3(0, sh, 0.05))
+	var b: Vector3 = meta.get("sight_b", Vector3(0, sh, -0.3))
+	var dir := (b - a).normalized()
+	if dir.z > -0.5:
+		dir = Vector3(0, 0, -1)
+	var eye_z := float(meta.get("eye_z", -float(meta.get("ads_z", ADS_Z))))
+	var e := a + dir * ((eye_z - a.z) / dir.z)
+	var bas := Basis(Quaternion(dir, Vector3(0, 0, -1)))
+	return Transform3D(bas, -(bas * e))
+
+
+## Screen-space offset (pixels) of the sight line from the centre; used to verify alignment.
+func sight_error() -> Vector2:
+	var meta: Dictionary = gun_meta[cur]
+	var g: Node3D = guns[cur]
+	var vp := get_viewport().get_visible_rect().size
+	var a: Vector3 = meta.get("sight_a", Vector3.ZERO)
+	var b: Vector3 = meta.get("sight_b", Vector3.ZERO)
+	var pb := cam.unproject_position(g.global_transform * b) - vp * 0.5
+	var pa := cam.unproject_position(g.global_transform * a) - vp * 0.5
+	return Vector2(maxf(absf(pa.x), absf(pb.x)), maxf(absf(pa.y), absf(pb.y)))
+
+
+func _update_counter() -> void:
+	var c = gun_meta[cur].get("counter", null)
+	if c == null:
+		return
+	var lab := c as Label3D
+	var n := int(ammo[cur])
+	var t := ("%02d" % n) if reload_t <= 0.0 else "--"
+	if lab.text != t:
+		lab.text = t
+	var low := n <= int(weapons_st[cur]["mag"]) / 4
+	lab.modulate = Color(1.0, 0.25, 0.4) if low else Color(0.35, 1.0, 1.0)
 
 
 ## Replaces weapon slot i (used by the screenshot tool to show different sights).

@@ -30,6 +30,19 @@ def rounded(P, r, segs=3):
 
 RAIL_H = 0.0110   # rail top above rail base
 
+
+def neon(m, x0, x1, y, z0, z1):
+    """Thin emissive accent strip on a face (cyberpunk lighting)."""
+    box((x0 + x1) / 2, y, (z0 + z1) / 2, abs(x1 - x0), 0.0022, abs(z1 - z0), "neon", 0.0, m)
+
+
+def sights(meta, rear, front, display=None):
+    meta["sight_rear"] = [float(v) for v in rear]
+    meta["sight_front"] = [float(v) for v in front]
+    if display is not None:
+        meta["display"] = [float(v) for v in display]
+    return meta
+
 # ===================================================================== shared AR / modern parts
 def flip_sight_front(m, z, y):
     box(0, y + 0.004, z, 0.018, 0.008, 0.03, "polymer", 0.0015, m)
@@ -136,6 +149,9 @@ def build_m4():
         cyl_axis((sx * 0.0286, -0.005, z), (sx * 0.0290, -0.005, z), 0.0032, "dark", 10, body)
     # continuous top rail
     picatinny(-0.42, 0.078, 0.030, 0, "finish", body)
+    for sx in (1, -1):
+        neon(body, sx * 0.0250, sx * 0.0256, 0.021, -0.40, -0.11)
+    neon(body, -0.0118, -0.0112, -0.004, -0.08, 0.06)
     g["body"] = body
     # barrels: exposed section length varies
     for name, muzzle, r in [("barrel_std", -0.505, 0.0095), ("barrel_long", -0.585, 0.0095), ("barrel_short", -0.46, 0.0095), ("barrel_heavy", -0.505, 0.0125),
@@ -195,6 +211,8 @@ def build_m4():
     g["muzzle_default"] = "a2"
     meta = dict(irons_h=0.030 + RAIL_H + 0.0255, mount_optic=[0, 0.030 + RAIL_H, -0.03], mount_under=[0, -0.021, -0.33],
                 mount_laser=[0.025, 0.004, -0.36], grip=[0.0, -0.08, 0.075], hand=[0.0, -0.02, -0.30], rail=True)
+    yl = 0.030 + RAIL_H + 0.0255
+    sights(meta, (0, yl, 0.060), (0, yl, -0.405), (-0.0125, 0.012, 0.030))
     return g, meta
 
 
@@ -222,6 +240,11 @@ def finalize(gid, g, meta, out_dir, preview_dir=None):
                 for sx in (-1, 1):
                     for k in range(3):
                         box(sx * 0.0162, 0.0, mz - 0.015 - k * 0.02, 0.002, 0.012, 0.010, "dark", 0.0, dev)
+            elif md == "m82":
+                box(0, 0, mz - 0.06, 0.06, 0.034, 0.12, "steel", 0.004, dev)
+                for k in range(2):
+                    for sx in (-1, 1):
+                        box(sx * 0.0302, 0.0, mz - 0.03 - k * 0.06, 0.002, 0.024, 0.036, "dark", 0.0, dev)
             elif md == "lugs":
                 lathe([(mz - 0.025, 0.0105), (mz, 0.0105)], "steel", 16, 0, 0, dev)
                 for k in range(3):

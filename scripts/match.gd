@@ -13,7 +13,7 @@ const DIFF_ACC := [0.16, 0.24, 0.32, 0.41]
 const DIFF_REACT := [0.9, 0.62, 0.45, 0.32]
 const DIFF_PDMG := [0.5, 0.72, 0.9, 1.0]
 const DIFF_THINK := [0.34, 0.28, 0.23, 0.19]
-const TEAM_COLORS := [Color(0.24, 0.32, 0.44), Color(0.50, 0.25, 0.19)]
+const TEAM_COLORS := [Color(0.14, 0.19, 0.30), Color(0.32, 0.12, 0.16)]
 const GEAR_COLORS := [Color(0.20, 0.23, 0.24), Color(0.36, 0.32, 0.24)]
 const TEAM_NAMES := ["BLUE", "RED"]
 const FRAG := {"id": "frag", "name": "Frag Grenade", "headshot": 1.0}
@@ -111,43 +111,50 @@ func _environment() -> void:
 	var sky := Sky.new()
 	var psm := ProceduralSkyMaterial.new()
 	var sun := DirectionalLight3D.new()
-	if mood == 0:      # clear day
-		psm.sky_top_color = Color(0.28, 0.45, 0.68)
-		psm.sky_horizon_color = Color(0.68, 0.72, 0.76)
-		sun.light_color = Color(1.0, 0.96, 0.88)
-		sun.light_energy = 1.25
-		sun.rotation_degrees = Vector3(-52, 35, 0)
-		env.fog_light_color = Color(0.66, 0.71, 0.76)
-	elif mood == 1:    # overcast
-		psm.sky_top_color = Color(0.42, 0.45, 0.5)
-		psm.sky_horizon_color = Color(0.62, 0.63, 0.64)
-		sun.light_color = Color(0.92, 0.94, 0.98)
-		sun.light_energy = 0.75
-		sun.rotation_degrees = Vector3(-65, 60, 0)
-		env.fog_light_color = Color(0.6, 0.62, 0.64)
-	else:              # dusk
-		psm.sky_top_color = Color(0.2, 0.24, 0.38)
-		psm.sky_horizon_color = Color(0.85, 0.52, 0.32)
-		sun.light_color = Color(1.0, 0.7, 0.45)
-		sun.light_energy = 1.0
-		sun.rotation_degrees = Vector3(-18, 110, 0)
-		env.fog_light_color = Color(0.62, 0.45, 0.36)
+	if mood == 0:      # neon night
+		psm.sky_top_color = Color(0.02, 0.015, 0.05)
+		psm.sky_horizon_color = Color(0.38, 0.07, 0.32)
+		sun.light_color = Color(0.55, 0.6, 1.0)
+		sun.light_energy = 0.38
+		sun.rotation_degrees = Vector3(-48, 35, 0)
+		env.fog_light_color = Color(0.22, 0.07, 0.24)
+	elif mood == 1:    # acid haze
+		psm.sky_top_color = Color(0.015, 0.04, 0.05)
+		psm.sky_horizon_color = Color(0.06, 0.32, 0.30)
+		sun.light_color = Color(0.55, 0.95, 0.9)
+		sun.light_energy = 0.34
+		sun.rotation_degrees = Vector3(-60, 60, 0)
+		env.fog_light_color = Color(0.05, 0.20, 0.20)
+	else:              # smog dusk
+		psm.sky_top_color = Color(0.05, 0.03, 0.10)
+		psm.sky_horizon_color = Color(0.70, 0.25, 0.18)
+		sun.light_color = Color(1.0, 0.5, 0.4)
+		sun.light_energy = 0.5
+		sun.rotation_degrees = Vector3(-16, 110, 0)
+		env.fog_light_color = Color(0.32, 0.12, 0.16)
 	psm.ground_horizon_color = psm.sky_horizon_color
-	psm.ground_bottom_color = Color(0.2, 0.2, 0.2)
+	psm.ground_bottom_color = Color(0.02, 0.02, 0.03)
+	psm.sun_angle_max = 2.0
+	psm.sky_energy_multiplier = 1.0
 	sky.sky_material = psm
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.75 if mood != 1 else 0.95
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.34, 0.32, 0.48)
+	env.ambient_light_energy = 0.75
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.05
+	env.tonemap_exposure = 1.15
 	env.fog_enabled = true
-	env.fog_density = 0.0055
-	env.fog_sky_affect = 0.4
+	env.fog_density = 0.007
+	env.fog_sky_affect = 0.25
 	env.glow_enabled = true
-	env.glow_intensity = 0.5
+	env.glow_intensity = 0.9
+	env.glow_strength = 1.1
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 0.85
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.08
-	env.adjustment_saturation = 0.95
+	env.adjustment_contrast = 1.1
+	env.adjustment_saturation = 1.15
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)

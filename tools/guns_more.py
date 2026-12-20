@@ -2,7 +2,7 @@
 import math
 import numpy as np
 from meshkit import *
-from gunsmith import extrude_z, octagon, side_x, rounded, RAIL_H, flip_sight_front, flip_sight_rear, curve_mag
+from gunsmith import extrude_z, octagon, side_x, rounded, RAIL_H, flip_sight_front, flip_sight_rear, curve_mag, neon, sights, build_m4
 
 
 def barrels(g, muzzle_std, r, z_start, mat="steel", heavy_r=None, long_add=0.08, short_sub=0.05, profile_extra=None):
@@ -162,6 +162,8 @@ def build_ak(rpk=False):
     g["irons"] = irons
     meta = dict(irons_h=0.044, mount_optic=[0, 0.036 + RAIL_H, -0.03], mount_under=[0, -0.024, -0.30], mount_laser=[0.024, -0.008, -0.32],
                 grip=[0, -0.08, 0.07], hand=[0, -0.02, -0.28], rail=False)
+    neon(b, -W - 0.0006, -W, -0.020, -0.12, 0.06)
+    sights(meta, (0, 0.044, -0.104), (0, 0.044, fz), (-W - 0.001, -0.008, 0.02))
     return g, meta
 
 
@@ -207,6 +209,9 @@ def build_scarh():
     g["muzzle_default"] = "a2"
     meta = dict(irons_h=0.032 + RAIL_H + 0.0255, mount_optic=[0, 0.032 + RAIL_H, -0.02], mount_under=[0, -0.005 - RAIL_H, -0.27],
                 mount_laser=[0.0145 + RAIL_H, 0.010, -0.29], grip=[0, -0.08, 0.04], hand=[0, -0.02, -0.26], rail=True)
+    neon(b, -0.0151, -0.0145, -0.006, -0.18, 0.08)
+    yl = 0.032 + RAIL_H + 0.0255
+    sights(meta, (0, yl, 0.075), (0, yl, -0.31), (-0.0152, 0.016, 0.04))
     return g, meta
 
 
@@ -238,6 +243,9 @@ def build_m14():
     g["muzzle_default"] = "a2"
     meta = dict(irons_h=0.022 + RAIL_H + 0.0255, mount_optic=[0, 0.022 + RAIL_H, -0.05], mount_under=[0, -0.030 - RAIL_H, -0.33],
                 mount_laser=[0.026 + RAIL_H, -0.004, -0.34], grip=[0, -0.08, 0.06], hand=[0, -0.03, -0.30], rail=True)
+    neon(b, -0.0262, -0.0256, -0.040, -0.36, 0.04)
+    yl = 0.022 + RAIL_H + 0.0255
+    sights(meta, (0, yl, 0.05), (0, yl, -0.40), (-0.0265, -0.020, 0.02))
     return g, meta
 
 
@@ -272,6 +280,8 @@ def build_l115():
     g["muzzle_default"] = "brake"
     meta = dict(irons_h=0.06, mount_optic=[0, 0.0175 + RAIL_H, 0.0], mount_under=[0, -0.045, -0.25], mount_laser=[0.024, -0.02, -0.25],
                 grip=[0, -0.10, 0.08], hand=[0, -0.04, -0.20], rail=True, factory_optic="scope4")
+    neon(b, -0.0246, -0.0240, -0.030, -0.28, 0.18)
+    meta["display"] = [-0.0247, -0.02, 0.02]
     return g, meta
 
 
@@ -315,6 +325,8 @@ def build_mp5():
     g["muzzle_default"] = "lugs"
     meta = dict(irons_h=0.034, mount_optic=[0, 0.036 + RAIL_H, 0.0], mount_under=[0, -0.026, -0.26], mount_laser=[0.018, -0.012, -0.27],
                 grip=[0, -0.075, 0.045], hand=[0, -0.02, -0.25], rail=False)
+    neon(b, -0.0146, -0.014, -0.012, -0.17, 0.08)
+    sights(meta, (0, 0.034, 0.055), (0, 0.034, -0.3525), (-0.0146, 0.002, 0.0))
     return g, meta
 
 
@@ -342,6 +354,9 @@ def build_vector():
     g["muzzle_default"] = "none"
     meta = dict(irons_h=0.028 + RAIL_H + 0.0255, mount_optic=[0, 0.028 + RAIL_H, -0.02], mount_under=[0, -0.025 - RAIL_H, -0.16],
                 mount_laser=[0.0155, 0.008, -0.16], grip=[0, -0.09, 0.07], hand=[0, -0.06, -0.12], rail=True)
+    neon(b, -0.0167, -0.0161, -0.020, -0.10, 0.10)
+    yl = 0.028 + RAIL_H + 0.0255
+    sights(meta, (0, yl, 0.10), (0, yl, -0.18), (-0.0162, 0.012, 0.02))
     return g, meta
 
 
@@ -369,6 +384,8 @@ def build_p90():
     g["muzzle_default"] = "none"
     meta = dict(irons_h=0.061 + RAIL_H + 0.03, mount_optic=[0, 0.061 + RAIL_H, -0.04], mount_under=[0, -0.03, -0.18], mount_laser=[0.026, -0.03, -0.17],
                 grip=[0, -0.07, 0.05], hand=[0, -0.08, -0.06], rail=True, factory_optic="reddot")
+    neon(b, -0.0266, -0.026, -0.005, -0.20, 0.22)
+    meta["display"] = [-0.0268, 0.012, 0.08]
     return g, meta
 
 
@@ -412,6 +429,8 @@ def build_m870():
     g["muzzle_default"] = "none"
     meta = dict(irons_h=0.031, mount_optic=[0, 0.030 + RAIL_H, -0.06], mount_under=[0, -0.052, -0.30], mount_laser=[0.022, -0.03, -0.30],
                 grip=[0, -0.06, 0.09], hand=[0, -0.05, -0.32], rail=False)
+    neon(b, 0.0178, 0.0184, -0.025, -0.15, 0.04)
+    sights(meta, (0, 0.031, 0.05), (0, 0.031, -0.62), (-0.0215, -0.012, -0.02))
     return g, meta
 
 
@@ -436,6 +455,9 @@ def build_aa12():
     g["muzzle_default"] = "none"
     meta = dict(irons_h=0.060 + RAIL_H + 0.0255, mount_optic=[0, 0.060 + RAIL_H, -0.10], mount_under=[0, -0.035, -0.22], mount_laser=[0.026, 0.0, -0.22],
                 grip=[0, -0.10, 0.13], hand=[0, -0.04, -0.20], rail=True)
+    neon(b, -0.0266, -0.026, 0.035, -0.28, 0.25)
+    yl = 0.060 + RAIL_H + 0.0255
+    sights(meta, (0, yl, 0.03), (0, yl, -0.27), (-0.0267, 0.02, 0.05))
     return g, meta
 
 
@@ -496,6 +518,23 @@ def build_pistol(kind):
         grip_bottom, grip_z = -0.132, 0.095
         mz = L1 - 0.002
         sight_h = top + 0.006
+    elif kind == "usp":
+        L0, L1, top, sw = 0.098, -0.105, 0.018, 0.0122
+        side_x(slide, rounded([(L0, -0.006), (L0, top - 0.002), (L0 - 0.006, top), (L1 + 0.008, top), (L1, top - 0.008), (L1, -0.006)], 0.002, 2), sw, "finish", 0.0018)
+        for i in range(7): box(0.0, 0.006, L0 - 0.010 - i * 0.0035, 2 * sw + 0.0004, 0.014, 0.0014, "dark", 0.0, slide)
+        box(0.0126, 0.009, 0.0, 0.0008, 0.011, 0.032, "dark", 0.0, slide)
+        box(0, top + 0.003, L1 + 0.012, 0.003, 0.006, 0.004, "steel", 0.0005, slide)
+        for sx in (-1, 1): box(sx * 0.0040, top + 0.003, L0 - 0.010, 0.0040, 0.006, 0.006, "steel", 0.0006, slide)
+        side_x(frame, [(L0 - 0.004, -0.006), (L1 + 0.004, -0.006), (L1 + 0.004, -0.026), (-0.02, -0.026), (0.01, -0.03), (L0 - 0.004, -0.026)], sw - 0.0008, "polymer", 0.002)
+        picatinny(L1 + 0.008, -0.03, -0.026, 0, "polymer", frame, "bottom")
+        P = [(0.044, -0.026), (0.096, -0.026), (0.122, -0.124), (0.114, -0.134), (0.078, -0.134), (0.052, -0.05)]
+        side_x(frame, rounded(P, 0.006, 3), 0.0145, "polymer", 0.0025, 30)
+        cyl_axis((-0.008, 0.004, 0.103), (0.008, 0.004, 0.103), 0.0048, "steel", 12, frame)   # hammer
+        box(-0.0130, -0.008, 0.075, 0.003, 0.006, 0.018, "steel", 0.0006, frame)          # decocker
+        trigger(frame, 0.026, -0.028, 0.05)
+        grip_bottom, grip_z = -0.134, 0.098
+        mz = L1 - 0.002
+        sight_h = top + 0.006
     else:  # deagle
         L0, L1, top, sw = 0.115, -0.15, 0.024, 0.0145
         side_x(slide, [(L0, -0.008), (L0, top - 0.004), (L0 - 0.01, top), (-0.03, top), (-0.03, -0.008)], sw, "finish", 0.0018)
@@ -504,7 +543,7 @@ def build_pistol(kind):
         picatinny(L1 + 0.005, -0.035, top, 0, "finish", slide)
         for i in range(8): box(0.0, 0.006, L0 - 0.008 - i * 0.004, 2 * sw + 0.0004, 0.020, 0.0016, "dark", 0.0, slide)
         for sx in (-1, 1): box(sx * 0.0046, top + 0.004, L0 - 0.010, 0.0046, 0.008, 0.008, "steel", 0.0006, slide)
-        box(0, top + 0.005, L1 + 0.012, 0.004, 0.010, 0.004, "steel", 0.0005, slide)
+        box(0, top + 0.004, L1 + 0.012, 0.004, 0.008, 0.004, "steel", 0.0005, slide)
         side_x(frame, [(L0 - 0.004, -0.008), (-0.02, -0.008), (-0.02, -0.026), (0.02, -0.03), (L0 - 0.004, -0.028)], sw - 0.001, "finish", 0.0015)
         P = [(0.052, -0.026), (0.110, -0.026), (0.140, -0.140), (0.132, -0.150), (0.090, -0.150), (0.060, -0.05)]
         side_x(frame, rounded(P, 0.006, 3), 0.0165, "polymer", 0.003, 30)
@@ -540,6 +579,15 @@ def build_pistol(kind):
     meta = dict(irons_h=sight_h, mount_optic=[0, top if kind != "deagle" else top + RAIL_H, 0.03 if kind != "deagle" else -0.07],
                 mount_under=[0, -0.03, -0.07], mount_laser=[0, -0.03, -0.07], grip=[0, -0.07, grip_z], hand=[0, -0.08, grip_z - 0.01],
                 rail=False, slide=True, pistol=True)
+    # 3-dot night sights: white/green tritium dots
+    for sx in (-1, 1):
+        box(sx * (0.0034 if kind == "m1911" else 0.0040), sight_h - 0.0022, L0 - 0.0085 - (0.001 if kind != "m1911" else 0.0), 0.0014, 0.0014, 0.0006, "neon", 0.0, slide)
+    box(0, sight_h - 0.0016, (L1 + 0.010) + 0.0021, 0.0014, 0.0014, 0.0006, "neon", 0.0, slide)
+    neon(slide, -sw - 0.0004, -sw, -0.003, L1 + 0.02, L0 - 0.03)
+    rz = L0 - (0.012 if kind == "m1911" else 0.010)
+    fzp = L1 + (0.010 if kind == "m1911" else 0.012)
+    sights(meta, (0, sight_h, rz), (0, sight_h, fzp), (0, top + 0.0004, L0 - 0.035))
+    meta["display_top"] = True
     return g, meta
 
 
@@ -550,3 +598,314 @@ def build_deagle(): return build_pistol("deagle")
 MORE = {"ak74": build_ak74, "rpk": build_rpk, "scarh": build_scarh, "m14": build_m14, "l115": build_l115, "mp5": build_mp5,
         "vector": build_vector, "p90": build_p90, "m870": build_m870, "aa12": build_aa12,
         "m1911": build_m1911, "glock18": build_glock18, "deagle": build_deagle}
+
+
+# ===================================================================== new guns
+def flip_meta(meta, rail_y, rear_z, front_z, display):
+    yl = rail_y + RAIL_H + 0.0255
+    meta["irons_h"] = yl
+    return sights(meta, (0, yl, rear_z), (0, yl, front_z), display)
+
+
+def skeleton_stock(z0, y=0.0, length=0.22, half=0.012):
+    st = Mesh()
+    side_x(st, rounded([(z0, y + 0.012), (z0 + length, y + 0.006), (z0 + length + 0.01, y - 0.006), (z0 + length + 0.01, y - 0.10),
+                        (z0 + length - 0.01, y - 0.105), (z0 + 0.02, y - 0.03), (z0, y - 0.025)], 0.008, 3), half, "polymer", 0.003, 35)
+    side_x(st, rounded([(z0 + 0.04, y - 0.005), (z0 + length - 0.03, y - 0.01), (z0 + length - 0.02, y - 0.07), (z0 + length - 0.06, y - 0.08)], 0.008, 3), half + 0.0005, "dark", 0.0)
+    box(0, y - 0.045, z0 + length + 0.014, half * 2 + 0.01, 0.12, 0.008, "rubber", 0.002, st)
+    return st
+
+
+def set_stocks(g, st):
+    g["stock_std"] = st; g["stock_light"] = st; g["stock_heavy"] = st
+
+
+def build_g36c():
+    g = {}; b = Mesh()
+    side_x(b, rounded([(0.11, -0.012), (0.11, 0.020), (0.10, 0.030), (-0.17, 0.030), (-0.17, -0.012)], 0.004, 2), 0.0145, "finish", 0.003)
+    picatinny(-0.17, 0.10, 0.030, 0, "finish", b)
+    P = [(0.11, -0.012), (-0.11, -0.012), (-0.112, -0.07), (-0.06, -0.07), (-0.05, -0.048), (0.02, -0.048), (0.06, -0.04), (0.11, -0.03)]
+    side_x(b, rounded(P, 0.004, 2), 0.0135, "polymer", 0.002)
+    ar_grip(b, 0.0, -0.046)
+    trigger(b, -0.03, -0.048)
+    extrude_z(rounded([(-0.021, -0.024), (0.021, -0.024), (0.021, 0.012), (-0.021, 0.012)], 0.008, 3), -0.30, -0.17, "polymer", 0.003, 35, b)
+    for z in np.linspace(-0.29, -0.19, 4):
+        for sx in (-1, 1):
+            box(sx * 0.0212, -0.006, z, 0.001, 0.012, 0.016, "dark", 0.0, b)
+    box(0, 0.022, -0.13, 0.010, 0.010, 0.014, "steel", 0.001, b)
+    neon(b, -0.0146, -0.014, 0.006, -0.16, 0.09)
+    g["body"] = b
+    set_stocks(g, skeleton_stock(0.11, 0.0))
+    barrels(g, -0.38, 0.0095, -0.30)
+    g["_magz"] = -0.085
+    mags_from(g, lambda m, k, xo: curve_mag(m, -0.108, -0.062, -0.03, 0.09 * k, 0.03 * k, 0.022, xo, "polymer"))
+    drum(g, -0.085, -0.12)
+    irons = Mesh(); flip_sight_front(irons, -0.16, 0.030 + RAIL_H); flip_sight_rear(irons, 0.085, 0.030 + RAIL_H); g["irons"] = irons
+    g["muzzle_default"] = "a2"
+    meta = dict(mount_optic=[0, 0.030 + RAIL_H, -0.04], mount_under=[0, -0.024, -0.24], mount_laser=[0.021, -0.006, -0.25],
+                grip=[0, -0.08, 0.04], hand=[0, -0.02, -0.24], rail=True)
+    return g, flip_meta(meta, 0.030, 0.085, -0.16, (-0.0147, 0.012, 0.03))
+
+
+def build_aug():
+    g = {}; b = Mesh()
+    P = [(0.31, -0.11), (0.31, 0.012), (0.27, 0.030), (-0.10, 0.030), (-0.10, -0.035), (0.13, -0.035), (0.16, -0.062), (0.27, -0.062)]
+    side_x(b, rounded(P, 0.012, 3), 0.024, "finish", 0.006, 40)
+    lathe([(-0.20, 0.020), (-0.10, 0.022)], "finish", 24, 0, 0.0, b)
+    picatinny(-0.08, 0.22, 0.030, 0, "finish", b)
+    # enclosed trigger guard + folding vertical foregrip
+    box(0, -0.125, -0.055, 0.020, 0.008, 0.115, "polymer", 0.003, b)
+    cyl_axis((0, -0.035, -0.115), (0, -0.135, -0.118), 0.014, "polymer", 16, b)
+    side_x(b, rounded([(-0.035, -0.035), (0.005, -0.035), (0.030, -0.118), (0.0, -0.122)], 0.007, 3), 0.014, "polymer", 0.003)
+    trigger(b, -0.045, -0.040, 0.05)
+    neon(b, -0.0246, -0.024, -0.012, -0.08, 0.25)
+    g["body"] = b
+    set_stocks(g, Mesh())
+    barrels(g, -0.44, 0.0095, -0.20)
+    g["_magz"] = 0.12
+    mags_from(g, lambda m, k, xo: curve_mag(m, 0.095, 0.145, -0.035, 0.09 * k, 0.03 * k, 0.022, xo, "polymer"))
+    drum(g, 0.12, -0.11)
+    g["irons"] = Mesh()
+    g["muzzle_default"] = "a2"
+    meta = dict(irons_h=0.06, mount_optic=[0, 0.030 + RAIL_H, 0.05], mount_under=[0, -0.035, -0.17], mount_laser=[0.024, 0.0, -0.06],
+                grip=[0, -0.09, -0.02], hand=[0, -0.09, -0.115], rail=True, factory_optic="prism", bullpup=True)
+    meta["display"] = [-0.0248, 0.0, 0.12]
+    return g, meta
+
+
+def build_mcx():
+    g, meta = build_m4()
+    set_stocks(g, skeleton_stock(0.088, -0.003, 0.20, 0.013))
+    def mag(m, k, xo):
+        curve_mag(m, -0.091, -0.030, -0.030, 0.07 * k, 0.012 * k, 0.024, xo, "polymer", segs=3)
+    g["_magz"] = -0.06
+    mags_from(g, mag)
+    g["muzzle_default"] = "ak"
+    meta["display"] = [-0.0125, 0.012, 0.030]
+    return g, meta
+
+
+def build_ump45():
+    g = {}; b = Mesh()
+    side_x(b, rounded([(0.10, -0.014), (0.10, 0.022), (0.09, 0.030), (-0.20, 0.030), (-0.20, -0.014)], 0.004, 2), 0.0145, "finish", 0.003)
+    picatinny(-0.20, 0.09, 0.030, 0, "finish", b)
+    side_x(b, [(0.10, -0.014), (-0.125, -0.014), (-0.125, -0.06), (-0.08, -0.06), (-0.075, -0.034), (0.10, -0.034)], 0.0135, "polymer", 0.002)
+    ar_grip(b, 0.03, -0.032)
+    trigger(b, -0.005, -0.034, 0.05)
+    extrude_z(rounded([(-0.020, -0.020), (0.020, -0.020), (0.020, 0.010), (-0.020, 0.010)], 0.007, 3), -0.27, -0.20, "polymer", 0.003, 35, b)
+    for z in np.linspace(-0.26, -0.21, 3):
+        for sx in (-1, 1):
+            box(sx * 0.0202, -0.004, z, 0.001, 0.010, 0.010, "dark", 0.0, b)
+    box(-0.016, 0.014, -0.15, 0.008, 0.008, 0.016, "steel", 0.001, b)
+    neon(b, -0.0146, -0.014, 0.004, -0.19, 0.08)
+    g["body"] = b
+    set_stocks(g, skeleton_stock(0.10, 0.004, 0.20, 0.012))
+    barrels(g, -0.33, 0.009, -0.27, long_add=0.06, short_sub=0.02)
+    g["_magz"] = -0.10
+    mags_from(g, lambda m, k, xo: curve_mag(m, -0.122, -0.083, -0.03, 0.12 * k, 0.02 * k, 0.024, xo, "polymer", segs=2))
+    drum(g, -0.10, -0.12, 0.055)
+    irons = Mesh(); flip_sight_front(irons, -0.19, 0.030 + RAIL_H); flip_sight_rear(irons, 0.08, 0.030 + RAIL_H); g["irons"] = irons
+    g["muzzle_default"] = "none"
+    meta = dict(mount_optic=[0, 0.030 + RAIL_H, -0.05], mount_under=[0, -0.020, -0.24], mount_laser=[0.020, -0.004, -0.24],
+                grip=[0, -0.08, 0.07], hand=[0, -0.02, -0.24], rail=True)
+    return g, flip_meta(meta, 0.030, 0.08, -0.19, (-0.0147, 0.010, 0.02))
+
+
+def build_mp7():
+    g = {}; b = Mesh()
+    side_x(b, rounded([(0.07, -0.022), (0.07, 0.020), (0.06, 0.028), (-0.12, 0.028), (-0.14, 0.0), (-0.14, -0.022)], 0.005, 2), 0.016, "finish", 0.003)
+    picatinny(-0.12, 0.06, 0.028, 0, "finish", b)
+    side_x(b, rounded([(-0.015, -0.022), (0.030, -0.022), (0.055, -0.115), (0.050, -0.125), (0.020, -0.125), (-0.005, -0.05)], 0.006, 3), 0.0145, "polymer", 0.003, 35)
+    trigger(b, -0.025, -0.024, 0.04)
+    cyl_axis((0, -0.022, -0.115), (0, -0.11, -0.12), 0.012, "polymer", 14, b)
+    neon(b, -0.0163, -0.0157, 0.004, -0.11, 0.05)
+    g["body"] = b
+    st = Mesh()
+    for sx in (-1, 1): cyl_axis((sx * 0.012, -0.008, 0.07), (sx * 0.012, -0.012, 0.25), 0.0045, "steel", 10, st)
+    box(0, -0.045, 0.255, 0.034, 0.09, 0.012, "rubber", 0.003, st)
+    set_stocks(g, st)
+    barrels(g, -0.22, 0.0075, -0.14, long_add=0.05, short_sub=0.02)
+    g["_magz"] = 0.035
+    def mag(m, k, xo):
+        P = [(0.008, -0.10), (0.036, -0.10), (0.050 + 0.012 * (k - 1), -0.13 - 0.06 * (k - 1)), (0.020 + 0.012 * (k - 1), -0.13 - 0.06 * (k - 1))]
+        side_x(m, rounded(P, 0.003, 2), 0.0125, "polymer", 0.0015, x0=xo - 0.0125)
+    mags_from(g, mag); drum(g, 0.03, -0.14, 0.05)
+    irons = Mesh(); flip_sight_front(irons, -0.11, 0.028 + RAIL_H); flip_sight_rear(irons, 0.05, 0.028 + RAIL_H); g["irons"] = irons
+    g["muzzle_default"] = "none"
+    meta = dict(mount_optic=[0, 0.028 + RAIL_H, -0.04], mount_under=[0, -0.022, -0.09], mount_laser=[0.016, 0.0, -0.09],
+                grip=[0, -0.07, 0.025], hand=[0, -0.07, -0.115], rail=True)
+    return g, flip_meta(meta, 0.028, 0.05, -0.11, (-0.0162, 0.008, 0.0))
+
+
+def build_m82():
+    g = {}; b = Mesh()
+    side_x(b, rounded([(0.18, -0.012), (0.18, 0.040), (-0.30, 0.040), (-0.30, -0.012)], 0.004, 2), 0.022, "finish", 0.003)
+    side_x(b, rounded([(0.18, -0.012), (-0.12, -0.012), (-0.12, -0.055), (0.18, -0.055)], 0.004, 2), 0.020, "finish", 0.003)
+    picatinny(-0.30, 0.17, 0.040, 0, "finish", b)
+    for k in range(10):
+        box(0.0222, 0.014, -0.28 + k * 0.03, 0.001, 0.018, 0.012, "dark", 0.0, b)
+    ar_grip(b, 0.05, -0.055, 0.0145)
+    trigger(b, 0.035, -0.055, 0.05)
+    side_x(b, rounded([(0.18, 0.020), (0.43, 0.010), (0.44, -0.002), (0.44, -0.12), (0.41, -0.125), (0.24, -0.06), (0.18, -0.055)], 0.01, 3), 0.019, "polymer", 0.004, 35)
+    box(0, -0.06, 0.445, 0.044, 0.13, 0.012, "rubber", 0.003, b)
+    cyl_axis((0, -0.12, 0.36), (0, -0.20, 0.36), 0.006, "steel", 10, b)          # monopod
+    for sx in (-1, 1): cyl_axis((sx * 0.014, -0.02, -0.33), (sx * 0.016, -0.03, -0.62), 0.005, "steel", 10, b)   # folded bipod
+    neon(b, -0.0226, -0.022, 0.028, -0.28, 0.16)
+    g["body"] = b
+    set_stocks(g, Mesh())
+    barrels(g, -0.98, 0.0165, -0.30, long_add=0.08, short_sub=0.08)
+    g["_magz"] = -0.06
+    mags_from(g, lambda m, k, xo: curve_mag(m, -0.10, -0.02, -0.050, 0.05 * k, 0.0, 0.034, xo, "steel", segs=1))
+    drum(g, -0.06, -0.12, 0.06)
+    g["irons"] = Mesh()
+    g["muzzle_default"] = "m82"
+    meta = dict(irons_h=0.08, mount_optic=[0, 0.040 + RAIL_H, 0.0], mount_under=[0, -0.03, -0.40], mount_laser=[0.022, 0.0, -0.20],
+                grip=[0, -0.10, 0.09], hand=[0, -0.06, -0.05], rail=True, factory_optic="scope8")
+    meta["display"] = [-0.0226, 0.010, 0.10]
+    return g, meta
+
+
+def build_svd():
+    g, meta = build_ak(False)
+    b = g["body"]
+    st = Mesh()
+    P = [(0.090, 0.006), (0.40, -0.010), (0.41, -0.022), (0.41, -0.15), (0.38, -0.155), (0.30, -0.10), (0.20, -0.10), (0.16, -0.06), (0.090, -0.040)]
+    side_x(st, rounded(P, 0.008, 3), 0.019, "wood", 0.004, 35)
+    side_x(st, rounded([(0.13, -0.02), (0.30, -0.025), (0.30, -0.075), (0.17, -0.06)], 0.01, 3), 0.0195, "dark", 0.0)
+    box(0, -0.08, 0.415, 0.040, 0.15, 0.008, "rubber", 0.002, st)
+    set_stocks(g, st)
+    barrels(g, -0.74, 0.0095, -0.168)
+    g["_magz"] = -0.065
+    mags_from(g, lambda m, k, xo: curve_mag(m, -0.098, -0.040, -0.030, 0.06 * k, 0.015 * k, 0.022, xo, "steel", segs=3))
+    g["muzzle_default"] = "a2"
+    meta["factory_optic"] = "scope4"
+    meta["mount_under"] = [0, -0.024, -0.34]
+    return g, meta
+
+
+def build_m249():
+    g = {}; b = Mesh()
+    side_x(b, rounded([(0.12, -0.04), (0.12, 0.035), (0.10, 0.045), (-0.22, 0.045), (-0.22, -0.04)], 0.005, 2), 0.022, "finish", 0.003)
+    box(0, 0.052, 0.01, 0.040, 0.014, 0.17, "finish", 0.003, b)               # feed tray cover
+    picatinny(-0.07, 0.08, 0.059, 0, "finish", b)
+    box(-0.024, 0.010, -0.02, 0.003, 0.020, 0.06, "dark", 0.0, b)            # feed port
+    box(0, 0.026, -0.33, 0.012, 0.018, 0.06, "polymer", 0.003, b)            # carry handle
+    box(0, 0.016, -0.34, 0.03, 0.004, 0.22, "finish", 0.001, b)              # heat shield
+    extrude_z(rounded([(-0.024, -0.040), (0.024, -0.040), (0.024, -0.008), (-0.024, -0.008)], 0.009, 3), -0.40, -0.22, "polymer", 0.003, 35, b)
+    for sx in (-1, 1): cyl_axis((sx * 0.012, -0.012, -0.42), (sx * 0.014, -0.02, -0.62), 0.0045, "steel", 10, b)
+    ar_grip(b, 0.04, -0.040)
+    trigger(b, 0.02, -0.042, 0.05)
+    neon(b, -0.0226, -0.022, 0.030, -0.20, 0.10)
+    g["body"] = b
+    set_stocks(g, skeleton_stock(0.12, 0.0, 0.26, 0.016))
+    barrels(g, -0.66, 0.0115, -0.22)
+    g["_magz"] = -0.06
+    def mag(m, k, xo):
+        box(-0.012 + xo, -0.085 - 0.03 * (k - 1), -0.03, 0.05, 0.10 + 0.06 * (k - 1), 0.11, "tan", 0.008, m)
+        box(-0.012 + xo, -0.035, -0.03, 0.03, 0.012, 0.04, "polymer", 0.002, m)
+    mags_from(g, mag)
+    m2 = Mesh(); mag(m2, 2.0, 0.0); g["mag_drum"] = m2
+    irons = Mesh(); flip_sight_front(irons, -0.065, 0.059 + RAIL_H); flip_sight_rear(irons, 0.07, 0.059 + RAIL_H); g["irons"] = irons
+    g["muzzle_default"] = "a2"
+    meta = dict(mount_optic=[0, 0.059 + RAIL_H, 0.0], mount_under=[0, -0.040, -0.32], mount_laser=[0.024, -0.024, -0.32],
+                grip=[0, -0.08, 0.08], hand=[0, -0.04, -0.30], rail=True)
+    return g, flip_meta(meta, 0.059, 0.07, -0.065, (-0.0226, 0.018, 0.06))
+
+
+def build_python():
+    g = {}; frame = Mesh(); slide = Mesh()
+    side_x(frame, rounded([(0.075, -0.012), (0.075, 0.018), (0.045, 0.026), (-0.050, 0.026), (-0.050, -0.012)], 0.003, 2), 0.0118, "finish", 0.0015)
+    lathe([(-0.036, 0.0195), (-0.032, 0.0205), (0.032, 0.0205), (0.036, 0.0195)], "finish", 24, 0, 0.004, frame)   # cylinder
+    for k in range(6):
+        a = k * math.pi / 3
+        box(math.cos(a) * 0.0203, 0.004 + math.sin(a) * 0.0203, 0.0, 0.004, 0.004, 0.05, "dark", 0.0, frame)
+    lathe([(-0.205, 0.0082), (-0.050, 0.0082)], "finish", 20, 0, 0.008, frame)                          # barrel
+    box(0, -0.004, -0.128, 0.014, 0.014, 0.156, "finish", 0.003, frame)                                   # full underlug
+    box(0, 0.020, -0.128, 0.008, 0.008, 0.156, "finish", 0.0015, frame)                                   # vent rib
+    for k in range(6):
+        box(0, 0.018, -0.07 - k * 0.022, 0.0082, 0.004, 0.010, "dark", 0.0, frame)
+    side_x(frame, [(-0.200, 0.024), (-0.188, 0.024), (-0.192, 0.030), (-0.198, 0.030)], 0.0015, "steel", 0.0003)  # front ramp
+    for sx in (-1, 1): box(sx * 0.0034, 0.028, 0.050, 0.0034, 0.004, 0.006, "steel", 0.0005, frame)         # rear notch
+    box(0, 0.022, 0.080, 0.006, 0.014, 0.010, "steel", 0.001, frame)                                       # hammer
+    P = [(0.045, -0.012), (0.080, -0.012), (0.110, -0.120), (0.100, -0.130), (0.066, -0.128), (0.050, -0.04)]
+    side_x(frame, rounded(P, 0.008, 3), 0.0135, "wood", 0.003, 30)
+    trigger(frame, 0.030, -0.014, 0.045)
+    neon(frame, -0.0122, -0.0118, 0.012, -0.045, 0.04)
+    g["body"] = frame
+    g["slide"] = slide
+    set_stocks(g, Mesh())
+    b = Mesh(); lathe([(-0.2055, 0.004), (-0.205, 0.004)], "dark", 10, 0, 0.008, b)
+    g["barrel_std"] = (b, -0.205)
+    for k in ["mag_std", "mag_ext", "mag_fast", "mag_drum"]: g[k] = Mesh()
+    g["irons"] = Mesh()
+    g["muzzle_default"] = "none"
+    meta = dict(irons_h=0.030, mount_optic=[0, 0.026, -0.02], mount_under=[0, -0.012, -0.10], mount_laser=[0, -0.012, -0.10],
+                grip=[0, -0.07, 0.085], hand=[0, -0.08, 0.075], rail=False, pistol=True, slide=False)
+    sights(meta, (0, 0.030, 0.050), (0, 0.030, -0.195), (0, 0.0262, 0.0))
+    meta["display_top"] = True
+    return g, meta
+
+
+def build_spas12():
+    g = {}; b = Mesh()
+    side_x(b, rounded([(0.07, -0.04), (0.07, 0.025), (0.05, 0.032), (-0.14, 0.032), (-0.14, -0.04)], 0.004, 2), 0.018, "finish", 0.003)
+    for sx in (-1, 1): box(sx * 0.0036, 0.0365, 0.040, 0.0038, 0.009, 0.006, "steel", 0.0005, b)       # rear notch
+    tube(-0.50, -0.14, 0.0125, 0.0165, 0, 0.002, "finish", 20, b)                                       # heat shield
+    for k in range(9):
+        for sx in (-1, 1):
+            box(sx * 0.0163, 0.004, -0.17 - k * 0.036, 0.0012, 0.006, 0.014, "dark", 0.0, b)
+    lathe([(-0.52, 0.013), (-0.14, 0.013)], "steel", 20, 0, -0.034, b)
+    for i in range(8):
+        z = -0.42 + i * 0.016
+        lathe([(z, 0.020), (z + 0.003, 0.0215), (z + 0.013, 0.0215), (z + 0.016, 0.020)], "polymer", 20, 0, -0.03, b)
+    box(0, 0.033, -0.52, 0.004, 0.018, 0.004, "steel", 0.0004, b)                                       # front post (tip 0.042)
+    ar_grip(b, 0.03, -0.04)
+    trigger(b, 0.0, -0.04, 0.055)
+    neon(b, -0.0184, -0.0178, 0.0, -0.13, 0.05)
+    g["body"] = b
+    st = Mesh()
+    for sx in (-1, 1): cyl_axis((sx * 0.014, 0.012, 0.07), (sx * 0.014, -0.02, 0.33), 0.004, "steel", 8, st)
+    box(0, -0.04, 0.335, 0.036, 0.13, 0.010, "steel", 0.002, st)
+    box(0, 0.015, 0.30, 0.012, 0.03, 0.03, "steel", 0.002, st)                                         # stock hook
+    set_stocks(g, st)
+    barrels(g, -0.56, 0.0115, -0.14, long_add=0.08, short_sub=0.10)
+    g["_magz"] = -0.05
+    def mag(m, k, xo):
+        if k > 1.2: lathe([(-0.62, 0.0125), (-0.52, 0.0125)], "steel", 20, 0, -0.034, m)
+    mags_from(g, mag); g["mag_drum"] = Mesh()
+    rail = Mesh(); picatinny(-0.13, 0.03, 0.032, 0, "finish", rail); g["optic_rail"] = rail
+    g["irons"] = Mesh()
+    g["muzzle_default"] = "none"
+    meta = dict(irons_h=0.042, mount_optic=[0, 0.032 + RAIL_H, -0.05], mount_under=[0, -0.052, -0.30], mount_laser=[0.022, -0.03, -0.30],
+                grip=[0, -0.08, 0.06], hand=[0, -0.05, -0.36], rail=False)
+    return g, sights(meta, (0, 0.042, 0.040), (0, 0.042, -0.52), (-0.0185, 0.006, -0.02))
+
+
+def build_ksg():
+    g = {}; b = Mesh()
+    P = [(0.28, -0.10), (0.28, 0.020), (0.24, 0.035), (-0.08, 0.035), (-0.08, -0.045), (0.06, -0.045), (0.10, -0.065), (0.20, -0.065)]
+    side_x(b, rounded(P, 0.012, 3), 0.023, "finish", 0.006, 40)
+    picatinny(-0.08, 0.24, 0.035, 0, "finish", b)
+    for sx in (-1, 1): lathe([(-0.40, 0.011), (-0.08, 0.011)], "steel", 18, sx * 0.011, -0.030, b)        # twin tubes
+    extrude_z(rounded([(-0.028, -0.048), (0.028, -0.048), (0.028, -0.010), (-0.028, -0.010)], 0.012, 3), -0.32, -0.18, "polymer", 0.004, 35, b)
+    cyl_axis((0, -0.048, -0.24), (0, -0.12, -0.245), 0.013, "polymer", 14, b)
+    ar_grip(b, 0.02, -0.044)
+    trigger(b, -0.01, -0.046, 0.05)
+    neon(b, -0.0236, -0.023, 0.0, -0.06, 0.24)
+    g["body"] = b
+    set_stocks(g, Mesh())
+    barrels(g, -0.47, 0.011, -0.08, long_add=0.07, short_sub=0.06)
+    g["_magz"] = 0.0
+    mags_from(g, lambda m, k, xo: None); g["mag_drum"] = Mesh()
+    irons = Mesh(); flip_sight_front(irons, -0.07, 0.035 + RAIL_H); flip_sight_rear(irons, 0.21, 0.035 + RAIL_H); g["irons"] = irons
+    g["muzzle_default"] = "none"
+    meta = dict(mount_optic=[0, 0.035 + RAIL_H, 0.05], mount_under=[0, -0.048, -0.40], mount_laser=[0.028, -0.03, -0.26],
+                grip=[0, -0.09, 0.06], hand=[0, -0.10, -0.245], rail=True, bullpup=True)
+    return g, flip_meta(meta, 0.035, 0.21, -0.07, (-0.0237, 0.010, 0.12))
+
+
+def build_usp(): return build_pistol("usp")
+
+
+MORE.update({"g36c": build_g36c, "aug": build_aug, "mcx": build_mcx, "ump45": build_ump45, "mp7": build_mp7, "m82": build_m82,
+             "svd": build_svd, "m249": build_m249, "usp": build_usp, "python": build_python, "spas12": build_spas12, "ksg": build_ksg})
