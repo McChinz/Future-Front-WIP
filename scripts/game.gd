@@ -21,6 +21,7 @@ var weapon_order: Array = []
 var attachments: Dictionary = {}
 var slot_options: Dictionary = {}
 var bot_names: Array = []
+var challenges: Array = []
 var save: Dictionary = {}
 var pack_path: String = ""
 var pack_info: String = ""
@@ -74,6 +75,10 @@ func _apply_data(d: Dictionary) -> void:
 			slot_options[slot] = []
 		slot_options[slot].append(aid)
 	bot_names = d.get("bot_names", ["Bot"])
+	if d.has("challenges"):
+		challenges = d["challenges"]
+	elif challenges.is_empty():
+		challenges = GameData.DATA.get("challenges", [])
 
 
 func weapons_for_slot(slot: String) -> Array:
@@ -302,9 +307,10 @@ func default_save() -> Dictionary:
 		"gun_xp": {},
 		"credits": START_CREDITS,
 		"owned": {},
+		"chal": {},
 		"loadout": {"primary": "m4", "secondary": "m1911", "att": {}},
 		"settings": {"sens": 1.0, "invert_y": false, "aim_assist": true, "difficulty": 1, "fov": 80.0,
-			"render_scale": 1.0, "volume": 0.8, "shadows": true, "bumper_fire": false},
+			"render_scale": 1.0, "volume": 0.8, "shadows": true, "bumper_fire": false, "assist_strength": 0.6},
 		"stats": {"matches": 0, "wins": 0, "kills": 0, "deaths": 0, "headshots": 0, "best_kills": 0},
 	}
 
@@ -319,7 +325,7 @@ func load_save() -> void:
 
 func _merge(base: Dictionary, over: Dictionary) -> void:
 	for k in over.keys():
-		if base.has(k) and base[k] is Dictionary and over[k] is Dictionary and k != "gun_xp" and k != "att" and k != "owned":
+		if base.has(k) and base[k] is Dictionary and over[k] is Dictionary and k != "gun_xp" and k != "att" and k != "owned" and k != "chal":
 			_merge(base[k], over[k])
 		else:
 			base[k] = over[k]
@@ -410,7 +416,53 @@ func att_allowed(gun_id: String, att_id: String) -> bool:
 
 
 func is_att_unlocked(gun_id: String, att_id: String) -> bool:
-	return gun_level(gun_id) >= int(attachments[att_id]["unlock"])
+	var a: Dictionary = attachments[att_id]
+	var ch := str(a.get("challenge", ""))
+	if ch == "all":
+		return challenges_done(gun_id) >= challenges.size()
+	if ch != "":
+		return challenge_complete(gun_id, ch)
+	return gun_level(gun_id) >= int(a["unlock"])
+
+
+# ------------------------------------------------------------------ weapon challenges
+func challenge_def(cid: String) -> Dictionary:
+	for c in challenges:
+		if str(c["id"]) == cid:
+			return c
+	return {}
+
+
+func challenge_progress(gun_id: String, cid: String) -> int:
+	var all_c: Dictionary = save["chal"]
+	if all_c.has(gun_id) and all_c[gun_id] is Dictionary:
+		return int(all_c[gun_id].get(cid, 0))
+	return 0
+
+
+func challenge_complete(gun_id: String, cid: String) -> bool:
+	var c := challenge_def(cid)
+	return not c.is_empty() and challenge_progress(gun_id, cid) >= int(c["goal"])
+
+
+func challenge_active(gun_id: String, cid: String) -> bool:
+	var c := challenge_def(cid)
+	return not c.is_empty() and gun_level(gun_id) >= int(c["level"]) and not challenge_complete(gun_id, cid)
+
+
+func challenges_done(gun_id: String) -> int:
+	var n := 0
+	for c in challenges:
+		if challenge_complete(gun_id, str(c["id"])):
+			n += 1
+	return n
+
+
+func finish_name_for(cid: String) -> String:
+	var c := challenge_def(cid)
+	if c.is_empty() or not attachments.has(str(c["finish"])):
+		return ""
+	return str(attachments[str(c["finish"])]["name"])
 
 
 func options_for(gun_id: String, slot: String) -> Array:
@@ -619,6 +671,31 @@ func apply_match_results(r: Dictionary) -> Dictionary:
 					g_unlocks.append(str(attachments[aid]["name"]))
 		guns.append({"id": id, "name": weapons[id]["name"], "xp": gxp, "old": g_old, "new": g_new, "unlocks": g_unlocks})
 
+	var chal_lines: Array = []
+	var chal_in: Dictionary = r.get("chal", {})
+	for gid in chal_in.keys():
+		var id := str(gid)
+		if not weapons.has(id):
+			continue
+		var all_before := challenges_done(id) >= challenges.size()
+		var gl := gun_level(id)
+		var per: Dictionary = chal_in[gid]
+		for cid in per.keys():
+			var c := challenge_def(str(cid))
+			if c.is_empty() or gl < int(c["level"]) or challenge_complete(id, str(cid)):
+				continue
+			if not save["chal"].has(id) or not (save["chal"][id] is Dictionary):
+				save["chal"][id] = {}
+			var before := challenge_progress(id, str(cid))
+			var after := mini(int(c["goal"]), before + int(per[cid]))
+			save["chal"][id][str(cid)] = after
+			var line := "%s  %s  %d/%d" % [weapons[id]["name"], c["name"], after, int(c["goal"])]
+			if after >= int(c["goal"]):
+				line = "CHALLENGE COMPLETE  %s  %s  ->  %s finish" % [weapons[id]["name"], c["name"], finish_name_for(str(cid))]
+				unlocks.append("%s: %s finish (challenge %s)" % [weapons[id]["name"], finish_name_for(str(cid)), c["name"]])
+			chal_lines.append(line)
+		if not all_before and challenges_done(id) >= challenges.size():
+			unlocks.append("%s: GOLD MASTERY unlocked!" % weapons[id]["name"])
 	var stt: Dictionary = save["stats"]
 	stt["matches"] = int(stt["matches"]) + 1
 	if outcome == "win":
@@ -632,7 +709,7 @@ func apply_match_results(r: Dictionary) -> Dictionary:
 	save["credits"] = credits() + cr
 	save_game()
 	return {"result": r, "lines": lines, "total": xp, "old": old_info, "new": new_info, "unlocks": unlocks, "guns": guns,
-		"credits": cr, "gun_levelups": gun_levelups}
+		"credits": cr, "gun_levelups": gun_levelups, "chal_lines": chal_lines}
 
 
 # ------------------------------------------------------------------ input

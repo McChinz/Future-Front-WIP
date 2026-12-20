@@ -18,6 +18,11 @@ const SURFACE := {
 	"plum": [Color(0.40, 0.19, 0.14), 0.0, 0.62, "polymer_n"],
 }
 static var _surface_cache: Dictionary = {}
+static var _reticle_tex: Dictionary = {}
+# dot-sight reticles: [style, z offset from the optic mount (inside the front glass)]
+const RETICLES := {"reddot": ["dot", -0.012], "rmr": ["dot", -0.011], "mro": ["dot", -0.024], "holo": ["holo", -0.028],
+	"kobra": ["kobra", -0.012], "prism": ["chevron", -0.040]}
+const EYEPIECE_R := {"acog": 0.0115, "lpvo": 0.0160, "scope4": 0.0160, "scope8": 0.0160, "scope12": 0.0160}
 const DEFAULT_DEV_LEN := {"m4": 0.055, "scarh": 0.055, "m14": 0.055, "ak74": 0.085, "rpk": 0.085, "l115": 0.075, "mp5": 0.025}
 const OPTIC_REAR := {"reddot": 0.022, "holo": 0.05, "acog": 0.078, "scope4": 0.137, "scope8": 0.164, "rmr": 0.02,
 	"kobra": 0.04, "mro": 0.024, "prism": 0.042, "lpvo": 0.122, "scope12": 0.19}
@@ -215,9 +220,73 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 		var rear := mo.z + float(OPTIC_REAR.get(optic_model, 0.03))
 		if optic_model.begins_with("scope") or optic_model == "acog":
 			cheek = maxf(cheek, rear + 0.075)
+	var eyepiece := {}
+	if optic_model != "":
+		var mo2 := _vec(gm.get("mount_optic", [0, 0.04, 0]))
+		if RETICLES.has(optic_model):
+			var rd: Array = RETICLES[optic_model]
+			var ret := _reticle(str(rd[0]))
+			ret.position = Vector3(0, sight_h, mo2.z + float(rd[1]))
+			(slide if slide != null and pistol else root).add_child(ret)
+		if EYEPIECE_R.has(optic_model):
+			eyepiece = {"pos": Vector3(0, sight_h, mo2.z + float(OPTIC_REAR.get(optic_model, 0.1)) + 0.0025),
+				"r": float(EYEPIECE_R[optic_model]), "style": 1 if optic_model == "acog" else (2 if optic_model == "lpvo" else 0)}
 	if with_arms:
 		_add_arms(root, gm, sleeve, pistol)
-	return {"node": root, "sight_h": sight_h, "muzzle": muzzle, "slide": slide, "ads_z": -cheek, "optic": optic_model}
+		var all_m: Array = []
+		_walk_meshes(root, all_m)
+		for mi2: MeshInstance3D in all_m:
+			mi2.layers = 2      # viewmodel layer (hidden from the scope camera)
+	return {"node": root, "sight_h": sight_h, "muzzle": muzzle, "slide": slide, "ads_z": -cheek, "optic": optic_model, "eyepiece": eyepiece}
+
+
+## Small emissive reticle drawn inside a dot sight; it moves with the gun like a real optic.
+static func _reticle(style: String) -> MeshInstance3D:
+	if not _reticle_tex.has(style):
+		var n := 64
+		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		var c := Vector2(n * 0.5, n * 0.5)
+		for y: int in n:
+			for x: int in n:
+				var p := Vector2(x + 0.5, y + 0.5)
+				var d := p.distance_to(c)
+				var a := 0.0
+				if style == "dot" or style == "holo" or style == "kobra":
+					a = maxf(a, clampf(3.2 - d, 0.0, 1.0))
+				if style == "holo":
+					a = maxf(a, clampf(1.6 - absf(d - 24.0), 0.0, 1.0))
+				if style == "kobra":
+					var ax := absf(p.x - c.x)
+					var ay := p.y - c.y
+					if absf(p.y - c.y) < 1.4 and ax > 8.0 and ax < 22.0:
+						a = 1.0
+					if ax < 1.4 and ay > 8.0 and ay < 22.0:
+						a = 1.0
+				if style == "chevron":
+					var dx := absf(p.x - c.x)
+					var target := c.y + dx * 0.8 - 4.0
+					if dx < 12.0 and absf(p.y - target) < 1.6:
+						a = 1.0
+				if a > 0.0:
+					img.set_pixel(x, y, Color(1.0, 0.25, 0.15, a))
+		_reticle_tex[style] = ImageTexture.create_from_image(img)
+	var q := QuadMesh.new()
+	q.size = Vector2(0.0062, 0.0062) if style != "dot" else Vector2(0.0035, 0.0035)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.no_depth_test = true
+	m.render_priority = 30
+	m.albedo_texture = _reticle_tex[style]
+	m.albedo_color = Color(1.0, 0.4, 0.3)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
 
 
 static func _limb(parent: Node3D, a: Vector3, b: Vector3, r0: float, r1: float, m: Material) -> void:

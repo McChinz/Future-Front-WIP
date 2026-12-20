@@ -36,14 +36,18 @@ def flip_sight_front(m, z, y):
     P = [(z - 0.010, y + 0.006), (z + 0.010, y + 0.006), (z + 0.004, y + 0.030), (z - 0.004, y + 0.030)]
     extrude(rounded(P, 0.002), -0.0085, -0.0055, "polymer", 0.0005, mesh=m)
     extrude(rounded(P, 0.002), 0.0055, 0.0085, "polymer", 0.0005, mesh=m)
-    box(0, y + 0.020, z, 0.0022, 0.016, 0.0022, "steel", 0.0003, m)          # post
+    box(0, y + 0.0175, z, 0.0022, 0.016, 0.0022, "steel", 0.0003, m)         # post (tip on the sight line)
 
 def flip_sight_rear(m, z, y):
     box(0, y + 0.004, z, 0.020, 0.008, 0.028, "polymer", 0.0015, m)
-    P = [(z - 0.006, y + 0.006), (z + 0.008, y + 0.006), (z + 0.004, y + 0.032), (z - 0.004, y + 0.032)]
-    extrude(rounded(P, 0.002), -0.008, 0.008, "polymer", 0.001, mesh=m)
-    lathe([(z - 0.0035, 0.0045), (z + 0.0035, 0.0045)], "steel", 16, 0, y + 0.0255, m)  # aperture ring
-    lathe([(z - 0.0036, 0.0016), (z + 0.0036, 0.0016)], "dark", 12, 0, y + 0.0255, m)
+    P = [(z - 0.006, y + 0.006), (z + 0.008, y + 0.006), (z + 0.004, y + 0.034), (z - 0.004, y + 0.034)]
+    for sx in (-1, 1):   # two uprights holding an open peep aperture
+        extrude(rounded(P, 0.002), sx * 0.0085 - 0.0015, sx * 0.0085 + 0.0015, "polymer", 0.0006, mesh=m)
+    box(0, y + 0.0335, z, 0.020, 0.003, 0.008, "polymer", 0.0008, m)
+    box(0, y + 0.0185, z, 0.020, 0.0035, 0.007, "polymer", 0.0008, m)
+    tube(z - 0.0035, z + 0.0035, 0.0017, 0.0048, 0, y + 0.0255, "steel", 20, m)
+    for sx in (-1, 1):
+        box(sx * 0.0066, y + 0.0255, z, 0.0036, 0.0028, 0.005, "steel", 0.0004, m)
 
 def a2_flash_hider(m, z, r=0.0112):
     lathe([(z - 0.055, r * 0.95), (z - 0.052, r), (z - 0.008, r), (z - 0.004, r * 0.85), (z, r * 0.85)], "steel", 20, 0, 0, m)

@@ -2,7 +2,7 @@
 extends RefCounted
 
 const DATA = {
- "version": 1,
+ "version": 2,
  "weapons": [
   {
    "id": "m4",
@@ -1516,155 +1516,248 @@ const DATA = {
    "id": "fin_tan",
    "name": "Desert Tan",
    "slot": "finish",
-   "unlock": 4,
+   "unlock": 3,
    "classes": [
     "all"
    ],
    "mods": {
     "color": "#8a7550"
    },
-   "desc": "Gun finish.",
-   "price": 850
+   "desc": "Challenge: Marksman. Get 10 kills from 50 m or more.",
+   "price": 0,
+   "challenge": "longshot"
   },
   {
    "id": "fin_olive",
    "name": "Olive Drab",
    "slot": "finish",
-   "unlock": 7,
+   "unlock": 5,
    "classes": [
     "all"
    ],
    "mods": {
     "color": "#4c5a3a"
    },
-   "desc": "Gun finish.",
-   "price": 1300
+   "desc": "Challenge: Headhunter. Get 15 headshot kills.",
+   "price": 0,
+   "challenge": "headshot"
   },
   {
    "id": "fin_urban",
    "name": "Urban Grey",
    "slot": "finish",
-   "unlock": 10,
+   "unlock": 8,
    "classes": [
     "all"
    ],
    "mods": {
     "color": "#6f747a"
    },
-   "desc": "Gun finish.",
-   "price": 1700
+   "desc": "Challenge: Sky Hunter. Get 5 kills while flying on your jetpack.",
+   "price": 0,
+   "challenge": "jetkill"
   },
   {
    "id": "fin_woodland",
    "name": "Woodland",
    "slot": "finish",
-   "unlock": 14,
+   "unlock": 11,
    "classes": [
     "all"
    ],
    "mods": {
     "color": "#5d6a3e"
    },
-   "desc": "Gun finish.",
-   "price": 2250
+   "desc": "Challenge: Wall Runner. Get 3 kills while wall running.",
+   "price": 0,
+   "challenge": "wallkill"
   },
   {
    "id": "fin_arctic",
    "name": "Arctic White",
    "slot": "finish",
-   "unlock": 18,
+   "unlock": 14,
    "classes": [
     "all"
    ],
    "mods": {
     "color": "#d5d9dc"
    },
-   "desc": "Gun finish.",
-   "price": 2800
+   "desc": "Challenge: Close Quarters. Get 15 kills within 8 m.",
+   "price": 0,
+   "challenge": "cqb"
   },
   {
    "id": "fin_crimson",
    "name": "Crimson",
    "slot": "finish",
-   "unlock": 22,
+   "unlock": 17,
    "classes": [
     "all"
    ],
    "mods": {
     "color": "#7a1f1f"
    },
-   "desc": "Gun finish.",
-   "price": 3400
+   "desc": "Challenge: Hip Shooter. Get 15 kills without aiming down sights.",
+   "price": 0,
+   "challenge": "hipfire"
   },
   {
    "id": "fin_carbon",
    "name": "Carbon",
    "slot": "finish",
-   "unlock": 26,
+   "unlock": 20,
    "classes": [
     "all"
    ],
    "mods": {
     "color": "#2e3238"
    },
-   "desc": "Gun finish.",
-   "price": 3950
+   "desc": "Challenge: Double Down. Get 5 double kills (2 kills within 3 s).",
+   "price": 0,
+   "challenge": "double"
   },
   {
    "id": "fin_cobalt",
    "name": "Cobalt",
    "slot": "finish",
-   "unlock": 30,
+   "unlock": 24,
    "classes": [
     "all"
    ],
    "mods": {
     "color": "#2a4a7a"
    },
-   "desc": "Gun finish.",
-   "price": 4500
+   "desc": "Challenge: Death From Above. Get 5 kills on enemies at least 6 m below you.",
+   "price": 0,
+   "challenge": "above"
   },
   {
    "id": "fin_damascus",
    "name": "Damascus Steel",
    "slot": "finish",
-   "unlock": 34,
+   "unlock": 28,
    "classes": [
     "all"
    ],
    "mods": {
     "color": "#8d9298"
    },
-   "desc": "Gun finish.",
-   "price": 5050
+   "desc": "Challenge: Anti-Air. Get 5 kills on enemies in mid-air.",
+   "price": 0,
+   "challenge": "antiair"
   },
   {
    "id": "fin_obsidian",
    "name": "Obsidian",
    "slot": "finish",
-   "unlock": 38,
+   "unlock": 32,
    "classes": [
     "all"
    ],
    "mods": {
     "color": "#0d0d10"
    },
-   "desc": "Gun finish.",
-   "price": 5600
+   "desc": "Challenge: Clutch. Get 5 kills with less than 35 health.",
+   "price": 0,
+   "challenge": "clutch"
   },
   {
    "id": "fin_gold",
    "name": "Gold Mastery",
    "slot": "finish",
-   "unlock": 40,
+   "unlock": 1,
    "classes": [
     "all"
    ],
    "mods": {
     "color": "#d4ab4a"
    },
-   "desc": "Max level reward.",
-   "price": 5900
+   "desc": "Complete every weapon challenge for this gun.",
+   "price": 0,
+   "challenge": "all"
+  }
+ ],
+ "challenges": [
+  {
+   "id": "longshot",
+   "name": "Marksman",
+   "desc": "Get 10 kills from 50 m or more",
+   "goal": 10,
+   "level": 3,
+   "finish": "fin_tan"
+  },
+  {
+   "id": "headshot",
+   "name": "Headhunter",
+   "desc": "Get 15 headshot kills",
+   "goal": 15,
+   "level": 5,
+   "finish": "fin_olive"
+  },
+  {
+   "id": "jetkill",
+   "name": "Sky Hunter",
+   "desc": "Get 5 kills while flying on your jetpack",
+   "goal": 5,
+   "level": 8,
+   "finish": "fin_urban"
+  },
+  {
+   "id": "wallkill",
+   "name": "Wall Runner",
+   "desc": "Get 3 kills while wall running",
+   "goal": 3,
+   "level": 11,
+   "finish": "fin_woodland"
+  },
+  {
+   "id": "cqb",
+   "name": "Close Quarters",
+   "desc": "Get 15 kills within 8 m",
+   "goal": 15,
+   "level": 14,
+   "finish": "fin_arctic"
+  },
+  {
+   "id": "hipfire",
+   "name": "Hip Shooter",
+   "desc": "Get 15 kills without aiming down sights",
+   "goal": 15,
+   "level": 17,
+   "finish": "fin_crimson"
+  },
+  {
+   "id": "double",
+   "name": "Double Down",
+   "desc": "Get 5 double kills (2 kills within 3 s)",
+   "goal": 5,
+   "level": 20,
+   "finish": "fin_carbon"
+  },
+  {
+   "id": "above",
+   "name": "Death From Above",
+   "desc": "Get 5 kills on enemies at least 6 m below you",
+   "goal": 5,
+   "level": 24,
+   "finish": "fin_cobalt"
+  },
+  {
+   "id": "antiair",
+   "name": "Anti-Air",
+   "desc": "Get 5 kills on enemies in mid-air",
+   "goal": 5,
+   "level": 28,
+   "finish": "fin_damascus"
+  },
+  {
+   "id": "clutch",
+   "name": "Clutch",
+   "desc": "Get 5 kills with less than 35 health",
+   "goal": 5,
+   "level": 32,
+   "finish": "fin_obsidian"
   }
  ],
  "bot_names": [

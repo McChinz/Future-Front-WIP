@@ -421,32 +421,8 @@ func _draw_overlay() -> void:
 		var st := p.cur_stats()
 		var zoom := float(st["zoom"])
 		var optic := str(st["atts"].get("optic", "iron"))
-		if zoom >= 2.4 and p.ads_amt > 0.85:
-			var r := overlay.size.y * 0.46
-			var w := overlay.size.x
-			overlay.draw_arc(c, r + w * 0.5, 0.0, TAU, 96, Color.BLACK, w + 4.0)
-			overlay.draw_arc(c, r, 0.0, TAU, 96, Color(0, 0, 0, 0.9), 10.0)
-			overlay.draw_line(c - Vector2(r, 0), c - Vector2(14, 0), Color.BLACK, 2.0)
-			overlay.draw_line(c + Vector2(14, 0), c + Vector2(r, 0), Color.BLACK, 2.0)
-			overlay.draw_line(c - Vector2(0, r), c - Vector2(0, 14), Color.BLACK, 2.0)
-			overlay.draw_line(c + Vector2(0, 14), c + Vector2(0, r), Color.BLACK, 2.0)
-			overlay.draw_circle(c, 2.5, Color(1.0, 0.15, 0.1))
-		elif p.ads_amt > 0.6 and optic in ["reddot", "holo", "kobra", "mro", "prism"]:
-			var rc := Color(1.0, 0.15, 0.1)
-			if optic == "prism":
-				rc = Color(1.0, 0.35, 0.1)
-				overlay.draw_line(c + Vector2(-10, 8), c, rc, 2.5)
-				overlay.draw_line(c, c + Vector2(10, 8), rc, 2.5)
-				overlay.draw_line(c + Vector2(0, 14), c + Vector2(0, 60), Color(0, 0, 0, 0.8), 2.0)
-			elif optic == "kobra":
-				overlay.draw_line(c + Vector2(-18, 0), c + Vector2(-6, 0), rc, 2.0)
-				overlay.draw_line(c + Vector2(6, 0), c + Vector2(18, 0), rc, 2.0)
-				overlay.draw_line(c + Vector2(0, 6), c + Vector2(0, 18), rc, 2.0)
-				overlay.draw_circle(c, 2.0, rc)
-			else:
-				overlay.draw_circle(c, 3.5, rc)
-			if optic == "holo":
-				overlay.draw_arc(c, 18.0, 0.0, TAU, 32, Color(1.0, 0.3, 0.2, 0.9), 2.0)
+		if false:
+			pass
 		elif p.ads_amt < 0.5 and not p.sprinting:
 			var spread := lerpf(float(st["hip_spread"]), float(st["ads_spread"]), p.ads_amt) + p.bloom
 			if p.moving:

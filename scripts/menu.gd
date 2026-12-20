@@ -320,6 +320,7 @@ func _set_edit(gid: String) -> void:
 	else:
 		_bar(mid_box, 1.0, Color(0.85, 0.7, 0.3), 520.0)
 		_lbl(mid_box, "MASTERED", 20, Color(0.85, 0.7, 0.3))
+	_lbl(mid_box, "Challenges %d/%d   (finishes - all 10 = Gold)" % [Game.challenges_done(gid), Game.challenges.size()], 20, Color(0.6, 0.8, 0.95))
 	if not Game.is_weapon_unlocked(gid):
 		_lbl(mid_box, "Reach Rank %d to unlock this weapon." % int(w["unlock"]), 24, BAD)
 	var sp := Control.new()
@@ -405,7 +406,19 @@ func _option_text(b: Button, gid: String, aid: String) -> void:
 	var a: Dictionary = Game.attachments[aid]
 	var status := ""
 	var col := Color.WHITE
-	if not Game.is_att_unlocked(gid, aid):
+	var ch := str(a.get("challenge", ""))
+	if not Game.is_att_unlocked(gid, aid) and ch != "":
+		col = Color(0.6, 0.8, 0.95)
+		if ch == "all":
+			status = "%d/%d CHALLENGES" % [Game.challenges_done(gid), Game.challenges.size()]
+		else:
+			var c := Game.challenge_def(ch)
+			if Game.gun_level(gid) < int(c["level"]):
+				status = "CHALLENGE AT Lv %d" % int(c["level"])
+				col = Color(0.55, 0.55, 0.58)
+			else:
+				status = "%s %d/%d" % [str(c["name"]).to_upper(), Game.challenge_progress(gid, ch), int(c["goal"])]
+	elif not Game.is_att_unlocked(gid, aid):
 		status = "LOCKED  Lv %d" % int(a["unlock"])
 		col = Color(0.55, 0.55, 0.58)
 	elif Game.get_att(gid, picker_slot) == aid:
@@ -425,7 +438,14 @@ func _preview(aid: String) -> void:
 		return
 	var a: Dictionary = Game.attachments[aid]
 	var extra := ""
-	if not Game.is_att_unlocked(picker_gun, aid):
+	var ch := str(a.get("challenge", ""))
+	if ch != "" and not Game.is_att_unlocked(picker_gun, aid):
+		if ch == "all":
+			extra = "\nProgress: %d of %d challenges complete." % [Game.challenges_done(picker_gun), Game.challenges.size()]
+		else:
+			var c := Game.challenge_def(ch)
+			extra = "\nUnlocks at gun level %d.  Progress %d/%d" % [int(c["level"]), Game.challenge_progress(picker_gun, ch), int(c["goal"])]
+	elif not Game.is_att_unlocked(picker_gun, aid):
 		extra = "\nReach gun level %d to unlock, then buy for %s." % [int(a["unlock"]), _cr(Game.att_price(aid))]
 	elif not Game.is_owned(picker_gun, aid):
 		extra = "\nPrice %s  (you have %s)" % [_cr(Game.att_price(aid)), _cr(Game.credits())]
@@ -576,7 +596,7 @@ func show_armory() -> void:
 				nxt = str(a["name"])
 				break
 		var locked := not Game.is_weapon_unlocked(gid)
-		var txt := "%-18s Lv %2d   %s" % [Game.weapons[gid]["name"], gl, ("next: " + nxt) if nxt != "" else ("MASTERED" if gl >= Game.MAX_GUN_LEVEL else "")]
+		var txt := "%-18s Lv %2d  Chal %d/%d  %s" % [Game.weapons[gid]["name"], gl, Game.challenges_done(gid), Game.challenges.size(), ("next: " + nxt) if nxt != "" else ("MASTERED" if gl >= Game.MAX_GUN_LEVEL else "")]
 		if locked:
 			txt = "%-18s LOCKED (Rank %d)" % [Game.weapons[gid]["name"], int(Game.weapons[gid]["unlock"])]
 		var b := _btn(right, txt, func() -> void: pass, 780.0, 50.0)
@@ -609,6 +629,7 @@ func show_settings() -> void:
 		func() -> void: Game.set_setting("invert_y", not bool(Game.setting("invert_y"))))
 	_toggle_row(grid, "Aim assist", func() -> String: return "On" if bool(Game.setting("aim_assist")) else "Off",
 		func() -> void: Game.set_setting("aim_assist", not bool(Game.setting("aim_assist"))))
+	_slider_row(grid, "Aim assist strength", "assist_strength", 0.1, 1.0, 0.05)
 	_toggle_row(grid, "Fire / aim buttons", func() -> String: return "R1 / L1 (bumpers)" if bool(Game.setting("bumper_fire")) else "R2 / L2 (triggers)",
 		func() -> void: Game.set_setting("bumper_fire", not bool(Game.setting("bumper_fire"))))
 	_toggle_row(grid, "Shadows", func() -> String: return "On" if bool(Game.setting("shadows")) else "Off",
@@ -683,7 +704,7 @@ func _rescan() -> void:
 func _fmt(key: String, v: float) -> String:
 	if key == "fov":
 		return "%d" % int(v)
-	if key == "volume" or key == "render_scale":
+	if key == "volume" or key == "render_scale" or key == "assist_strength":
 		return "%d%%" % int(roundf(v * 100.0))
 	return "%.2f" % v
 
@@ -747,6 +768,12 @@ func show_results(summary: Dictionary) -> void:
 		cr_line += "   (includes gun level-up bonuses)"
 	_lbl(xv, cr_line, 26, GOOD)
 	_lbl(xv, "Balance  " + _cr(Game.credits()), 22, Color(0.75, 0.76, 0.8))
+	var cl: Array = summary.get("chal_lines", [])
+	if cl.size() > 0:
+		var cv := _panel(left)
+		_lbl(cv, "WEAPON CHALLENGES", 24, Color(0.6, 0.8, 0.95))
+		for line in cl:
+			_lbl(cv, str(line), 21, Color(1.0, 0.85, 0.35) if str(line).begins_with("CHALLENGE COMPLETE") else Color(0.85, 0.86, 0.9))
 	var top: Array = r.get("top", [])
 	if top.size() > 0:
 		var tv := _panel(left)

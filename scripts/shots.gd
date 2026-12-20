@@ -98,6 +98,28 @@ func run() -> void:
 	await _wait(1.0)
 	await _snap("06_aim_down_sights")
 	p.force_ads = false
+	# real ADS through different sights
+	var sight_tests := [
+		["06b_ads_irons_m4", 0, "m4", ["iron", "nomuzzle", "stockbarrel", "nounder", "stdmag", "stdstock", "fmj", "fin_black"]],
+		["06c_ads_irons_ak74", 0, "ak74", ["iron", "nomuzzle", "stockbarrel", "nounder", "stdmag", "stdstock", "fmj", "fin_black"]],
+		["06d_ads_acog", 0, "m4", ["acog", "comp", "stockbarrel", "vgrip", "stdmag", "stdstock", "fmj", "fin_tan"]],
+		["06e_ads_sniper_scope", 0, "l115", ["scope8", "nomuzzle", "stockbarrel", "nounder", "stdmag", "stdstock", "fmj", "fin_olive"]],
+		["06f_ads_kobra", 0, "ak74", ["kobra", "nomuzzle", "stockbarrel", "nounder", "stdmag", "stdstock", "fmj", "fin_black"]],
+	]
+	for t in sight_tests:
+		p.rebuild_weapon(int(t[1]), str(t[2]), t[3])
+		p.select_weapon(int(t[1]))
+		p.force_ads = true
+		await _wait(1.3)
+		await _snap(str(t[0]))
+		p.force_ads = false
+		await _wait(0.4)
+	p.select_weapon(1)
+	p.force_ads = true
+	await _wait(1.0)
+	await _snap("06g_ads_pistol_irons")
+	p.force_ads = false
+	p.select_weapon(0)
 	# jetpack view: hovering above the street
 	var keep := p.global_position
 	p.global_position = keep + Vector3(0, 9.0, 0)

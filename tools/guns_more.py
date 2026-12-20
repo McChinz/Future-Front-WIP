@@ -94,7 +94,8 @@ def build_ak(rpk=False):
         box(0, 0.0275, 0.060 - k * 0.010, 0.012, 0.0008, 0.003, "dark", 0.0, b)
     box(0, 0.020, -0.140, 0.024, 0.020, 0.045, "finish", 0.0015, b)                     # rear sight block
     box(0, 0.033, -0.135, 0.016, 0.004, 0.070, "steel", 0.0008, b)                      # tangent leaf
-    box(0, 0.037, -0.106, 0.006, 0.004, 0.006, "steel", 0.0005, b)
+    for sx in (-1, 1):                                                                   # rear notch blades
+        box(sx * 0.0036, 0.0395, -0.104, 0.0042, 0.009, 0.003, "steel", 0.0004, b)
     # selector lever (right side)
     extrude([(0.075, -0.004), (-0.050, -0.002), (-0.055, -0.010), (0.070, -0.018)], W, W + 0.002, "steel", 0.0004, mesh=b)
     box(W + 0.002, -0.020, -0.040, 0.003, 0.012, 0.010, "steel", 0.0006, b)
@@ -130,7 +131,7 @@ def build_ak(rpk=False):
     box(0, 0.004, fz, 0.020, 0.024, 0.024, "finish", 0.002, b)                         # front sight block
     for sx in (-1, 1):
         box(sx * 0.008, 0.030, fz, 0.003, 0.028, 0.010, "finish", 0.0008, b)
-    box(0, 0.034, fz, 0.0022, 0.022, 0.0022, "steel", 0.0003, b)
+    box(0, 0.033, fz, 0.0022, 0.022, 0.0022, "steel", 0.0003, b)                       # front post (tip 0.044)
     # stock
     if rpk:
         P = [(0.090, 0.004), (0.37, -0.018), (0.38, -0.030), (0.38, -0.14), (0.35, -0.15), (0.30, -0.09), (0.24, -0.11), (0.21, -0.075), (0.090, -0.040)]
@@ -159,7 +160,7 @@ def build_ak(rpk=False):
     g["muzzle_default"] = "ak"
     irons = Mesh(); box(0, 0.036, -0.12, 0.002, 0.002, 0.002, "steel", 0.0, irons)
     g["irons"] = irons
-    meta = dict(irons_h=0.041, mount_optic=[0, 0.036 + RAIL_H, -0.03], mount_under=[0, -0.024, -0.30], mount_laser=[0.024, -0.008, -0.32],
+    meta = dict(irons_h=0.044, mount_optic=[0, 0.036 + RAIL_H, -0.03], mount_under=[0, -0.024, -0.30], mount_laser=[0.024, -0.008, -0.32],
                 grip=[0, -0.08, 0.07], hand=[0, -0.02, -0.28], rail=False)
     return g, meta
 
@@ -283,10 +284,11 @@ def build_mp5():
     box(-0.016, 0.010, -0.28, 0.006, 0.006, 0.014, "steel", 0.001, b)                         # cocking handle
     extrude_z(rounded([(-0.018, -0.026), (0.018, -0.026), (0.018, 0.0), (-0.018, 0.0)], 0.009, 3), -0.33, -0.19, "polymer", 0.003, 35, b)
     lathe([(-0.345, 0.014), (-0.33, 0.014)], "finish", 18, 0, 0.012, b)
-    lathe([(-0.36, 0.009), (-0.345, 0.009)], "finish", 16, 0, 0.034, b)                         # front sight hood
-    lathe([(-0.356, 0.0072), (-0.349, 0.0072)], "dark", 12, 0, 0.034, b)
-    cyl_axis((-0.010, 0.032, 0.055), (0.010, 0.032, 0.055), 0.008, "finish", 14, b)             # rear drum
-    box(0, 0.025, 0.055, 0.014, 0.010, 0.018, "finish", 0.001, b)
+    tube(-0.360, -0.345, 0.0075, 0.0092, 0, 0.034, "finish", 20, b)                          # front sight hood
+    box(0, 0.024, -0.3525, 0.008, 0.010, 0.012, "finish", 0.001, b)
+    box(0, 0.0305, -0.3525, 0.0022, 0.007, 0.0022, "steel", 0.0003, b)                     # post, tip on sight line
+    box(0, 0.026, 0.055, 0.016, 0.010, 0.020, "finish", 0.001, b)                             # rear drum base
+    tube(0.050, 0.060, 0.0019, 0.0062, 0, 0.034, "finish", 18, b)                             # rear aperture
     # trigger group / grip
     P = [(0.09, -0.022), (-0.07, -0.022), (-0.07, -0.040), (0.00, -0.040), (0.03, -0.034), (0.09, -0.034)]
     side_x(b, P, 0.0125, "polymer", 0.002)
@@ -397,8 +399,10 @@ def build_m870():
     barrels(g, -0.63, 0.0125, -0.16, long_add=0.08, short_sub=0.12)
     for key in ["barrel_std", "barrel_long", "barrel_short", "barrel_heavy"]:
         mesh, mz = g[key]
-        lathe([(mz + 0.004, 0.0022), (mz + 0.008, 0.0022)], "brass", 8, 0, 0.0145, mesh)       # bead
-        box(0, 0.0135, (mz - 0.16) / 2, 0.006, 0.003, abs(mz + 0.16), "steel", 0.0005, mesh)  # vent rib
+        lathe([(mz + 0.004, 0.0024), (mz + 0.009, 0.0024)], "brass", 8, 0, 0.0300, mesh)       # bead on the rib
+        box(0, 0.0265, (mz - 0.16) / 2, 0.007, 0.003, abs(mz + 0.16), "steel", 0.0005, mesh)  # vent rib
+        for k in range(int(abs(mz + 0.16) / 0.05)):
+            box(0, 0.019, -0.18 - k * 0.05, 0.004, 0.012, 0.004, "steel", 0.0003, mesh)
     g["_magz"] = -0.05
     def mag(m, k, xo):
         if k > 1.2: lathe([(-0.66, 0.0125), (-0.56, 0.0125)], "steel", 20, 0, -0.033, m)
@@ -406,7 +410,7 @@ def build_m870():
     rail = Mesh(); picatinny(-0.15, 0.03, 0.030, 0, "steel", rail); g["optic_rail"] = rail
     g["irons"] = Mesh()
     g["muzzle_default"] = "none"
-    meta = dict(irons_h=0.020, mount_optic=[0, 0.030 + RAIL_H, -0.06], mount_under=[0, -0.052, -0.30], mount_laser=[0.022, -0.03, -0.30],
+    meta = dict(irons_h=0.031, mount_optic=[0, 0.030 + RAIL_H, -0.06], mount_under=[0, -0.052, -0.30], mount_laser=[0.022, -0.03, -0.30],
                 grip=[0, -0.06, 0.09], hand=[0, -0.05, -0.32], rail=False)
     return g, meta
 
@@ -444,7 +448,7 @@ def build_pistol(kind):
         for i in range(9): box(0.0, 0.005, L0 - 0.008 - i * 0.003, 2 * sw + 0.0004, 0.014, 0.0011, "dark", 0.0, slide)
         box(0.0118, 0.006, -0.002, 0.0008, 0.010, 0.032, "dark", 0.0, slide)               # ejection port
         box(0, top + 0.003, L1 + 0.010, 0.003, 0.006, 0.004, "steel", 0.0005, slide)       # front sight
-        box(0, top + 0.003, L0 - 0.012, 0.010, 0.006, 0.006, "steel", 0.0008, slide)       # rear sight
+        for sx in (-1, 1): box(sx * 0.0034, top + 0.003, L0 - 0.012, 0.0034, 0.006, 0.006, "steel", 0.0006, slide)   # rear notch
         side_x(frame, [(L0 - 0.002, -0.006), (L1 + 0.002, -0.006), (L1 + 0.002, -0.018), (-0.02, -0.018), (0.02, -0.022), (L0 - 0.002, -0.022)], sw - 0.0005, "finish", 0.0012)
         P = [(0.052, -0.020), (0.100, -0.020), (0.125, -0.125), (0.118, -0.135), (0.082, -0.135), (0.058, -0.04)]
         side_x(frame, P, 0.0125, "finish", 0.002)
@@ -474,7 +478,7 @@ def build_pistol(kind):
         box(0.0132, 0.009, -0.0, 0.0008, 0.012, 0.034, "dark", 0.0, slide)
         box(-0.0132, 0.006, 0.075, 0.003, 0.006, 0.008, "steel", 0.0006, slide)            # G18 selector
         box(0, top + 0.003, L1 + 0.012, 0.003, 0.006, 0.004, "steel", 0.0005, slide)
-        box(0, top + 0.003, L0 - 0.010, 0.012, 0.006, 0.006, "steel", 0.0008, slide)
+        for sx in (-1, 1): box(sx * 0.0040, top + 0.003, L0 - 0.010, 0.0040, 0.006, 0.006, "steel", 0.0006, slide)
         side_x(frame, [(L0 - 0.004, -0.006), (L1 + 0.004, -0.006), (L1 + 0.004, -0.024), (-0.02, -0.024), (0.01, -0.03), (L0 - 0.004, -0.024)], sw - 0.0008, "polymer", 0.002)
         picatinny(L1 + 0.008, -0.03, -0.024, 0, "polymer", frame, "bottom")
         P = [(0.042, -0.024), (0.094, -0.024), (0.122, -0.122), (0.114, -0.132), (0.078, -0.132), (0.072, -0.11), (0.066, -0.096),
@@ -499,8 +503,8 @@ def build_pistol(kind):
         extrude(P, -sw + 0.003, sw - 0.003, "finish", 0.0025, mesh=slide)                  # triangular barrel
         picatinny(L1 + 0.005, -0.035, top, 0, "finish", slide)
         for i in range(8): box(0.0, 0.006, L0 - 0.008 - i * 0.004, 2 * sw + 0.0004, 0.020, 0.0016, "dark", 0.0, slide)
-        box(0, top + 0.003, L0 - 0.010, 0.014, 0.006, 0.008, "steel", 0.0008, slide)
-        box(0, top + RAIL_H + 0.002, L1 + 0.012, 0.004, 0.006, 0.004, "steel", 0.0005, slide)
+        for sx in (-1, 1): box(sx * 0.0046, top + 0.004, L0 - 0.010, 0.0046, 0.008, 0.008, "steel", 0.0006, slide)
+        box(0, top + 0.005, L1 + 0.012, 0.004, 0.010, 0.004, "steel", 0.0005, slide)
         side_x(frame, [(L0 - 0.004, -0.008), (-0.02, -0.008), (-0.02, -0.026), (0.02, -0.03), (L0 - 0.004, -0.028)], sw - 0.001, "finish", 0.0015)
         P = [(0.052, -0.026), (0.110, -0.026), (0.140, -0.140), (0.132, -0.150), (0.090, -0.150), (0.060, -0.05)]
         side_x(frame, rounded(P, 0.006, 3), 0.0165, "polymer", 0.003, 30)

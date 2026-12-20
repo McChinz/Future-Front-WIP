@@ -61,6 +61,46 @@ var roll: float = 0.0
 var slide_kick: float = 0.0
 var jet_snd_t: float = 0.0
 var force_ads: bool = false
+var scope_vp: SubViewport = null
+var scope_cam: Camera3D = null
+var scope_quads: Array = []      # per weapon: MeshInstance3D or null
+var assist_strength: float = 0.6
+var aa_id: int = -1
+var aa_yaw: float = 0.0
+var aa_pitch: float = 0.0
+const SCOPE_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_opaque;
+uniform sampler2D scope_tex : source_color, filter_linear;
+uniform int style = 0;
+void fragment() {
+	vec2 uv = UV;
+	vec2 q = uv - vec2(0.5);
+	float d = length(q);
+	if (d > 0.5) { discard; }
+	vec3 c = texture(scope_tex, uv).rgb;
+	float w = 0.0035;
+	if (style == 1) {
+		// ACOG chevron + stadia
+		float chev = step(abs(q.y - (abs(q.x) * 0.9 - 0.012)), w) * step(abs(q.x), 0.03) * step(q.y, 0.016);
+		float stem = step(abs(q.x), w * 0.6) * step(0.03, q.y) * step(q.y, 0.25);
+		c = mix(c, vec3(0.95, 0.25, 0.1), chev);
+		c = mix(c, vec3(0.02), stem);
+	} else {
+		// duplex crosshair (thick outer posts, fine centre)
+		float thin = (step(abs(q.y), w * 0.5) + step(abs(q.x), w * 0.5)) * step(0.0, 1.0);
+		float thick = (step(abs(q.y), w * 1.8) * step(0.2, abs(q.x)) + step(abs(q.x), w * 1.8) * step(0.2, abs(q.y)));
+		c = mix(c, vec3(0.02), clamp(thin + thick, 0.0, 1.0));
+		if (style == 2) {
+			float ring = step(abs(d - 0.06), w * 0.6);
+			c = mix(c, vec3(0.95, 0.25, 0.1), ring);
+		}
+		c = mix(c, vec3(1.0, 0.15, 0.08), step(d, 0.006));
+	}
+	c *= smoothstep(0.5, 0.42, d);
+	ALBEDO = c;
+}
+"""
 
 const HIP_POS := Vector3(0.15, -0.15, -0.31)
 const PISTOL_HIP := Vector3(0.13, -0.13, -0.42)
@@ -106,6 +146,8 @@ func setup(m: Node, spawn: Vector3, face_yaw: float) -> void:
 	grenades = Game.max_grenades()
 	for slot: String in ["primary", "secondary"]:
 		var gid := Game.loadout_gun(slot)
+		if gid == "":
+			continue
 		var st := Game.compute_stats(gid)
 		weapons_st.append(st)
 		if GunModel.has_model(gid):
@@ -118,12 +160,16 @@ func setup(m: Node, spawn: Vector3, face_yaw: float) -> void:
 			var built := _build_gun(st)
 			guns.append(built[0])
 			gun_meta.append(built[1])
-	for i: int in 2:
+	ammo.resize(weapons_st.size())
+	reserve.resize(weapons_st.size())
+	for i: int in weapons_st.size():
 		var st: Dictionary = weapons_st[i]
 		ammo[i] = int(st["mag"])
 		reserve[i] = int(st["mag"]) * int(st["reserve"])
 		vm_root.add_child(guns[i])
 		guns[i].visible = i == 0
+		scope_quads.append(_make_scope_lens(guns[i], gun_meta[i]))
+	assist_strength = float(Game.setting("assist_strength"))
 	vm_root.position = HIP_POS
 	var fill := OmniLight3D.new()
 	fill.position = Vector3(0.25, 0.3, 0.15)
@@ -177,7 +223,7 @@ func _look(dt: float, st: Dictionary) -> void:
 	if aim_assist and match_ref.has_method("aim_assist_query"):
 		assist = match_ref.aim_assist_query(cam.global_position, -cam.global_transform.basis.z, 5.0 if ads_amt > 0.5 else 7.0)
 	if not assist.is_empty():
-		rate *= 0.6   # slowdown over targets
+		rate *= lerpf(1.0, 0.45, assist_strength)   # slowdown over targets
 	var dyaw := -lv.x * rate * dt
 	var dpitch := -lv.y * rate * dt * (-1.0 if invert_y else 1.0)
 	dyaw -= mouse_delta.x * 0.0025 * sens / zoom
@@ -185,24 +231,39 @@ func _look(dt: float, st: Dictionary) -> void:
 	mouse_delta = Vector2.ZERO
 	yaw += dyaw
 	pitch += dpitch
-	# rotational pull toward the target while the player is moving or aiming in
+	# "cursor drag" aim assist: the aim is dragged along with the target's movement,
+	# plus a gentle pull toward the target's centre.
 	if not assist.is_empty():
-		var pull := 0.0
-		if m > 0.15 or moving:
-			pull = 2.2
-		if ads_amt > 0.05 and ads_amt < 0.98 and ads:
-			pull = 9.0
-		if pull > 0.0:
-			var ay: float = assist["dyaw"]
-			var ap: float = assist["dpitch"]
-			yaw += ay * clampf(pull * dt, 0.0, 0.5)
-			pitch += ap * clampf(pull * dt, 0.0, 0.5)
+		var wy: float = assist["want_yaw"]
+		var wp: float = assist["want_pitch"]
+		var tid := int(assist["id"])
+		if tid == aa_id:
+			var follow := 0.8 * assist_strength * (1.0 if (m > 0.1 or moving or ads) else 0.45)
+			yaw += wrapf(wy - aa_yaw, -PI, PI) * follow
+			pitch += (wp - aa_pitch) * follow
+		aa_id = tid
+		aa_yaw = wy
+		aa_pitch = wp
+		var pull := (2.6 if (m > 0.15 or moving) else 0.7) * assist_strength
+		if ads and ads_amt > 0.05 and ads_amt < 0.98:
+			pull = 9.0 * assist_strength
+		var ay: float = assist["dyaw"]
+		var ap: float = assist["dpitch"]
+		yaw += ay * clampf(pull * dt, 0.0, 0.5)
+		pitch += ap * clampf(pull * dt, 0.0, 0.5)
+	else:
+		aa_id = -1
 	pitch = clampf(pitch, deg_to_rad(-85.0), deg_to_rad(85.0))
 	kick = move_toward(kick, 0.0, dt * (0.6 + kick * 7.0))
 	rotation.y = yaw
 	head.rotation.x = pitch + kick
 	head.rotation.z = roll
-	var target_fov := base_fov / zoom
+	var cam_zoom := zoom
+	var gm2: Dictionary = gun_meta[cur]
+	var ep2: Dictionary = gm2.get("eyepiece", {})
+	if not ep2.is_empty():
+		cam_zoom = lerpf(1.0, 1.25, ads_amt)
+	var target_fov := base_fov / cam_zoom
 	if sprinting:
 		target_fov += 6.0
 	cam.fov = lerpf(cam.fov, target_fov, clampf(dt * 14.0, 0.0, 1.0))
@@ -361,9 +422,9 @@ func _weapon(dt: float, st: Dictionary) -> void:
 	ads_amt = move_toward(ads_amt, 1.0 if ads else 0.0, dt * ads_speed)
 	bloom = move_toward(bloom, 0.0, dt * 6.0)
 
-	if Input.is_action_just_pressed("switch_weapon") and switch_t <= 0.0:
+	if Input.is_action_just_pressed("switch_weapon") and switch_t <= 0.0 and guns.size() > 1:
 		guns[cur].visible = false
-		cur = 1 - cur
+		cur = (cur + 1) % guns.size()
 		guns[cur].visible = true
 		switch_t = 0.45
 		reload_t = 0.0
@@ -473,7 +534,77 @@ func _viewmodel(dt: float, st: Dictionary) -> void:
 	if fl.visible:
 		fl.rotation.z = randf() * TAU
 	# hide the gun while looking through a magnified scope
-	guns[cur].visible = not (float(st["zoom"]) >= 2.4 and ads_amt > 0.85)
+	# picture-in-picture scope: render a zoomed view into the eyepiece while aiming
+	var lens = scope_quads[cur] if cur < scope_quads.size() else null
+	if scope_vp != null:
+		var want := lens != null and ads_amt > 0.15
+		scope_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if want else SubViewport.UPDATE_DISABLED
+		if want:
+			scope_cam.global_transform = cam.global_transform
+			var ep: Dictionary = meta.get("eyepiece", {})
+			var epos: Vector3 = ep.get("pos", Vector3.ZERO)
+			var eye_d := maxf(0.04, -(float(meta.get("ads_z", ADS_Z)) + epos.z))
+			var lens_ang := rad_to_deg(2.0 * atan(float(ep.get("r", 0.016)) / eye_d))
+			scope_cam.fov = clampf(lens_ang / maxf(float(st["zoom"]), 1.0), 0.5, 60.0)
+
+
+## Replaces weapon slot i (used by the screenshot tool to show different sights).
+func rebuild_weapon(i: int, gid: String, atts: Array) -> void:
+	if i >= guns.size():
+		return
+	var st := Game.compute_stats(gid, atts)
+	var d := GunModel.build(gid, st["atts"], st["finish"], Color(0.17, 0.22, 0.30))
+	(guns[i] as Node3D).queue_free()
+	weapons_st[i] = st
+	guns[i] = d["node"]
+	gun_meta[i] = d
+	flashes[i] = _make_flash(d["muzzle"], bool(st["suppressed"]))
+	vm_root.add_child(guns[i])
+	scope_quads[i] = _make_scope_lens(guns[i], d)
+	ammo[i] = int(st["mag"])
+	for k: int in guns.size():
+		(guns[k] as Node3D).visible = k == cur
+
+
+func select_weapon(i: int) -> void:
+	if i < guns.size():
+		cur = i
+		for k: int in guns.size():
+			(guns[k] as Node3D).visible = k == cur
+
+
+func _make_scope_lens(gun: Node3D, meta: Dictionary):
+	var ep: Dictionary = meta.get("eyepiece", {})
+	if ep.is_empty():
+		return null
+	if scope_vp == null:
+		scope_vp = SubViewport.new()
+		scope_vp.size = Vector2i(512, 512)
+		scope_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		add_child(scope_vp)
+		scope_cam = Camera3D.new()
+		scope_cam.cull_mask = 1
+		scope_cam.near = 0.1
+		scope_cam.far = 900.0
+		scope_vp.add_child(scope_cam)
+		scope_cam.current = true
+	var q := QuadMesh.new()
+	var r := float(ep["r"])
+	q.size = Vector2(r * 2.0, r * 2.0)
+	var sh := Shader.new()
+	sh.code = SCOPE_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mat.set_shader_parameter("scope_tex", scope_vp.get_texture())
+	mat.set_shader_parameter("style", int(ep.get("style", 0)))
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	mi.material_override = mat
+	mi.position = ep["pos"]
+	mi.layers = 2
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	gun.add_child(mi)
+	return mi
 
 
 func _make_flash(muzzle: Node3D, suppressed_gun: bool) -> MeshInstance3D:

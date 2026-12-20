@@ -57,7 +57,8 @@ var grenades: Array = []
 var fx: Array = []
 
 var stats := {"kills": 0, "headshots": 0, "assists": 0, "damage": 0.0, "shots": 0, "hits": 0,
-	"gun_kills": {}, "gun_heads": {}, "gun_damage": {}}
+	"gun_kills": {}, "gun_heads": {}, "gun_damage": {}, "chal": {}}
+var _last_kill_t: float = -100.0
 var _autotest_t: float = 0.0
 
 # MultiMesh rendering of all soldiers
@@ -850,6 +851,8 @@ func _bot_killed(b: Bot, killer, w: Dictionary, head: bool) -> void:
 				stats["gun_heads"][gid] = int(stats["gun_heads"].get(gid, 0)) + 1
 		if head:
 			stats["headshots"] = int(stats["headshots"]) + 1
+		if Game.weapons.has(gid):
+			_track_challenges(gid, b, head)
 		hud.on_kill(head)
 		Game.sfx("kill", -3.0)
 	else:
@@ -860,6 +863,44 @@ func _bot_killed(b: Bot, killer, w: Dictionary, head: bool) -> void:
 			hud.popup("+40  ASSIST", Color(0.8, 0.85, 1.0))
 	hud.add_killfeed(str(killer.callsign), ktm, str(w.get("name", "")), b.callsign, b.team, head)
 	_check_end()
+
+
+func _chal(gid: String, cid: String, label: String) -> void:
+	var all_c: Dictionary = stats["chal"]
+	if not all_c.has(gid):
+		all_c[gid] = {}
+	all_c[gid][cid] = int(all_c[gid].get(cid, 0)) + 1
+	if Game.challenge_active(gid, cid):
+		var c := Game.challenge_def(cid)
+		var done := Game.challenge_progress(gid, cid) + int(all_c[gid][cid])
+		hud.popup("%s  %d/%d" % [label, mini(done, int(c["goal"])), int(c["goal"])], Color(0.6, 0.9, 1.0))
+
+
+func _track_challenges(gid: String, b: Bot, head: bool) -> void:
+	var d := player.pos.distance_to(b.pos)
+	if d >= 50.0:
+		_chal(gid, "longshot", "LONG SHOT")
+	if head:
+		_chal(gid, "headshot", "HEADSHOT")
+	if player.boosted_air and not player.is_on_floor():
+		_chal(gid, "jetkill", "SKY HUNTER")
+	if player.wallrunning:
+		_chal(gid, "wallkill", "WALL RUN KILL")
+	if d <= 8.0:
+		_chal(gid, "cqb", "CLOSE QUARTERS")
+	if player.ads_amt < 0.3:
+		_chal(gid, "hipfire", "HIP FIRE")
+	if elapsed - _last_kill_t <= 3.0:
+		_chal(gid, "double", "DOUBLE KILL")
+		_last_kill_t = -100.0
+	else:
+		_last_kill_t = elapsed
+	if player.pos.y - b.pos.y >= 6.0:
+		_chal(gid, "above", "DEATH FROM ABOVE")
+	if b.flying or b.hop_t >= 0.0 or (b.pos.y > 0.6 and not b.on_roof):
+		_chal(gid, "antiair", "ANTI-AIR")
+	if player.hp < 35.0:
+		_chal(gid, "clutch", "CLUTCH")
 
 
 func _player_killed(killer, w: Dictionary, head: bool) -> void:
@@ -1002,7 +1043,8 @@ func aim_assist_query(origin: Vector3, fwd: Vector3, max_deg: float) -> Dictiona
 		return {}
 	var want_yaw := atan2(-best_dir.x, -best_dir.z)
 	var want_pitch := asin(clampf(best_dir.y, -1.0, 1.0))
-	return {"dyaw": wrapf(want_yaw - player.yaw, -PI, PI), "dpitch": want_pitch - player.pitch}
+	return {"dyaw": wrapf(want_yaw - player.yaw, -PI, PI), "dpitch": want_pitch - player.pitch,
+		"want_yaw": want_yaw, "want_pitch": want_pitch, "id": best.id}
 
 
 func spawn_grenade(p: Vector3, v: Vector3, thrower) -> void:
@@ -1272,7 +1314,8 @@ func _finish() -> void:
 		"gun_kills": stats["gun_kills"],
 		"gun_heads": stats["gun_heads"],
 		"gun_damage": stats["gun_damage"],
-		"guns_used": [str(player.weapons_st[0]["id"]), str(player.weapons_st[1]["id"])],
+		"chal": stats["chal"],
+		"guns_used": player.weapons_st.map(func(w): return str(w["id"])),
 		"alive": [int(alive_count[0]), int(alive_count[1])],
 		"top": top,
 		"time": elapsed,

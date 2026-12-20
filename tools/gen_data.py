@@ -112,19 +112,19 @@ ATTACHMENTS = [
     a("ap", "Armor Piercing", "ammo", 16, ALL, {"min_damage": 1.25, "damage": 1.02, "recoil": 1.05}, "Keeps damage at range."),
     a("incendiary", "Incendiary", "ammo", 29, ALL, {"damage": 1.06, "min_damage": 1.1}, "Burning rounds."),
     a("matchammo", "Match Grade", "ammo", 37, ALL, {"hip_spread": 0.9, "ads_spread": 0.7, "range": 1.1}, "Precision loads."),
-    # ---------------- finishes
+    # ---------------- finishes (earned through weapon challenges, not bought)
     a("fin_black", "Black", "finish", 1, ALL, {"color": "#232427"}, "Default finish."),
-    a("fin_tan", "Desert Tan", "finish", 4, ALL, {"color": "#8a7550"}, "Gun finish."),
-    a("fin_olive", "Olive Drab", "finish", 7, ALL, {"color": "#4c5a3a"}, "Gun finish."),
-    a("fin_urban", "Urban Grey", "finish", 10, ALL, {"color": "#6f747a"}, "Gun finish."),
-    a("fin_woodland", "Woodland", "finish", 14, ALL, {"color": "#5d6a3e"}, "Gun finish."),
-    a("fin_arctic", "Arctic White", "finish", 18, ALL, {"color": "#d5d9dc"}, "Gun finish."),
-    a("fin_crimson", "Crimson", "finish", 22, ALL, {"color": "#7a1f1f"}, "Gun finish."),
-    a("fin_carbon", "Carbon", "finish", 26, ALL, {"color": "#2e3238"}, "Gun finish."),
-    a("fin_cobalt", "Cobalt", "finish", 30, ALL, {"color": "#2a4a7a"}, "Gun finish."),
-    a("fin_damascus", "Damascus Steel", "finish", 34, ALL, {"color": "#8d9298"}, "Gun finish."),
-    a("fin_obsidian", "Obsidian", "finish", 38, ALL, {"color": "#0d0d10"}, "Gun finish."),
-    a("fin_gold", "Gold Mastery", "finish", 40, ALL, {"color": "#d4ab4a"}, "Max level reward."),
+    dict(id="fin_tan", name="Desert Tan", slot="finish", unlock=3, classes=ALL, mods={"color": "#8a7550"}, desc="Challenge: Marksman. Get 10 kills from 50 m or more.", price=0, challenge="longshot"),
+    dict(id="fin_olive", name="Olive Drab", slot="finish", unlock=5, classes=ALL, mods={"color": "#4c5a3a"}, desc="Challenge: Headhunter. Get 15 headshot kills.", price=0, challenge="headshot"),
+    dict(id="fin_urban", name="Urban Grey", slot="finish", unlock=8, classes=ALL, mods={"color": "#6f747a"}, desc="Challenge: Sky Hunter. Get 5 kills while flying on your jetpack.", price=0, challenge="jetkill"),
+    dict(id="fin_woodland", name="Woodland", slot="finish", unlock=11, classes=ALL, mods={"color": "#5d6a3e"}, desc="Challenge: Wall Runner. Get 3 kills while wall running.", price=0, challenge="wallkill"),
+    dict(id="fin_arctic", name="Arctic White", slot="finish", unlock=14, classes=ALL, mods={"color": "#d5d9dc"}, desc="Challenge: Close Quarters. Get 15 kills within 8 m.", price=0, challenge="cqb"),
+    dict(id="fin_crimson", name="Crimson", slot="finish", unlock=17, classes=ALL, mods={"color": "#7a1f1f"}, desc="Challenge: Hip Shooter. Get 15 kills without aiming down sights.", price=0, challenge="hipfire"),
+    dict(id="fin_carbon", name="Carbon", slot="finish", unlock=20, classes=ALL, mods={"color": "#2e3238"}, desc="Challenge: Double Down. Get 5 double kills (2 kills within 3 s).", price=0, challenge="double"),
+    dict(id="fin_cobalt", name="Cobalt", slot="finish", unlock=24, classes=ALL, mods={"color": "#2a4a7a"}, desc="Challenge: Death From Above. Get 5 kills on enemies at least 6 m below you.", price=0, challenge="above"),
+    dict(id="fin_damascus", name="Damascus Steel", slot="finish", unlock=28, classes=ALL, mods={"color": "#8d9298"}, desc="Challenge: Anti-Air. Get 5 kills on enemies in mid-air.", price=0, challenge="antiair"),
+    dict(id="fin_obsidian", name="Obsidian", slot="finish", unlock=32, classes=ALL, mods={"color": "#0d0d10"}, desc="Challenge: Clutch. Get 5 kills with less than 35 health.", price=0, challenge="clutch"),
+    dict(id="fin_gold", name="Gold Mastery", slot="finish", unlock=1, classes=ALL, mods={"color": "#d4ab4a"}, desc="Complete every weapon challenge for this gun.", price=0, challenge="all"),
 ]
 
 BOT_NAMES = """Ace Viper Ghost Reaper Hawk Bishop Rook Raven Wolf Cobra Falcon Mako Dagger Saber Hammer Anvil Blaze Frost Stone
@@ -134,7 +134,8 @@ Chief Dutch Fang Grit Hex Ironside Jinx Kodiak Lynx Moose Nails Outlaw Patch Qui
 Zero Atlas Banshee Cutter Drifter Ember Flint Gator Hollow Icarus Jackal Knox Lancer Mantis Nova Onyx Pike Quake Rogue Sledge
 Torch Union Vex Wasp Axel Bandit Crow Diesel Edge Fury Gauge Husk Ivory Jolt Kestrel Locust Mongrel Night Orbit""".split()
 
-DATA = dict(version=1, weapons=WEAPONS, attachments=ATTACHMENTS, bot_names=BOT_NAMES)
+CHALLENGES = [dict(id=c[0], name=c[1], desc=c[2].format(g=c[3]), goal=c[3], level=c[4], finish=c[5]) for c in [('longshot', 'Marksman', 'Get {g} kills from 50 m or more', 10, 3, 'fin_tan', 'Desert Tan', '#8a7550'), ('headshot', 'Headhunter', 'Get {g} headshot kills', 15, 5, 'fin_olive', 'Olive Drab', '#4c5a3a'), ('jetkill', 'Sky Hunter', 'Get {g} kills while flying on your jetpack', 5, 8, 'fin_urban', 'Urban Grey', '#6f747a'), ('wallkill', 'Wall Runner', 'Get {g} kills while wall running', 3, 11, 'fin_woodland', 'Woodland', '#5d6a3e'), ('cqb', 'Close Quarters', 'Get {g} kills within 8 m', 15, 14, 'fin_arctic', 'Arctic White', '#d5d9dc'), ('hipfire', 'Hip Shooter', 'Get {g} kills without aiming down sights', 15, 17, 'fin_crimson', 'Crimson', '#7a1f1f'), ('double', 'Double Down', 'Get {g} double kills (2 kills within 3 s)', 5, 20, 'fin_carbon', 'Carbon', '#2e3238'), ('above', 'Death From Above', 'Get {g} kills on enemies at least 6 m below you', 5, 24, 'fin_cobalt', 'Cobalt', '#2a4a7a'), ('antiair', 'Anti-Air', 'Get {g} kills on enemies in mid-air', 5, 28, 'fin_damascus', 'Damascus Steel', '#8d9298'), ('clutch', 'Clutch', 'Get {g} kills with less than 35 health', 5, 32, 'fin_obsidian', 'Obsidian', '#0d0d10')]]
+DATA = dict(version=2, weapons=WEAPONS, attachments=ATTACHMENTS, challenges=CHALLENGES, bot_names=BOT_NAMES)
 
 os.makedirs(os.path.join(PROJ, "scripts"), exist_ok=True)
 with open(os.path.join(PROJ, "scripts", "game_data.gd"), "w") as f:
