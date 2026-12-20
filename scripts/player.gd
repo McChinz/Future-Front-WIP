@@ -63,6 +63,10 @@ var vm_off: Vector3 = Vector3.ZERO
 var vm_rot: Vector3 = Vector3.ZERO
 var jet_snd_t: float = 0.0
 var force_ads: bool = false
+var ads_override: float = -1.0   # screenshot tool: drive the aim blend directly
+const IRON_ZOOM := 1.6           # tight "lean into the sights" view through irons
+const PISTOL_IRON_ZOOM := 1.45
+const DOT_ZOOM := 1.35
 var scope_vp: SubViewport = null
 var scope_cam: Camera3D = null
 var scope_quads: Array = []      # per weapon: MeshInstance3D or null
@@ -269,6 +273,9 @@ func _look(dt: float, st: Dictionary) -> void:
 	if m > 0.0:
 		lv = lv / m * pow(m, 1.7)
 	var zoom := lerpf(1.0, float(st["zoom"]), ads_amt)
+	var cam_zoom := lerpf(1.0, ads_view_zoom(st), ads_amt)
+	if (gun_meta[cur].get("eyepiece", {}) as Dictionary).is_empty():
+		zoom = maxf(zoom, cam_zoom)   # sensitivity follows the tighter view
 	var rate := deg_to_rad(250.0) * sens / lerpf(1.0, sqrt(zoom) * 1.25, ads_amt)
 	var assist: Dictionary = {}
 	if aim_assist and match_ref.has_method("aim_assist_query"):
@@ -309,15 +316,13 @@ func _look(dt: float, st: Dictionary) -> void:
 	rotation.y = yaw
 	head.rotation.x = pitch + kick
 	head.rotation.z = roll
-	var cam_zoom := zoom
-	var gm2: Dictionary = gun_meta[cur]
-	var ep2: Dictionary = gm2.get("eyepiece", {})
-	if not ep2.is_empty():
-		cam_zoom = lerpf(1.0, 1.25, ads_amt)
 	var target_fov := base_fov / cam_zoom
 	if sprinting:
 		target_fov += 6.0
-	cam.fov = lerpf(cam.fov, target_fov, clampf(dt * 14.0, 0.0, 1.0))
+	if ads_override >= 0.0:
+		cam.fov = target_fov
+	else:
+		cam.fov = lerpf(cam.fov, target_fov, clampf(dt * 14.0, 0.0, 1.0))
 
 
 func _move(dt: float, st: Dictionary) -> void:
@@ -470,7 +475,10 @@ func _weapon(dt: float, st: Dictionary) -> void:
 	if ads:
 		sprinting = false
 	var ads_speed := 1.0 / float(st["ads_time"])
-	ads_amt = move_toward(ads_amt, 1.0 if ads else 0.0, dt * ads_speed)
+	if ads_override >= 0.0:
+		ads_amt = ads_override
+	else:
+		ads_amt = move_toward(ads_amt, 1.0 if ads else 0.0, dt * ads_speed)
 	bloom = move_toward(bloom, 0.0, dt * 6.0)
 
 	if Input.is_action_just_pressed("switch_weapon") and switch_t <= 0.0 and guns.size() > 1:
@@ -585,7 +593,7 @@ func _viewmodel(dt: float, st: Dictionary) -> void:
 	tgt.basis = Basis.from_euler(vm_rot) * tgt.basis
 	# follow the target closely; snaps exactly onto the sight line once fully aimed
 	vm_root.transform = vm_root.transform.interpolate_with(tgt, clampf(dt * 24.0, 0.0, 1.0))
-	if ads_amt >= 0.999 and vm_off.length() < 0.002 and vm_rot.length() < 0.002:
+	if (ads_amt >= 0.999 and vm_off.length() < 0.002 and vm_rot.length() < 0.002) or ads_override >= 0.0:
 		vm_root.transform = tgt
 	_update_counter()
 	var fl: Node3D = flashes[cur]
@@ -605,6 +613,18 @@ func _viewmodel(dt: float, st: Dictionary) -> void:
 			var eye_d := maxf(0.04, float(meta.get("eye_z", 0.21)) - epos.z)
 			var lens_ang := rad_to_deg(2.0 * atan(float(ep.get("r", 0.016)) / eye_d))
 			scope_cam.fov = clampf(lens_ang / maxf(float(st["zoom"]), 1.0), 0.5, 60.0)
+
+
+## How much the camera narrows when fully aimed: irons and dots get a tighter view;
+## magnified optics keep a mild zoom outside the scope picture.
+func ads_view_zoom(st: Dictionary) -> float:
+	var meta: Dictionary = gun_meta[cur]
+	if not (meta.get("eyepiece", {}) as Dictionary).is_empty():
+		return 1.25
+	var z := float(st["zoom"])
+	if str(meta.get("optic", "")) == "":
+		return maxf(z, PISTOL_IRON_ZOOM if str(st["cls"]) == "pistol" else IRON_ZOOM)
+	return maxf(z, DOT_ZOOM)
 
 
 ## Camera-space transform that puts the eye exactly on the gun's sight line, looking down it.

@@ -25,6 +25,43 @@ func _settle(p: PlayerController, want_ads: bool) -> void:
 			break
 
 
+## Records an aim-in / hold / aim-out sequence as small JPG frames (turned into GIFs afterwards).
+func _gif(p: PlayerController, gname: String, gid: String, atts: Array) -> void:
+	DirAccess.make_dir_recursive_absolute(dir + "/gif")
+	p.rebuild_weapon(0, gid, atts)
+	p.select_weapon(0)
+	p.force_ads = false
+	p.ads_override = 0.0
+	await _settle(p, false)
+	var seq: Array = []
+	for i: int in 5: seq.append(0.0)
+	for i: int in 10:
+		var t := float(i + 1) / 10.0
+		seq.append(t * t * (3.0 - 2.0 * t))
+	for i: int in 16: seq.append(1.0)
+	for i: int in 8:
+		var t2 := 1.0 - float(i + 1) / 8.0
+		seq.append(t2 * t2 * (3.0 - 2.0 * t2))
+	for i: int in 3: seq.append(0.0)
+	var k := 0
+	for a: float in seq:
+		p.force_ads = a > 0.0
+		p.ads_override = a
+		if a >= 1.0:
+			p.yaw -= 0.0045   # slow pan across the street while aimed
+		for j: int in 2:
+			await get_tree().physics_frame
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		if img != null:
+			img.resize(720, 405, Image.INTERPOLATE_BILINEAR)
+			img.save_jpg(dir + "/gif/%s_%03d.jpg" % [gname, k], 0.86)
+		k += 1
+	p.ads_override = -1.0
+	p.force_ads = false
+	print("GIF frames ", gname, " ", k)
+
+
 func _find_pair(m) -> Array:
 	var best: Array = []
 	for b: Bot in m.teams[0]:
@@ -173,6 +210,12 @@ func run() -> void:
 		p.force_ads = false
 		await _settle(p, false)
 	print("SIGHT WORST px ", worst)
+	p.yaw = -PI * 0.5
+	await _gif(p, "m4_irons", "m4", [])
+	p.yaw = -PI * 0.5
+	await _gif(p, "ak74_irons", "ak74", [])
+	p.yaw = -PI * 0.5
+	await _gif(p, "m4_holo", "m4", ["holo", "comp", "vgrip"])
 	p.rebuild_weapon(0, "m4", ["holo", "comp", "vgrip", "extmag"])
 	p.select_weapon(0)
 	await _settle(p, false)
