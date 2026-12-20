@@ -64,6 +64,60 @@ func _holo_closeups(m, p: PlayerController) -> void:
 	c.queue_free()
 
 
+## Free-camera tour of the new street level: lamps, cars, plaza deck, park hill, skybridge, maglev.
+func _city_tour(m, p: PlayerController) -> void:
+	var c := Camera3D.new()
+	c.fov = 70.0
+	m.add_child(c)
+	c.make_current()
+	var city = m.city
+	var n0: Vector3 = city.node_pos(4, 4)
+	c.global_position = n0 + Vector3(4.0, 1.75, -9.0)
+	c.look_at(n0 + Vector3(-2.0, 2.2, -60.0), Vector3.UP)
+	await _wait(0.6)
+	await _snap("07e_street_level")
+	c.global_position = n0 + Vector3(9.0, 2.0, 3.0)
+	c.look_at(n0 + Vector3(-40.0, 3.0, 8.0), Vector3.UP)
+	await _wait(0.4)
+	await _snap("07f_intersection")
+	if not city.plaza_pts.is_empty():
+		var pz: Vector3 = city.plaza_pts[0]
+		c.global_position = pz + Vector3(14.0, 6.0, 22.0)
+		c.look_at(pz + Vector3(0, 2.0, 0), Vector3.UP)
+		await _wait(0.4)
+		await _snap("07g_plaza_deck")
+	if not city.park_pts.is_empty():
+		var pk: Vector3 = city.park_pts[0]
+		c.global_position = pk + Vector3(15.0, 4.5, 17.0)
+		c.look_at(pk + Vector3(0, 2.0, 0), Vector3.UP)
+		await _wait(0.4)
+		await _snap("07h_park_hill")
+	if not city.bridge_pts.is_empty():
+		var br: Array = city.bridge_pts[0]
+		var bc: Vector3 = br[0]
+		var bb: Basis = br[1]
+		c.global_position = Vector3(bc.x, 1.8, bc.z) + bb.x * 9.0
+		c.look_at(bc, Vector3.UP)
+		await _wait(0.4)
+		await _snap("07i_skybridge")
+	var ml: Vector3 = city.node_pos(3, 2)
+	c.global_position = ml + Vector3(3.0, 2.0, 12.0)
+	c.look_at(ml + Vector3(0.0, 15.0, 70.0), Vector3.UP)
+	await _wait(0.4)
+	await _snap("07j_maglev")
+	# drive down a street for a GIF
+	var s0: Vector3 = city.node_pos(2, 4)
+	for f: int in 48:
+		c.global_position = s0 + Vector3(-1.5, 2.1, 6.0 + f * 1.1)
+		c.look_at(c.global_position + Vector3(0.18, -0.02, 1.0), Vector3.UP)
+		for j: int in 2:
+			await get_tree().physics_frame
+		await RenderingServer.frame_post_draw
+		_save_frame("street_drive", f)
+	p.cam.make_current()
+	c.queue_free()
+
+
 ## Slow look across the skyline to show the holograms (viewmodel hidden).
 func _city_pan(p: PlayerController) -> void:
 	p.vm_root.visible = false
@@ -272,6 +326,7 @@ func run() -> void:
 	await _gif(p, "ak74_irons", "ak74", [])
 	p.yaw = -PI * 0.5
 	await _gif(p, "m4_holo", "m4", ["holo", "comp", "vgrip"])
+	await _city_tour(m, p)
 	await _holo_closeups(m, p)
 	await _city_pan(p)
 	p.rebuild_weapon(0, "m4", ["holo", "comp", "vgrip", "extmag"])

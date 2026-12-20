@@ -24,6 +24,36 @@ var projectors: Array = []    # plaza hologram centres
 var banner_xf: Array = []     # vertical glyph banners: [Transform3D, Color]
 var ticker_xf: Array = []     # wrap-around news tickers: [Transform3D, Color, length]
 var roof_holos: Array = []    # rooftop holograms: {pos, shape, col, size}
+var props: PropKit            # chunked, instanced detail props
+var lamp_lights: Array = []   # [head position, colour] for the moving dynamic street lights
+var bldgs: Array = []         # {cx, cz, w, d, h, bx, bz}
+var plaza_pts: Array = []
+var park_pts: Array = []
+var bridge_pts: Array = []    # [centre, basis]
+const SHOP_COLS := [Color(1.0, 0.78, 0.45), Color(1.0, 0.85, 0.6), Color(0.2, 0.9, 1.0), Color(1.0, 0.25, 0.65), Color(0.7, 0.35, 1.0)]
+const CAR_COLS := [Color(0.85, 0.86, 0.9), Color(0.08, 0.08, 0.1), Color(0.75, 0.1, 0.18), Color(0.1, 0.35, 0.8), Color(0.95, 0.6, 0.1),
+	Color(0.35, 0.35, 0.38), Color(0.55, 0.15, 0.75), Color(0.1, 0.6, 0.55)]
+const TRAIN_SHADER := """
+shader_type spatial;
+render_mode cull_back;
+uniform float lane_len = 600.0;
+varying vec3 lp;
+void vertex() {
+	lp = VERTEX;
+	VERTEX.z -= mod(TIME * INSTANCE_CUSTOM.x + INSTANCE_CUSTOM.y, lane_len);
+}
+void fragment() {
+	ALBEDO = vec3(0.08, 0.08, 0.1);
+	METALLIC = 0.8;
+	ROUGHNESS = 0.25;
+	vec3 e = vec3(0.0);
+	float win = step(abs(lp.y - 0.35), 0.38) * step(0.12, fract(lp.z * 0.55)) * step(0.97, abs(lp.x));
+	e += vec3(1.0, 0.85, 0.6) * win * 1.6;
+	if (abs(lp.y + 0.95) < 0.06) { e = COLOR.rgb * 3.0; }
+	if (abs(lp.y - 1.05) < 0.04) { e = COLOR.rgb * 2.0; }
+	EMISSION = e;
+}
+"""
 const GLYPH_FN := """
 float hsh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float glyph(vec2 cell, vec2 f, float seed) {
@@ -153,14 +183,13 @@ void vertex() {
 	VERTEX.y += sin(TIME * 1.7 + INSTANCE_CUSTOM.y) * 0.25;
 }
 void fragment() {
-	ALBEDO = vec3(0.05, 0.05, 0.07) + COLOR.rgb * 0.1;
+	ALBEDO = mix(vec3(0.05, 0.05, 0.07), COLOR.rgb, 0.3);
 	METALLIC = 0.8;
 	ROUGHNESS = 0.3;
 	vec3 e = vec3(0.0);
-	if (lp.z > 1.95) { e = vec3(1.0, 0.1, 0.15) * 3.0; }
-	if (lp.z < -1.95) { e = vec3(1.0, 0.95, 0.85) * 2.5; }
-	if (lp.y < -0.30) { e = COLOR.rgb * 2.5; }
-	if (abs(lp.y - 0.05) < 0.04 && abs(lp.x) > 0.85) { e = COLOR.rgb * 2.0; }
+	if (lp.z > 2.18 && lp.y > 0.5) { e = vec3(1.0, 0.1, 0.15) * 3.0; }
+	if (lp.z < -2.2 && lp.y > 0.5) { e = vec3(1.0, 0.95, 0.85) * 2.5; }
+	if (lp.y < 0.33) { e = COLOR.rgb * 2.5; }
 	EMISSION = e;
 }
 """
@@ -264,6 +293,12 @@ func build(parent: Node3D, seed_value: int) -> void:
 	banner_xf.clear()
 	ticker_xf.clear()
 	roof_holos.clear()
+	lamp_lights.clear()
+	bldgs.clear()
+	plaza_pts.clear()
+	park_pts.clear()
+	bridge_pts.clear()
+	props = PropKit.new(root)
 	var asphalt := Game.mat("asphalt", Color(0.22, 0.22, 0.23), 6.0, 0.42, Color(0.55, 0.55, 0.62))
 	asphalt.metallic = 0.25
 	var sidewalk := Game.mat("sidewalk", Color(0.6, 0.59, 0.56), 4.0, 0.9)
@@ -328,34 +363,38 @@ func build(parent: Node3D, seed_value: int) -> void:
 			var hscale := clampf(1.6 - centre_dist * 0.25, 0.6, 1.6)
 			if t == 2:
 				box(Vector3(cx, 0.04, cz), Vector3(BLOCK, 0.08, BLOCK), grass, true, 0.0, false)
-				_park(cx, cz)
+				_park(cx, cz, grass)
 			elif t == 3:
 				box(Vector3(cx, 0.04, cz), Vector3(BLOCK, 0.08, BLOCK), sidewalk, true, 0.0, false)
-				_plaza(cx, cz, concrete)
+				_plaza(cx, cz, concrete, sidewalk)
 			else:
 				box(Vector3(cx, 0.04, cz), Vector3(BLOCK, 0.08, BLOCK), sidewalk, true, 0.0, false)
 				if t == 0:
-					_building(cx, cz, BLOCK - 6.0, BLOCK - 6.0, hscale, facades, roof)
+					_building(cx, cz, BLOCK - 6.0, BLOCK - 6.0, hscale, facades, roof, bx, bz)
 				else:
 					var q := (BLOCK - 6.0 - 4.0) * 0.5
 					for qx: float in [-1.0, 1.0]:
 						for qz: float in [-1.0, 1.0]:
 							if rng.randf() < 0.85:
-								_building(cx + qx * (q * 0.5 + 2.0), cz + qz * (q * 0.5 + 2.0), q, q, hscale, facades, roof)
+								_building(cx + qx * (q * 0.5 + 2.0), cz + qz * (q * 0.5 + 2.0), q, q, hscale, facades, roof, bx, bz)
 							else:
 								box(Vector3(cx + qx * (q * 0.5 + 2.0), 0.6, cz + qz * (q * 0.5 + 2.0)), Vector3(2.0, 1.0, 1.4), Game.flat_mat(Color(0.18, 0.3, 0.2)), true)
 		block_type.append(col)
 
 	_street_props(concrete)
+	_skybridges()
+	_maglev(concrete)
 	_spawn_areas(concrete, facades, roof)
 	_boundary(concrete, facades)
 	_curb_neon()
 	_finish_neon()
 	_finish_holos()
 	_hover_traffic()
+	props.finish(root)
+	print("CITY lamps ", lamp_lights.size(), " buildings ", bldgs.size())
 
 
-func _building(cx: float, cz: float, w: float, d: float, hscale: float, facades: Array, roof: Material) -> void:
+func _building(cx: float, cz: float, w: float, d: float, hscale: float, facades: Array, roof: Material, bx: int = -1, bz: int = -1) -> void:
 	var h := roundf(rng.randf_range(10.0, 30.0) * hscale / 4.0) * 4.0 + 0.5
 	h = clampf(h, 8.5, 48.5)
 	var fm: Material = facades[rng.randi() % facades.size()]
@@ -390,89 +429,117 @@ func _building(cx: float, cz: float, w: float, d: float, hscale: float, facades:
 	if rng.randf() < 0.6:
 		var dark := Game.flat_mat(Color(0.12, 0.13, 0.14), 0.6)
 		box(Vector3(cx, 3.9, cz), Vector3(w + 0.8, 0.25, d + 0.8), dark, false, 0.0, true)
-	# rooftop clutter
-	if rng.randf() < 0.7:
-		var ac := Game.flat_mat(Color(0.55, 0.56, 0.57), 0.5, 0.3)
-		box(Vector3(cx + rng.randf_range(-w * 0.2, w * 0.2), 0.08 + h + 1.2, cz + rng.randf_range(-d * 0.2, d * 0.2)), Vector3(3.0, 1.6, 2.0), ac, true)
+	bldgs.append({"cx": cx, "cz": cz, "w": w, "d": d, "h": h, "bx": bx, "bz": bz})
+	_building_detail(cx, cz, w, d, h)
 
 
-func _park(cx: float, cz: float) -> void:
-	var trunk := Game.flat_mat(Color(0.3, 0.22, 0.15), 1.0)
-	var leaf := Game.flat_mat(Color(0.2, 0.36, 0.15), 1.0)
-	for i: int in 7:
-		var p := Vector3(cx + rng.randf_range(-14.0, 14.0), 0.0, cz + rng.randf_range(-14.0, 14.0))
-		cyl(p + Vector3(0, 1.8, 0), 0.25, 3.6, trunk, true)
-		var canopy := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 2.4
-		sm.height = 3.8
-		sm.radial_segments = 12
-		sm.rings = 6
-		canopy.mesh = sm
-		canopy.material_override = leaf
-		canopy.position = p + Vector3(0, 4.6, 0)
-		root.add_child(canopy)
-	var hedge := Game.flat_mat(Color(0.17, 0.3, 0.13), 1.0)
-	for i: int in 4:
-		var rot := rng.randf() * PI
-		box(Vector3(cx + rng.randf_range(-12.0, 12.0), 0.7, cz + rng.randf_range(-12.0, 12.0)), Vector3(5.0, 1.1, 1.0), hedge, true, rot)
-
-
-func _plaza(cx: float, cz: float, concrete: Material) -> void:
-	cyl(Vector3(cx, 0.6, cz), 4.0, 1.0, concrete, true)
-	var plate := Game.flat_mat(Color(0.08, 0.09, 0.12), 0.3, 0.7)
-	cyl(Vector3(cx, 1.12, cz), 3.6, 0.05, plate, false)
+func _park(cx: float, cz: float, grass: Material) -> void:
+	park_pts.append(Vector3(cx, 0, cz))
+	# a raised grassy hill with a flat top (square frustum) you can walk up
+	var hill := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.radial_segments = 4
+	cm.rings = 1
+	cm.bottom_radius = 11.0 * sqrt(2.0)
+	cm.top_radius = 5.0 * sqrt(2.0)
+	cm.height = 3.0
+	hill.mesh = cm
+	hill.material_override = grass
+	hill.position = Vector3(cx, 0.08 + 1.5, cz)
+	hill.rotation.y = PI * 0.25
+	root.add_child(hill)
+	var sb := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	cs.shape = cm.create_convex_shape()
+	sb.add_child(cs)
+	hill.add_child(sb)
+	var top := 0.08 + 3.0
 	var ci := rng.randi() % NEON.size()
-	_neon_ring(Vector3(cx, 1.16, cz), 3.4, ci)
-	projectors.append({"pos": Vector3(cx, 1.15, cz), "col": NEON[ci]})
-	for i: int in 6:
-		var a := i * TAU / 6.0 + 0.3
-		box(Vector3(cx + cos(a) * 11.0, 0.65, cz + sin(a) * 11.0), Vector3(3.0, 1.0, 3.0), concrete, true, a)
+	for k: int in 4:
+		var along_x := k < 2
+		var sgn := 1.0 if k % 2 == 0 else -1.0
+		var pos := Vector3(cx, top + 0.03, cz + sgn * 5.0) if along_x else Vector3(cx + sgn * 5.0, top + 0.03, cz)
+		_neon_box(pos, Vector3(10.0, 0.06, 0.12) if along_x else Vector3(0.12, 0.06, 10.0), ci)
+	props.add("bench", Transform3D(Basis(Vector3.UP, 0.0), Vector3(cx, top, cz + 3.0)))
+	props.add("bench", Transform3D(Basis(Vector3.UP, PI), Vector3(cx, top, cz - 3.0)))
+	props.add("kiosk", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(cx + 3.6, top, cz)))
+	var trunk := Game.flat_mat(Color(0.25, 0.18, 0.13), 1.0)
+	var leaf := Game.flat_mat(Color(0.16, 0.34, 0.2), 1.0)
+	var spots: Array = [Vector3(cx - 2.5, top, cz - 0.5)]
+	for i: int in 10:
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(12.5, 16.0)
+		spots.append(Vector3(cx + cos(a) * r, 0.08, cz + sin(a) * r).clamp(Vector3(cx - 16.5, 0, cz - 16.5), Vector3(cx + 16.5, 1, cz + 16.5)))
+	for p: Vector3 in spots:
+		var th := rng.randf_range(3.0, 4.4)
+		cyl(p + Vector3(0, th * 0.5, 0), 0.22, th, trunk, true)
+		for b: int in 3:
+			var canopy := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			var rr := rng.randf_range(1.5, 2.3)
+			sm.radius = rr
+			sm.height = rr * 1.6
+			sm.radial_segments = 10
+			sm.rings = 5
+			canopy.mesh = sm
+			canopy.material_override = leaf
+			canopy.position = p + Vector3(rng.randf_range(-0.9, 0.9), th + 0.6 + b * 0.6, rng.randf_range(-0.9, 0.9))
+			root.add_child(canopy)
+	var hedge := Game.flat_mat(Color(0.14, 0.28, 0.14), 1.0)
+	for k2: int in 4:
+		var a2 := k2 * PI * 0.5 + PI * 0.25
+		box(Vector3(cx + cos(a2) * 13.0, 0.6, cz + sin(a2) * 13.0), Vector3(5.0, 1.0, 1.0), hedge, true, -a2 + PI * 0.5)
 
 
-func _street_props(concrete: Material) -> void:
-	var car_cols := [Color(0.55, 0.1, 0.1), Color(0.12, 0.2, 0.42), Color(0.8, 0.8, 0.78), Color(0.1, 0.1, 0.11),
-		Color(0.45, 0.45, 0.47), Color(0.78, 0.62, 0.15), Color(0.2, 0.33, 0.24)]
-	var glass := Game.flat_mat(Color(0.12, 0.15, 0.18), 0.1, 0.4)
-	var tyre := Game.flat_mat(Color(0.05, 0.05, 0.05), 0.9)
-	# Parked cars along each street segment
-	for i: int in nodes_n:
-		for j: int in N:
-			for horizontal: bool in [true, false]:
-				for side: float in [-1.0, 1.0]:
-					if rng.randf() < 0.55:
-						continue
-					var along := j * PITCH + STREET * 0.5 + rng.randf_range(13.0, PITCH - 13.0)
-					var lat := node_pos(i, 0).x + side * 5.3
-					var pos := Vector3(along, 0.0, lat) if horizontal else Vector3(lat, 0.0, along)
-					var col: Color = car_cols[rng.randi() % car_cols.size()]
-					var paint := Game.flat_mat(col, 0.35, 0.5)
-					box(pos + Vector3(0, 0.75, 0), Vector3(4.3, 0.9, 1.9) if horizontal else Vector3(1.9, 0.9, 4.3), paint, true, 0.0)
-					box(pos + Vector3(0, 1.5, 0), Vector3(2.3, 0.65, 1.7) if horizontal else Vector3(1.7, 0.65, 2.3), glass, true, 0.0)
-					box(pos + Vector3(0, 0.33, 0), Vector3(3.6, 0.5, 2.0) if horizontal else Vector3(2.0, 0.5, 3.6), tyre, false, 0.0, false)
-	# Jersey barriers and sandbag walls at intersection corners (outside bot lanes)
-	var sand := Game.flat_mat(Color(0.55, 0.48, 0.34), 1.0)
-	for ix: int in nodes_n:
-		for iz: int in nodes_n:
-			var c := node_pos(ix, iz)
-			for k: int in 2:
-				if rng.randf() < 0.45:
-					var sx := 1.0 if rng.randf() < 0.5 else -1.0
-					var sz := 1.0 if rng.randf() < 0.5 else -1.0
-					var m: Material = concrete if rng.randf() < 0.6 else sand
-					box(c + Vector3(sx * 5.6, 0.55, sz * 5.6), Vector3(3.2, 1.1, 0.7), m, true, PI * 0.25 * sx * sz)
-	# Street lights
-	var pole := Game.flat_mat(Color(0.2, 0.21, 0.22), 0.5, 0.6)
-	for ix: int in nodes_n:
-		for iz: int in nodes_n:
-			if (ix + iz) % 2 == 0:
-				var c := node_pos(ix, iz)
-				cyl(c + Vector3(6.6, 3.5, 6.6), 0.12, 7.0, pole, true)
-				var ci := (ix * 3 + iz) % NEON.size()
-				box(c + Vector3(5.6, 7.0, 5.6), Vector3(2.2, 0.12, 0.12), pole, false, PI * 0.25, false)
-				_neon_box(c + Vector3(4.9, 6.92, 4.9), Vector3(1.0, 0.06, 0.22), ci, PI * 0.25)
-				_neon_box(c + Vector3(6.6, 3.0, 6.6), Vector3(0.05, 4.0, 0.26), ci, PI * 0.25)
-				pool_xf.append([Transform3D(Basis(Vector3.RIGHT, -PI * 0.5) * Basis.from_scale(Vector3(11, 11, 1)), c + Vector3(4.9, 0.03, 4.9)), NEON[ci]])
+func _plaza(cx: float, cz: float, concrete: Material, sidewalk: Material) -> void:
+	plaza_pts.append(Vector3(cx, 0, cz))
+	# raised two-level plaza: a deck with ramps north and south, hologram projector on top
+	var deck_h := 2.4
+	var base := 0.08
+	box(Vector3(cx, base + deck_h * 0.5, cz), Vector3(16.0, deck_h, 16.0), concrete, true)
+	box(Vector3(cx, base + deck_h + 0.02, cz), Vector3(15.6, 0.04, 15.6), sidewalk, false, 0.0, false)
+	var run := 7.0
+	var a := atan2(deck_h, run)
+	var length := sqrt(run * run + deck_h * deck_h)
+	var tread := Game.flat_mat(Color(0.1, 0.1, 0.12), 0.6)
+	var ci := rng.randi() % NEON.size()
+	for sgn: float in [1.0, -1.0]:
+		var bs := Basis(Vector3.RIGHT, a * sgn)
+		var c := Vector3(cx, base + deck_h * 0.5 - 0.12, cz + sgn * (8.0 + run * 0.5))
+		slab(Transform3D(bs, c), Vector3(6.0, 0.3, length), sidewalk)
+		for k: int in 12:
+			var z := -length * 0.5 + 0.35 + k * (length - 0.7) / 11.0
+			props.add_box(tread, Transform3D(bs * Basis.from_scale(Vector3(5.8, 0.03, 0.12)), c + bs * Vector3(0, 0.16, z)), 120.0)
+		for sx: float in [-1.0, 1.0]:
+			slab(Transform3D(bs, c + bs * Vector3(sx * 3.05, 0.55, 0)), Vector3(0.12, 0.9, length), concrete)
+			_neon_box(c + bs * Vector3(sx * 3.05, 1.02, 0), Vector3(0.1, 0.05, length * 0.95) , ci)
+	# deck edge rails (gaps where the ramps arrive) and glowing edges
+	for k2: int in 4:
+		var along_x := k2 < 2
+		var sgn2 := 1.0 if k2 % 2 == 0 else -1.0
+		if along_x:
+			for sx2: float in [-1.0, 1.0]:
+				var rp := Vector3(cx + sx2 * 5.5, base + deck_h + 0.5, cz + sgn2 * 7.9)
+				box(rp, Vector3(5.0, 1.0, 0.15), concrete, true)
+		else:
+			box(Vector3(cx + sgn2 * 7.9, base + deck_h + 0.5, cz), Vector3(0.15, 1.0, 16.0), concrete, true)
+		var ep := Vector3(cx, base + deck_h - 0.1, cz + sgn2 * 8.02) if along_x else Vector3(cx + sgn2 * 8.02, base + deck_h - 0.1, cz)
+		_neon_box(ep, Vector3(16.0, 0.08, 0.06) if along_x else Vector3(0.06, 0.08, 16.0), ci)
+	var top := base + deck_h
+	cyl(Vector3(cx, top + 0.5, cz), 3.4, 1.0, concrete, true)
+	var plate := Game.flat_mat(Color(0.08, 0.09, 0.12), 0.3, 0.7)
+	cyl(Vector3(cx, top + 1.02, cz), 3.0, 0.05, plate, false)
+	_neon_ring(Vector3(cx, top + 1.06, cz), 2.8, ci)
+	projectors.append({"pos": Vector3(cx, top + 1.05, cz), "col": NEON[ci]})
+	# ground level: planters, benches and lamps around the deck
+	for sx3: float in [-1.0, 1.0]:
+		for k3: int in 3:
+			var pz := cz + (k3 - 1) * 5.5
+			props.add("planter", Transform3D(Basis(), Vector3(cx + sx3 * 10.5, base, pz)))
+			props.collider(Transform3D(Basis(), Vector3(cx + sx3 * 10.5, base + 0.35, pz)), Vector3(1.6, 0.7, 1.6))
+		props.add("bench", Transform3D(Basis(Vector3.UP, _yaw_to(Vector3(-sx3, 0, 0))), Vector3(cx + sx3 * 12.5, base, cz + 8.0)))
+		props.add("vending", Transform3D(Basis(Vector3.UP, _yaw_to(Vector3(-sx3, 0, 0))), Vector3(cx + sx3 * 8.6, base, cz - 2.0)))
+		props.collider(Transform3D(Basis(), Vector3(cx + sx3 * 8.6, base + 1.0, cz - 2.0)), Vector3(0.8, 2.0, 1.0))
 
 
 func _spawn_areas(concrete: Material, facades: Array, roof: Material) -> void:
@@ -853,8 +920,24 @@ func _hover_traffic() -> void:
 					var start_x := size + 120.0 if dir == 0 else -120.0
 					var bx := Basis(Vector3.UP, PI * 0.5) if dir == 0 else Basis(Vector3.UP, -PI * 0.5)
 					xfs.append([Transform3D(bx, Vector3(start_x, y + 1.5, c + off)), spd, phase, col])
-	var car := BoxMesh.new()
-	car.size = Vector3(1.9, 0.75, 4.2)
+		# low street-level hover traffic gliding just above head height
+		for dir2: int in 2:
+			var off2 := 2.6 if dir2 == 0 else -2.6
+			for k2: int in 2:
+				var ph := rng.randf() * lane_len
+				var sp := rng.randf_range(9.0, 15.0)
+				var cc: Color = CAR_COLS[rng.randi() % CAR_COLS.size()].lerp(NEON[rng.randi() % NEON.size()], 0.35)
+				var yl := 4.7 + rng.randf_range(0.0, 0.7)
+				var sz0 := size + 120.0 if dir2 == 0 else -120.0
+				var b0 := Basis() if dir2 == 0 else Basis(Vector3.UP, PI)
+				xfs.append([Transform3D(b0, Vector3(c + off2, yl, sz0)), sp, ph, cc])
+				var b1 := Basis(Vector3.UP, PI * 0.5) if dir2 == 0 else Basis(Vector3.UP, -PI * 0.5)
+				xfs.append([Transform3D(b1, Vector3(sz0, yl + 0.3, c + off2)), sp, ph + 40.0, cc])
+	var car: Mesh = PropKit.mesh("car_sedan")
+	if car == null:
+		var bm := BoxMesh.new()
+		bm.size = Vector3(1.9, 0.75, 4.2)
+		car = bm
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -878,3 +961,325 @@ func _hover_traffic() -> void:
 	mmi.custom_aabb = AABB(Vector3(-200, 0, -200), Vector3(size + 400, 120, size + 400))
 	mmi.extra_cull_margin = 0.0
 	root.add_child(mmi)
+
+
+# ------------------------------------------------------------------ detail pass
+func _yaw_to(dir: Vector3) -> float:
+	return atan2(-dir.x, -dir.z)
+
+
+func _building_detail(cx: float, cz: float, w: float, d: float, h: float) -> void:
+	var trim := Game.flat_mat(Color(0.09, 0.09, 0.11), 0.55, 0.4)
+	var base := 0.08
+	# floor ledges and corner pilasters
+	var y := 4.0
+	while y < h - 0.5:
+		props.add_box(trim, PropKit.box_xf(Vector3(cx, base + y, cz), Vector3(w + 0.36, 0.16, d + 0.36)), 180.0)
+		y += 4.0
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			props.add_box(trim, PropKit.box_xf(Vector3(cx + sx * w * 0.5, base + h * 0.5, cz + sz * d * 0.5), Vector3(0.7, h, 0.7)))
+	# roof parapet (solid, you can take cover behind it)
+	var top := base + h + 0.4
+	for k: int in 4:
+		var along_x := k < 2
+		var sgn := 1.0 if k % 2 == 0 else -1.0
+		var pos := Vector3(cx, top + 0.3, cz + sgn * (d * 0.5 + 0.05)) if along_x else Vector3(cx + sgn * (w * 0.5 + 0.05), top + 0.3, cz)
+		var sz3 := Vector3(w + 0.4, 0.6, 0.3) if along_x else Vector3(0.3, 0.6, d + 0.4)
+		props.add_box(trim, PropKit.box_xf(pos, sz3), 220.0)
+		props.collider(Transform3D(Basis(), pos), sz3)
+	# lit ground-floor shopfronts with canopies on every side
+	for f: int in 4:
+		var n := [Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)][f] as Vector3
+		var face_len := w if f % 2 == 0 else d
+		var off := (d if f % 2 == 0 else w) * 0.5
+		var c: Color = SHOP_COLS[rng.randi() % SHOP_COLS.size()]
+		var gm := Game.glow_mat(c, 1.3)
+		var segs := maxi(1, int(face_len / 7.0))
+		for k: int in segs:
+			if rng.randf() < 0.25:
+				continue
+			var t := (k + 0.5) / segs - 0.5
+			var lateral := Vector3(n.z, 0, -n.x) * (t * face_len)
+			var p := Vector3(cx, base + 1.6, cz) + n * (off + 0.06) + lateral
+			var fb := Basis(Vector3.UP, _yaw_to(-n))
+			props.add_box(gm, Transform3D(fb * Basis.from_scale(Vector3(face_len / segs * 0.78, 2.4, 0.06)), p), 140.0)
+			props.add_box(trim, Transform3D(fb * Basis.from_scale(Vector3(face_len / segs * 0.84, 0.18, 0.5)), p + Vector3(0, 1.3, 0) + n * 0.2), 140.0)
+	# wall AC units
+	for k: int in rng.randi_range(2, 6):
+		var f2 := rng.randi() % 4
+		var n2 := [Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)][f2] as Vector3
+		var len2 := w if f2 % 2 == 0 else d
+		var off2 := (d if f2 % 2 == 0 else w) * 0.5
+		var lat2 := Vector3(n2.z, 0, -n2.x) * rng.randf_range(-len2 * 0.4, len2 * 0.4)
+		var py := base + 4.0 * rng.randi_range(1, maxi(1, int((h - 2.0) / 4.0))) - 1.2
+		if py > h - 1.0 or py < 4.5:
+			continue
+		var p2 := Vector3(cx, py, cz) + n2 * (off2 + 0.25) + lat2
+		props.add("ac_unit", Transform3D(Basis(Vector3.UP, _yaw_to(n2)) * Basis.from_scale(Vector3(0.5, 0.5, 0.5)), p2))
+	# rooftop equipment inside the perch ring
+	var kinds := ["water_tank", "antenna", "dish", "vent", "ac_unit", "ac_unit", "vent"]
+	var placed: Array = []
+	for k: int in rng.randi_range(1, 4):
+		var kind: String = kinds[rng.randi() % kinds.size()]
+		var rx := maxf(0.0, w * 0.5 - 3.6)
+		var rz := maxf(0.0, d * 0.5 - 3.6)
+		var p3 := Vector3(cx + rng.randf_range(-rx, rx), top, cz + rng.randf_range(-rz, rz))
+		var clash := false
+		for q: Vector3 in placed:
+			if q.distance_to(p3) < 3.4:
+				clash = true
+		if clash:
+			continue
+		placed.append(p3)
+		props.add(kind, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), p3))
+		var csz := Vector3(1.4, 1.2, 1.4)
+		if kind == "water_tank":
+			csz = Vector3(2.4, 4.3, 2.4)
+		elif kind == "antenna":
+			csz = Vector3(0.8, 7.5, 0.8)
+		elif kind == "dish":
+			csz = Vector3(0.8, 1.6, 0.8)
+		props.collider(Transform3D(Basis(), p3 + Vector3(0, csz.y * 0.5, 0)), csz)
+
+
+## Point on a street: `horizontal` streets run along X. `lat` is the signed offset from the centreline.
+func _street_pt(horizontal: bool, line: float, along: float, lat: float) -> Vector3:
+	return Vector3(along, 0.0, line + lat) if horizontal else Vector3(line + lat, 0.0, along)
+
+
+func _street_props(concrete: Material) -> void:
+	var white := Game.flat_mat(Color(0.82, 0.82, 0.86), 0.7)
+	var curb := Game.flat_mat(Color(0.32, 0.32, 0.35), 0.8)
+	for i: int in nodes_n:
+		var line := node_pos(i, 0).x
+		for j: int in N:
+			var a0 := j * PITCH + STREET
+			for horizontal: bool in [true, false]:
+				var yaw_along := PI * 0.5 if horizontal else 0.0
+				for side: float in [-1.0, 1.0]:
+					var outer := (i == 0 and side < 0.0) or (i == N and side > 0.0)
+					var to_centre := Vector3(0, 0, -side) if horizontal else Vector3(-side, 0, 0)
+					# parked cars in the parking lane
+					var slot := a0 + 3.4
+					while slot < a0 + BLOCK - 3.4:
+						if rng.randf() < 0.42:
+							var r := rng.randf()
+							var kind := "car_sedan" if r < 0.5 else ("car_coupe" if r < 0.8 else "car_van")
+							var flip := 0.0 if rng.randf() < 0.5 else PI
+							var p := _street_pt(horizontal, line, slot + rng.randf_range(-0.4, 0.4), side * 5.25)
+							var yaw := yaw_along + flip + rng.randf_range(-0.05, 0.05)
+							props.add(kind, Transform3D(Basis(Vector3.UP, yaw), p), CAR_COLS[rng.randi() % CAR_COLS.size()])
+							var csz := Vector3(1.95, 1.4, 4.6)
+							var cy := 0.7
+							if kind == "car_van":
+								csz = Vector3(2.1, 1.95, 5.1)
+								cy = 1.25
+							elif kind == "car_coupe":
+								csz = Vector3(2.0, 1.15, 4.5)
+								cy = 0.6
+							props.collider(Transform3D(Basis(Vector3.UP, yaw), p + Vector3(0, cy, 0)), csz)
+						slot += 6.4
+					if outer:
+						continue
+					# curb along the block edge
+					props.add_box(curb, PropKit.box_xf(_street_pt(horizontal, line, a0 + BLOCK * 0.5, side * 7.05) + Vector3(0, 0.1, 0),
+						Vector3(BLOCK, 0.2, 0.3) if horizontal else Vector3(0.3, 0.2, BLOCK)), 160.0)
+					# street lights (arm over the road) with light pools
+					for la: float in [a0 + 9.0, a0 + 27.0]:
+						var lp := _street_pt(horizontal, line, la, side * 7.8)
+						props.add("lamp", Transform3D(Basis(Vector3.UP, _yaw_to(to_centre)), lp))
+						props.collider(Transform3D(Basis(), lp + Vector3(0, 2.0, 0)), Vector3(0.4, 4.0, 0.4))
+						var head := lp + to_centre * 3.5 + Vector3(0, 7.5, 0)
+						var ci := (i * 3 + j + int(side + 1.0)) % NEON.size()
+						var lc := Color(1.0, 0.92, 0.8).lerp(NEON[ci], 0.45)
+						lamp_lights.append([head, lc])
+						pool_xf.append([Transform3D(Basis(Vector3.RIGHT, -PI * 0.5) * Basis.from_scale(Vector3(10, 10, 1)), Vector3(head.x, 0.03, head.z)), lc])
+					# sidewalk furniture
+					var fa := a0 + 2.5
+					while fa < a0 + BLOCK - 2.5:
+						if absf(fa - (a0 + 9.0)) > 1.6 and absf(fa - (a0 + 27.0)) > 1.6:
+							_furniture(horizontal, line, fa, side, to_centre)
+						fa += rng.randf_range(3.5, 6.0)
+	# intersections: crosswalks, stop lines, signals, barriers
+	for ix: int in nodes_n:
+		for iz: int in nodes_n:
+			var c := node_pos(ix, iz)
+			for k: int in 4:
+				var dirv := [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)][k] as Vector3
+				var across := Vector3(dirv.z, 0, dirv.x)
+				var centre := c + dirv * 8.6
+				if centre.x < 0.0 or centre.z < 0.0 or centre.x > size or centre.z > size:
+					continue
+				var db := Basis(Vector3.UP, _yaw_to(dirv))
+				for st: int in 11:
+					var o := (st - 5) * 1.2
+					props.add_box(white, Transform3D(db * Basis.from_scale(Vector3(0.55, 0.02, 2.6)), centre + across * o + Vector3(0, 0.012, 0)), 120.0)
+				props.add_box(white, Transform3D(db * Basis.from_scale(Vector3(6.4, 0.02, 0.35)), c + dirv * 10.4 + across * 3.4 + Vector3(0, 0.012, 0)), 120.0)
+			if (ix + iz) % 2 == 1:
+				for corner: int in 2:
+					var sx := 1.0 if corner == 0 else -1.0
+					var p := c + Vector3(sx * 7.8, 0, sx * 7.8)
+					if p.x < 1.0 or p.z < 1.0 or p.x > size - 1.0 or p.z > size - 1.0:
+						continue
+					props.add("signal", Transform3D(Basis(Vector3.UP, _yaw_to(Vector3(-sx, 0, 0))), p))
+					props.collider(Transform3D(Basis(), p + Vector3(0, 2.0, 0)), Vector3(0.3, 4.0, 0.3))
+			for k2: int in 2:
+				if rng.randf() < 0.45:
+					var sx2 := 1.0 if rng.randf() < 0.5 else -1.0
+					var sz2 := 1.0 if rng.randf() < 0.5 else -1.0
+					var bp := c + Vector3(sx2 * 5.6, 0, sz2 * 5.6)
+					var by := PI * 0.25 * sx2 * sz2
+					props.add("barrier", Transform3D(Basis(Vector3.UP, by + PI * 0.5), bp))
+					props.collider(Transform3D(Basis(Vector3.UP, by), bp + Vector3(0, 0.42, 0)), Vector3(3.2, 0.84, 0.64))
+
+
+func _furniture(horizontal: bool, line: float, along: float, side: float, to_centre: Vector3) -> void:
+	var r := rng.randf()
+	var p := _street_pt(horizontal, line, along, side * 8.9)
+	var face := Basis(Vector3.UP, _yaw_to(to_centre))
+	var back := Basis(Vector3.UP, _yaw_to(-to_centre))
+	if r < 0.16:
+		props.add("bench", Transform3D(face, p))
+		props.collider(Transform3D(face, p + Vector3(0, 0.4, 0)), Vector3(1.9, 0.8, 0.5))
+	elif r < 0.32:
+		props.add("bin", Transform3D(Basis(), p))
+	elif r < 0.44:
+		props.add("planter", Transform3D(Basis(Vector3.UP, rng.randf() * 0.2), p))
+		props.collider(Transform3D(Basis(), p + Vector3(0, 0.35, 0)), Vector3(1.6, 0.7, 1.6))
+	elif r < 0.52:
+		var vp := p - to_centre * 0.4
+		props.add("vending", Transform3D(face, vp))
+		props.collider(Transform3D(face, vp + Vector3(0, 1.0, 0)), Vector3(1.0, 2.0, 0.8))
+	elif r < 0.58:
+		props.add("kiosk", Transform3D(face, p))
+		props.collider(Transform3D(face, p + Vector3(0, 1.2, 0)), Vector3(0.6, 2.4, 0.4))
+	elif r < 0.72:
+		for k: int in 3:
+			props.add("bollard", Transform3D(Basis(), _street_pt(horizontal, line, along + (k - 1) * 1.4, side * 7.5)))
+	elif r < 0.78:
+		props.add("hydrant", Transform3D(back, _street_pt(horizontal, line, along, side * 7.6)))
+
+
+# ------------------------------------------------------------------ elevation
+func slab(xf: Transform3D, sz: Vector3, m: Material, collide: bool = true) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _mesh(sz)
+	mi.material_override = m
+	mi.transform = xf
+	root.add_child(mi)
+	if collide:
+		props.collider(xf, sz)
+
+
+func _skybridges() -> void:
+	var deck := Game.flat_mat(Color(0.12, 0.12, 0.15), 0.4, 0.5)
+	var rail := Game.flat_mat(Color(0.05, 0.06, 0.09), 0.15, 0.6)
+	var count := 0
+	for a: Dictionary in bldgs:
+		for b: Dictionary in bldgs:
+			if count >= 22:
+				return
+			var dx := int(b["bx"]) - int(a["bx"])
+			var dz := int(b["bz"]) - int(a["bz"])
+			if not ((dx == 1 and dz == 0) or (dx == 0 and dz == 1)):
+				continue
+			var along_x := dx == 1     # bridge spans in X across a north-south street
+			var fa := (float(a["cx"]) + float(a["w"]) * 0.5) if along_x else (float(a["cz"]) + float(a["d"]) * 0.5)
+			var fb := (float(b["cx"]) - float(b["w"]) * 0.5) if along_x else (float(b["cz"]) - float(b["d"]) * 0.5)
+			var span := fb - fa
+			if span < 12.0 or span > 24.0:
+				continue
+			var lo := 0.0
+			var hi := 0.0
+			if along_x:
+				lo = maxf(float(a["cz"]) - float(a["d"]) * 0.5, float(b["cz"]) - float(b["d"]) * 0.5)
+				hi = minf(float(a["cz"]) + float(a["d"]) * 0.5, float(b["cz"]) + float(b["d"]) * 0.5)
+			else:
+				lo = maxf(float(a["cx"]) - float(a["w"]) * 0.5, float(b["cx"]) - float(b["w"]) * 0.5)
+				hi = minf(float(a["cx"]) + float(a["w"]) * 0.5, float(b["cx"]) + float(b["w"]) * 0.5)
+			if hi - lo < 7.0 or rng.randf() > 0.3:
+				continue
+			var top_h := minf(float(a["h"]), float(b["h"]))
+			if top_h < 13.0:
+				continue
+			var y := 4.0 * floorf(rng.randf_range(8.0, top_h - 4.0) / 4.0) + 0.08
+			var mid := (lo + hi) * 0.5
+			var c := Vector3((fa + fb) * 0.5, y, mid) if along_x else Vector3(mid, y, (fa + fb) * 0.5)
+			var bs := Basis(Vector3.UP, PI * 0.5 if along_x else 0.0)
+			var glow := Game.glow_mat(NEON[count % NEON.size()], 2.6)
+			# the bridge runs along its local Z
+			bridge_pts.append([c, bs])
+			slab(Transform3D(bs, c), Vector3(4.2, 0.5, span + 0.4), deck)
+			for sx: float in [-1.0, 1.0]:
+				slab(Transform3D(bs, c + bs * Vector3(sx * 2.0, 0.85, 0)), Vector3(0.12, 1.2, span), rail)
+				props.add_box(glow, Transform3D(bs * Basis.from_scale(Vector3(0.06, 0.06, span)), c + bs * Vector3(sx * 2.0, 1.48, 0)))
+				props.add_box(glow, Transform3D(bs * Basis.from_scale(Vector3(0.08, 0.05, span)), c + bs * Vector3(sx * 1.9, -0.27, 0)))
+				for k: int in int(span / 3.0):   # canopy ribs
+					var z := -span * 0.5 + 1.5 + k * 3.0
+					props.add_box(rail, Transform3D(bs * Basis.from_scale(Vector3(0.1, 2.6, 0.12)), c + bs * Vector3(sx * 2.05, 1.5, z)))
+			for k2: int in int(span / 3.0):
+				var z2 := -span * 0.5 + 1.5 + k2 * 3.0
+				props.add_box(rail, Transform3D(bs * Basis.from_scale(Vector3(4.2, 0.1, 0.12)), c + bs * Vector3(0, 2.8, z2)))
+			# lit doorways on both buildings
+			for e: float in [-1.0, 1.0]:
+				props.add_box(Game.glow_mat(Color(1.0, 0.85, 0.6), 1.4), Transform3D(bs * Basis.from_scale(Vector3(2.4, 2.4, 0.05)), c + bs * Vector3(0, 1.45, e * (span * 0.5 + 0.02))))
+			count += 1
+
+
+func _maglev(concrete: Material) -> void:
+	var beam_mat := Game.flat_mat(Color(0.16, 0.16, 0.19), 0.45, 0.5)
+	var lines := [[false, 3, 15.0], [true, 5, 19.5]]   # [horizontal, street index, deck height]
+	var trains: Array = []
+	var lane_len := size + 240.0
+	for ln: Array in lines:
+		var horizontal: bool = ln[0]
+		var line := node_pos(int(ln[1]), 0).x
+		var y: float = ln[2]
+		var yaw := PI * 0.5 if horizontal else 0.0
+		var bs := Basis(Vector3.UP, yaw)
+		var c := _street_pt(horizontal, line, size * 0.5, 0.0) + Vector3(0, y, 0)
+		slab(Transform3D(bs, c), Vector3(4.6, 0.9, size + 2.0), beam_mat)
+		for sx: float in [-1.0, 1.0]:
+			props.add_box(Game.glow_mat(Color(0.2, 0.9, 1.0), 3.0), Transform3D(bs * Basis.from_scale(Vector3(0.12, 0.08, size)), c + bs * Vector3(sx * 1.1, 0.5, 0)))
+			props.add_box(Game.glow_mat(Color(1.0, 0.25, 0.65), 2.5), Transform3D(bs * Basis.from_scale(Vector3(0.1, 0.06, size)), c + bs * Vector3(sx * 2.3, -0.2, 0)))
+		# T-pillars at the street edges, mid-segment (between the street lights)
+		for j: int in N:
+			var a := j * PITCH + STREET + BLOCK * 0.5
+			for sx2: float in [-1.0, 1.0]:
+				var pp := _street_pt(horizontal, line, a, sx2 * 7.7)
+				slab(Transform3D(bs, pp + Vector3(0, (y - 0.45) * 0.5, 0)), Vector3(1.1, y - 0.45, 1.1), concrete)
+			slab(Transform3D(bs, _street_pt(horizontal, line, a, 0.0) + Vector3(0, y - 0.9, 0)), Vector3(16.6, 0.9, 1.4), concrete, false)
+		# two trains (one each way), three cars each
+		for dir: int in 2:
+			var lat := 1.1 if dir == 0 else -1.1
+			var start := size + 120.0 if dir == 0 else -120.0
+			var tb := bs if dir == 0 else Basis(Vector3.UP, yaw + PI)
+			var phase := rng.randf() * lane_len
+			for car: int in 3:
+				var o := _street_pt(horizontal, line, start, lat) + Vector3(0, y + 1.6, 0)
+				trains.append([Transform3D(tb, o), 22.0, phase + car * 15.0, NEON[(car + dir) % NEON.size()]])
+	var tm := BoxMesh.new()
+	tm.size = Vector3(2.0, 2.2, 14.6)
+	var sh := Shader.new()
+	sh.code = TRAIN_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("lane_len", lane_len)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = tm
+	mm.instance_count = trains.size()
+	for i: int in trains.size():
+		var e: Array = trains[i]
+		mm.set_instance_transform(i, e[0])
+		mm.set_instance_custom_data(i, Color(float(e[1]), float(e[2]), 0, 0))
+		mm.set_instance_color(i, e[3])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.custom_aabb = AABB(Vector3(-200, 0, -200), Vector3(size + 400, 60, size + 400))
+	root.add_child(mi)

@@ -30,6 +30,8 @@ var main_ref = null
 var city
 var hud
 var player: PlayerController
+var street_lights: Array = []   # pool of OmniLights that follow the player to the nearest lamp heads
+var street_light_t := 0.0
 var teams: Array = [[], []]
 var all_bots: Array = []
 var alive_count: Array = [0, 0]
@@ -80,6 +82,16 @@ func _ready() -> void:
 	_environment()
 	city = CityGen.new()
 	city.build(self, rng.randi())
+	for i: int in 8:
+		var ol := OmniLight3D.new()
+		ol.omni_range = 16.0
+		ol.light_energy = 2.4
+		ol.omni_attenuation = 1.4
+		ol.shadow_enabled = false
+		ol.light_specular = 0.6
+		ol.visible = false
+		add_child(ol)
+		street_lights.append(ol)
 	Game.make_3d_pool(self, 18)
 	_make_pools()
 	_spawn_player()
@@ -418,9 +430,36 @@ func _claim_perch(team: int) -> int:
 
 
 # ------------------------------------------------------------------ main loop
+## Real light only from the 8 lamp heads closest to the camera (the rest glow + light pools).
+func _place_street_lights() -> void:
+	if city == null or city.lamp_lights.is_empty() or player == null:
+		return
+	var eye := player.cam.global_position
+	var best: Array = []
+	for e: Array in city.lamp_lights:
+		var d2 := eye.distance_squared_to(e[0])
+		if d2 > 3600.0:
+			continue
+		best.append([d2, e])
+	best.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	for i: int in street_lights.size():
+		var ol: OmniLight3D = street_lights[i]
+		if i < best.size():
+			var e2: Array = best[i][1]
+			ol.global_position = (e2[0] as Vector3) + Vector3(0, -0.4, 0)
+			ol.light_color = e2[1]
+			ol.visible = true
+		else:
+			ol.visible = false
+
+
 func _physics_process(dt: float) -> void:
 	elapsed += dt
 	sound_budget = 4
+	street_light_t -= dt
+	if street_light_t <= 0.0:
+		street_light_t = 0.3
+		_place_street_lights()
 	for b: Bot in all_bots:
 		if b.alive:
 			_bot_update(b, dt)
