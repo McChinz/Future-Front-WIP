@@ -97,6 +97,17 @@ void fragment() {
 		}
 		c = mix(c, ink, clamp(stem + stad, 0.0, 1.0));
 		c = mix(c, hot * 1.6, chev);
+	} else if (style == 5) {
+		// prism BDC: illuminated ring + chevron, drop dots below
+		vec3 lime = vec3(0.35, 1.0, 0.35);
+		float ring = ln(d - 0.07, w * 0.7);
+		float chev = ln(q.y - (abs(q.x) * 0.9 - 0.010), w) * step(abs(q.x), 0.025) * step(q.y, 0.012);
+		float drops = 0.0;
+		for (int k = 1; k < 4; k++) {
+			drops += 1.0 - smoothstep(0.003, 0.0045, length(vec2(q.x, q.y - 0.02 - float(k) * 0.03)));
+		}
+		c = mix(c, ink, clamp(drops, 0.0, 1.0));
+		c = mix(c, lime * 1.6, clamp(ring + chev, 0.0, 1.0));
 	} else if (style == 3) {
 		// mil-dot: fine crosshair with dots every mil, thick outer posts
 		float thin = max(ln(q.y, w * 0.45), ln(q.x, w * 0.45));

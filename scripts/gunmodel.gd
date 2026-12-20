@@ -22,9 +22,9 @@ static var _reticle_tex: Dictionary = {}
 # dot-sight reticles: [style, z offset from the optic mount (inside the front glass)]
 const RETICLES := {"reddot": ["dot", -0.012, Color(1.0, 0.15, 0.55)], "rmr": ["tri", -0.011, Color(0.2, 1.0, 0.6)],
 	"mro": ["circledot", -0.024, Color(1.0, 0.65, 0.1)], "holo": ["holo", -0.028, Color(0.25, 0.9, 1.0)],
-	"kobra": ["kobra", -0.012, Color(0.5, 1.0, 0.2)], "prism": ["chevron", -0.040, Color(1.0, 0.35, 0.1)]}
-const SCOPE_STYLE := {"acog": 1, "lpvo": 2, "scope4": 0, "scope8": 3, "scope12": 4}
-const EYEPIECE_R := {"acog": 0.0115, "lpvo": 0.0160, "scope4": 0.0160, "scope8": 0.0160, "scope12": 0.0160}
+	"kobra": ["kobra", -0.012, Color(0.5, 1.0, 0.2)]}
+const SCOPE_STYLE := {"acog": 1, "lpvo": 2, "scope4": 0, "scope8": 3, "scope12": 4, "prism": 5}
+const EYEPIECE_R := {"acog": 0.0115, "prism": 0.0118, "lpvo": 0.0160, "scope4": 0.0160, "scope8": 0.0160, "scope12": 0.0160}
 const DEFAULT_DEV_LEN := {"m4": 0.055, "scarh": 0.055, "m14": 0.055, "ak74": 0.085, "rpk": 0.085, "l115": 0.075, "mp5": 0.025}
 const OPTIC_REAR := {"reddot": 0.022, "holo": 0.05, "acog": 0.078, "scope4": 0.137, "scope8": 0.164, "rmr": 0.02,
 	"kobra": 0.04, "mro": 0.024, "prism": 0.042, "lpvo": 0.122, "scope12": 0.19}
@@ -246,7 +246,7 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 		sight_a = Vector3(mo.x, sight_h, rear)
 		sight_b = Vector3(mo.x, sight_h, mo.z - 0.06)
 		cheek = maxf(0.34 if pistol else 0.21, rear + 0.06)
-		if optic_model.begins_with("scope") or optic_model == "acog" or optic_model == "lpvo":
+		if optic_model.begins_with("scope") or optic_model == "acog" or optic_model == "lpvo" or optic_model == "prism":
 			cheek = maxf(cheek, rear + 0.075)
 	var eyepiece := {}
 	if optic_model != "":
@@ -314,9 +314,9 @@ static func _reticle(style: String, col: Color) -> MeshInstance3D:
 				var d := p.distance_to(c)
 				var a := 0.0
 				if style == "dot" or style == "holo" or style == "kobra" or style == "circledot" or style == "tri":
-					a = maxf(a, clampf((2.2 if style == "tri" else 3.2) - d, 0.0, 1.0))
+					a = maxf(a, clampf((2.6 if style == "tri" else 4.6) - d, 0.0, 1.0))
 				if style == "circledot":
-					a = maxf(a, clampf(1.4 - absf(d - 14.0), 0.0, 1.0))
+					a = maxf(a, clampf(2.0 - absf(d - 14.0), 0.0, 1.0))
 				if style == "tri":
 					var ty := c.y - p.y
 					if ty > -8.0 and ty < 10.0 and absf(absf(p.x - c.x) - (10.0 - ty) * 0.55) < 1.3:
@@ -324,7 +324,7 @@ static func _reticle(style: String, col: Color) -> MeshInstance3D:
 					if absf(ty + 8.0) < 1.3 and absf(p.x - c.x) < 10.0:
 						a = 1.0
 				if style == "holo":
-					a = maxf(a, clampf(1.6 - absf(d - 24.0), 0.0, 1.0))
+					a = maxf(a, clampf(2.2 - absf(d - 24.0), 0.0, 1.0))
 					for k: int in 4:
 						var ang := k * PI * 0.5
 						var dir := Vector2(cos(ang), sin(ang))
@@ -334,9 +334,9 @@ static func _reticle(style: String, col: Color) -> MeshInstance3D:
 				if style == "kobra":
 					var ax := absf(p.x - c.x)
 					var ay := p.y - c.y
-					if absf(p.y - c.y) < 1.4 and ax > 8.0 and ax < 22.0:
+					if absf(p.y - c.y) < 2.0 and ax > 8.0 and ax < 24.0:
 						a = 1.0
-					if ax < 1.4 and ay > 8.0 and ay < 22.0:
+					if ax < 2.0 and ay > 8.0 and ay < 24.0:
 						a = 1.0
 				if style == "chevron":
 					var dx := absf(p.x - c.x)
@@ -347,9 +347,9 @@ static func _reticle(style: String, col: Color) -> MeshInstance3D:
 					img.set_pixel(x, y, Color(1, 1, 1, a))
 		_reticle_tex[style] = ImageTexture.create_from_image(img)
 	var q := QuadMesh.new()
-	q.size = Vector2(0.0062, 0.0062) if style != "dot" else Vector2(0.0035, 0.0035)
-	if style == "circledot" or style == "tri":
-		q.size = Vector2(0.0050, 0.0050)
+	q.size = Vector2(0.011, 0.011)
+	if style == "dot":
+		q.size = Vector2(0.0085, 0.0085)
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

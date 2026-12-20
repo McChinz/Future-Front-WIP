@@ -144,7 +144,7 @@ func _environment() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.15
 	env.fog_enabled = true
-	env.fog_density = 0.007
+	env.fog_density = 0.0045
 	env.fog_sky_affect = 0.25
 	env.glow_enabled = true
 	env.glow_intensity = 0.9
