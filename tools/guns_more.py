@@ -2,6 +2,7 @@
 import math
 import numpy as np
 from meshkit import *
+import sights as SG
 from gunsmith import extrude_z, octagon, side_x, rounded, RAIL_H, flip_sight_front, flip_sight_rear, curve_mag, neon, sights, build_m4
 
 
@@ -94,8 +95,7 @@ def build_ak(rpk=False):
         box(0, 0.0275, 0.060 - k * 0.010, 0.012, 0.0008, 0.003, "dark", 0.0, b)
     box(0, 0.020, -0.140, 0.024, 0.020, 0.045, "finish", 0.0015, b)                     # rear sight block
     box(0, 0.033, -0.135, 0.016, 0.004, 0.070, "steel", 0.0008, b)                      # tangent leaf
-    for sx in (-1, 1):                                                                   # rear notch blades
-        box(sx * 0.0036, 0.0395, -0.104, 0.0042, 0.009, 0.003, "steel", 0.0004, b)
+    SG.ak_rear(b, -0.104, 0.044)                                                         # tangent leaf U-notch
     # selector lever (right side)
     extrude([(0.075, -0.004), (-0.050, -0.002), (-0.055, -0.010), (0.070, -0.018)], W, W + 0.002, "steel", 0.0004, mesh=b)
     box(W + 0.002, -0.020, -0.040, 0.003, 0.012, 0.010, "steel", 0.0006, b)
@@ -129,9 +129,7 @@ def build_ak(rpk=False):
     box(0, 0.012, gz, 0.022, 0.034, 0.030, "finish", 0.002, b)                         # gas block
     fz = -0.555 if not rpk else -0.64
     box(0, 0.004, fz, 0.020, 0.024, 0.024, "finish", 0.002, b)                         # front sight block
-    for sx in (-1, 1):
-        box(sx * 0.008, 0.030, fz, 0.003, 0.028, 0.010, "finish", 0.0008, b)
-    box(0, 0.033, fz, 0.0022, 0.022, 0.0022, "steel", 0.0003, b)                       # front post (tip 0.044)
+    SG.ak_front(b, fz, 0.016, 0.044)                                                    # hooded post, open-top hood
     # stock
     if rpk:
         P = [(0.090, 0.004), (0.37, -0.018), (0.38, -0.030), (0.38, -0.14), (0.35, -0.15), (0.30, -0.09), (0.24, -0.11), (0.21, -0.075), (0.090, -0.040)]
@@ -164,6 +162,7 @@ def build_ak(rpk=False):
                 grip=[0, -0.08, 0.07], hand=[0, -0.02, -0.28], rail=False)
     neon(b, -W - 0.0006, -W, -0.020, -0.12, 0.06)
     sights(meta, (0, 0.044, -0.104), (0, 0.044, fz), (-W - 0.001, -0.008, 0.02))
+    meta["eye_d"] = 0.12
     return g, meta
 
 
@@ -205,13 +204,15 @@ def build_scarh():
     def mag(m, k, xo):
         curve_mag(m, -0.148, -0.092, -0.030, 0.06 * k, 0.012 * k, 0.026, xo, "polymer", segs=3)
     mags_from(g, mag); drum(g, -0.12, -0.13)
-    irons = Mesh(); flip_sight_front(irons, -0.31, 0.032 + RAIL_H); flip_sight_rear(irons, 0.075, 0.032 + RAIL_H); g["irons"] = irons
+    irons = Mesh(); yl = 0.032 + RAIL_H + 0.0255
+    SG.flip_front_ears(irons, -0.31, 0.032 + RAIL_H, yl); SG.ar_rear(irons, 0.075, 0.032 + RAIL_H, yl); g["irons"] = irons
     g["muzzle_default"] = "a2"
     meta = dict(irons_h=0.032 + RAIL_H + 0.0255, mount_optic=[0, 0.032 + RAIL_H, -0.02], mount_under=[0, -0.005 - RAIL_H, -0.27],
                 mount_laser=[0.0145 + RAIL_H, 0.010, -0.29], grip=[0, -0.08, 0.04], hand=[0, -0.02, -0.26], rail=True)
     neon(b, -0.0151, -0.0145, -0.006, -0.18, 0.08)
     yl = 0.032 + RAIL_H + 0.0255
     sights(meta, (0, yl, 0.075), (0, yl, -0.31), (-0.0152, 0.016, 0.04))
+    meta["eye_d"] = 0.065
     return g, meta
 
 
@@ -239,13 +240,15 @@ def build_m14():
     g["_magz"] = -0.06
     mags_from(g, lambda m, k, xo: curve_mag(m, -0.092, -0.030, -0.040, 0.06 * k, 0.008 * k, 0.026, xo, "steel", segs=2))
     drum(g, -0.06, -0.14)
-    irons = Mesh(); flip_sight_front(irons, -0.40, 0.022 + RAIL_H); flip_sight_rear(irons, 0.05, 0.022 + RAIL_H); g["irons"] = irons
+    irons = Mesh(); yl = 0.022 + RAIL_H + 0.0255
+    SG.ear_front(irons, -0.40, 0.012, yl, spread=0.0055, flare=0.0028, tall=0.0050); SG.m14_rear(irons, 0.05, 0.022 + RAIL_H, yl); g["irons"] = irons
     g["muzzle_default"] = "a2"
     meta = dict(irons_h=0.022 + RAIL_H + 0.0255, mount_optic=[0, 0.022 + RAIL_H, -0.05], mount_under=[0, -0.030 - RAIL_H, -0.33],
                 mount_laser=[0.026 + RAIL_H, -0.004, -0.34], grip=[0, -0.08, 0.06], hand=[0, -0.03, -0.30], rail=True)
     neon(b, -0.0262, -0.0256, -0.040, -0.36, 0.04)
     yl = 0.022 + RAIL_H + 0.0255
     sights(meta, (0, yl, 0.05), (0, yl, -0.40), (-0.0265, -0.020, 0.02))
+    meta["eye_d"] = 0.065
     return g, meta
 
 
@@ -294,10 +297,8 @@ def build_mp5():
     box(-0.016, 0.010, -0.28, 0.006, 0.006, 0.014, "steel", 0.001, b)                         # cocking handle
     extrude_z(rounded([(-0.018, -0.026), (0.018, -0.026), (0.018, 0.0), (-0.018, 0.0)], 0.009, 3), -0.33, -0.19, "polymer", 0.003, 35, b)
     lathe([(-0.345, 0.014), (-0.33, 0.014)], "finish", 18, 0, 0.012, b)
-    tube(-0.360, -0.345, 0.0075, 0.0092, 0, 0.034, "finish", 20, b)                          # front sight hood
-    box(0, 0.024, -0.3525, 0.008, 0.010, 0.012, "finish", 0.001, b)
-    box(0, 0.0305, -0.3525, 0.0022, 0.007, 0.0022, "steel", 0.0003, b)                     # post, tip on sight line
-    box(0, 0.026, 0.055, 0.016, 0.010, 0.020, "finish", 0.001, b)                             # rear drum base
+    SG.hk_hood_front(b, -0.3525, 0.020, 0.034)                                              # hooded post
+    SG.hk_drum_rear(b, 0.055, 0.021, 0.034)                                                  # rotary diopter drum
     tube(0.050, 0.060, 0.0019, 0.0062, 0, 0.034, "finish", 18, b)                             # rear aperture
     # trigger group / grip
     P = [(0.09, -0.022), (-0.07, -0.022), (-0.07, -0.040), (0.00, -0.040), (0.03, -0.034), (0.09, -0.034)]
@@ -327,6 +328,7 @@ def build_mp5():
                 grip=[0, -0.075, 0.045], hand=[0, -0.02, -0.25], rail=False)
     neon(b, -0.0146, -0.014, -0.012, -0.17, 0.08)
     sights(meta, (0, 0.034, 0.055), (0, 0.034, -0.3525), (-0.0146, 0.002, 0.0))
+    meta["eye_d"] = 0.065
     return g, meta
 
 
@@ -350,13 +352,15 @@ def build_vector():
     g["_magz"] = -0.17
     mags_from(g, lambda m, k, xo: curve_mag(m, -0.190, -0.155, -0.02, 0.10 * k, 0.0, 0.022, xo, "polymer", segs=2))
     drum(g, -0.16, -0.14, 0.055)
-    irons = Mesh(); flip_sight_front(irons, -0.18, 0.028 + RAIL_H); flip_sight_rear(irons, 0.10, 0.028 + RAIL_H); g["irons"] = irons
+    irons = Mesh(); yl = 0.028 + RAIL_H + 0.0255
+    SG.flip_front_ears(irons, -0.18, 0.028 + RAIL_H, yl); SG.ar_rear(irons, 0.10, 0.028 + RAIL_H, yl); g["irons"] = irons
     g["muzzle_default"] = "none"
     meta = dict(irons_h=0.028 + RAIL_H + 0.0255, mount_optic=[0, 0.028 + RAIL_H, -0.02], mount_under=[0, -0.025 - RAIL_H, -0.16],
                 mount_laser=[0.0155, 0.008, -0.16], grip=[0, -0.09, 0.07], hand=[0, -0.06, -0.12], rail=True)
     neon(b, -0.0167, -0.0161, -0.020, -0.10, 0.10)
     yl = 0.028 + RAIL_H + 0.0255
     sights(meta, (0, yl, 0.10), (0, yl, -0.18), (-0.0162, 0.012, 0.02))
+    meta["eye_d"] = 0.065
     return g, meta
 
 
@@ -416,7 +420,7 @@ def build_m870():
     barrels(g, -0.63, 0.0125, -0.16, long_add=0.08, short_sub=0.12)
     for key in ["barrel_std", "barrel_long", "barrel_short", "barrel_heavy"]:
         mesh, mz = g[key]
-        lathe([(mz + 0.004, 0.0024), (mz + 0.009, 0.0024)], "brass", 8, 0, 0.0300, mesh)       # bead on the rib
+        SG.ramp_front(mesh, mz + 0.014, 0.027, 0.040)                                            # ramp front, dot insert
         box(0, 0.0265, (mz - 0.16) / 2, 0.007, 0.003, abs(mz + 0.16), "steel", 0.0005, mesh)  # vent rib
         for k in range(int(abs(mz + 0.16) / 0.05)):
             box(0, 0.019, -0.18 - k * 0.05, 0.004, 0.012, 0.004, "steel", 0.0003, mesh)
@@ -425,12 +429,13 @@ def build_m870():
         if k > 1.2: lathe([(-0.66, 0.0125), (-0.56, 0.0125)], "steel", 20, 0, -0.033, m)
     mags_from(g, mag); g["mag_drum"] = Mesh()
     rail = Mesh(); picatinny(-0.15, 0.03, 0.030, 0, "steel", rail); g["optic_rail"] = rail
-    g["irons"] = Mesh()
+    irons = Mesh(); SG.ghost_ring_rear(irons, 0.05, 0.030, 0.040); g["irons"] = irons
     g["muzzle_default"] = "none"
-    meta = dict(irons_h=0.031, mount_optic=[0, 0.030 + RAIL_H, -0.06], mount_under=[0, -0.052, -0.30], mount_laser=[0.022, -0.03, -0.30],
+    meta = dict(irons_h=0.040, mount_optic=[0, 0.030 + RAIL_H, -0.06], mount_under=[0, -0.052, -0.30], mount_laser=[0.022, -0.03, -0.30],
                 grip=[0, -0.06, 0.09], hand=[0, -0.05, -0.32], rail=False)
     neon(b, 0.0178, 0.0184, -0.025, -0.15, 0.04)
-    sights(meta, (0, 0.031, 0.05), (0, 0.031, -0.62), (-0.0215, -0.012, -0.02))
+    sights(meta, (0, 0.040, 0.05), (0, 0.040, -0.62), (-0.0215, -0.012, -0.02))
+    meta["eye_d"] = 0.065
     return g, meta
 
 
@@ -451,13 +456,15 @@ def build_aa12():
     g["_magz"] = -0.02
     mags_from(g, lambda m, k, xo: curve_mag(m, -0.05, 0.03, -0.04, 0.10 * k, 0.0, 0.04, xo, "polymer", segs=1))
     drum(g, -0.01, -0.13, 0.075, 0.08)
-    irons = Mesh(); flip_sight_front(irons, -0.27, 0.060 + RAIL_H); flip_sight_rear(irons, 0.03, 0.060 + RAIL_H); g["irons"] = irons
+    irons = Mesh(); yl = 0.060 + RAIL_H + 0.0255
+    SG.flip_front_ears(irons, -0.27, 0.060 + RAIL_H, yl); SG.ghost_ring_rear(irons, 0.03, 0.060 + RAIL_H, yl); g["irons"] = irons
     g["muzzle_default"] = "none"
     meta = dict(irons_h=0.060 + RAIL_H + 0.0255, mount_optic=[0, 0.060 + RAIL_H, -0.10], mount_under=[0, -0.035, -0.22], mount_laser=[0.026, 0.0, -0.22],
                 grip=[0, -0.10, 0.13], hand=[0, -0.04, -0.20], rail=True)
     neon(b, -0.0266, -0.026, 0.035, -0.28, 0.25)
     yl = 0.060 + RAIL_H + 0.0255
     sights(meta, (0, yl, 0.03), (0, yl, -0.27), (-0.0267, 0.02, 0.05))
+    meta["eye_d"] = 0.065
     return g, meta
 
 
@@ -469,8 +476,6 @@ def build_pistol(kind):
         side_x(slide, [(L0, -0.006), (L0, 0.012), (L0 - 0.008, top), (L1 + 0.004, top), (L1, top - 0.004), (L1, -0.006)], sw, "finish", 0.0012)
         for i in range(9): box(0.0, 0.005, L0 - 0.008 - i * 0.003, 2 * sw + 0.0004, 0.014, 0.0011, "dark", 0.0, slide)
         box(0.0118, 0.006, -0.002, 0.0008, 0.010, 0.032, "dark", 0.0, slide)               # ejection port
-        box(0, top + 0.003, L1 + 0.010, 0.003, 0.006, 0.004, "steel", 0.0005, slide)       # front sight
-        for sx in (-1, 1): box(sx * 0.0034, top + 0.003, L0 - 0.012, 0.0034, 0.006, 0.006, "steel", 0.0006, slide)   # rear notch
         side_x(frame, [(L0 - 0.002, -0.006), (L1 + 0.002, -0.006), (L1 + 0.002, -0.018), (-0.02, -0.018), (0.02, -0.022), (L0 - 0.002, -0.022)], sw - 0.0005, "finish", 0.0012)
         P = [(0.052, -0.020), (0.100, -0.020), (0.125, -0.125), (0.118, -0.135), (0.082, -0.135), (0.058, -0.04)]
         side_x(frame, P, 0.0125, "finish", 0.002)
@@ -499,8 +504,6 @@ def build_pistol(kind):
         for i in range(6): box(0.0, 0.007, L0 - 0.010 - i * 0.004, 2 * sw + 0.0004, 0.016, 0.0016, "dark", 0.0, slide)
         box(0.0132, 0.009, -0.0, 0.0008, 0.012, 0.034, "dark", 0.0, slide)
         box(-0.0132, 0.006, 0.075, 0.003, 0.006, 0.008, "steel", 0.0006, slide)            # G18 selector
-        box(0, top + 0.003, L1 + 0.012, 0.003, 0.006, 0.004, "steel", 0.0005, slide)
-        for sx in (-1, 1): box(sx * 0.0040, top + 0.003, L0 - 0.010, 0.0040, 0.006, 0.006, "steel", 0.0006, slide)
         side_x(frame, [(L0 - 0.004, -0.006), (L1 + 0.004, -0.006), (L1 + 0.004, -0.024), (-0.02, -0.024), (0.01, -0.03), (L0 - 0.004, -0.024)], sw - 0.0008, "polymer", 0.002)
         picatinny(L1 + 0.008, -0.03, -0.024, 0, "polymer", frame, "bottom")
         P = [(0.042, -0.024), (0.094, -0.024), (0.122, -0.122), (0.114, -0.132), (0.078, -0.132), (0.072, -0.11), (0.066, -0.096),
@@ -523,8 +526,6 @@ def build_pistol(kind):
         side_x(slide, rounded([(L0, -0.006), (L0, top - 0.002), (L0 - 0.006, top), (L1 + 0.008, top), (L1, top - 0.008), (L1, -0.006)], 0.002, 2), sw, "finish", 0.0018)
         for i in range(7): box(0.0, 0.006, L0 - 0.010 - i * 0.0035, 2 * sw + 0.0004, 0.014, 0.0014, "dark", 0.0, slide)
         box(0.0126, 0.009, 0.0, 0.0008, 0.011, 0.032, "dark", 0.0, slide)
-        box(0, top + 0.003, L1 + 0.012, 0.003, 0.006, 0.004, "steel", 0.0005, slide)
-        for sx in (-1, 1): box(sx * 0.0040, top + 0.003, L0 - 0.010, 0.0040, 0.006, 0.006, "steel", 0.0006, slide)
         side_x(frame, [(L0 - 0.004, -0.006), (L1 + 0.004, -0.006), (L1 + 0.004, -0.026), (-0.02, -0.026), (0.01, -0.03), (L0 - 0.004, -0.026)], sw - 0.0008, "polymer", 0.002)
         picatinny(L1 + 0.008, -0.03, -0.026, 0, "polymer", frame, "bottom")
         P = [(0.044, -0.026), (0.096, -0.026), (0.122, -0.124), (0.114, -0.134), (0.078, -0.134), (0.052, -0.05)]
@@ -542,8 +543,6 @@ def build_pistol(kind):
         extrude(P, -sw + 0.003, sw - 0.003, "finish", 0.0025, mesh=slide)                  # triangular barrel
         picatinny(L1 + 0.005, -0.035, top, 0, "finish", slide)
         for i in range(8): box(0.0, 0.006, L0 - 0.008 - i * 0.004, 2 * sw + 0.0004, 0.020, 0.0016, "dark", 0.0, slide)
-        for sx in (-1, 1): box(sx * 0.0046, top + 0.004, L0 - 0.010, 0.0046, 0.008, 0.008, "steel", 0.0006, slide)
-        box(0, top + 0.004, L1 + 0.012, 0.004, 0.008, 0.004, "steel", 0.0005, slide)
         side_x(frame, [(L0 - 0.004, -0.008), (-0.02, -0.008), (-0.02, -0.026), (0.02, -0.03), (L0 - 0.004, -0.028)], sw - 0.001, "finish", 0.0015)
         P = [(0.052, -0.026), (0.110, -0.026), (0.140, -0.140), (0.132, -0.150), (0.090, -0.150), (0.060, -0.05)]
         side_x(frame, rounded(P, 0.006, 3), 0.0165, "polymer", 0.003, 30)
@@ -559,7 +558,7 @@ def build_pistol(kind):
                 box(sx * 0.0166, y, z, 0.0006, 0.0013, 0.026, "dark", 0.0, frame)
         grip_bottom, grip_z = -0.150, 0.11
         mz = L1 - 0.002
-        sight_h = top + 0.008
+        sight_h = top + RAIL_H + 0.0065   # front blade sits on the barrel rail
     g["body"] = frame
     g["slide"] = slide
     for k in ["stock_std", "stock_light", "stock_heavy"]: g[k] = Mesh()
@@ -579,14 +578,16 @@ def build_pistol(kind):
     meta = dict(irons_h=sight_h, mount_optic=[0, top if kind != "deagle" else top + RAIL_H, 0.03 if kind != "deagle" else -0.07],
                 mount_under=[0, -0.03, -0.07], mount_laser=[0, -0.03, -0.07], grip=[0, -0.07, grip_z], hand=[0, -0.08, grip_z - 0.01],
                 rail=False, slide=True, pistol=True)
-    # 3-dot night sights: white/green tritium dots
-    for sx in (-1, 1):
-        box(sx * (0.0034 if kind == "m1911" else 0.0040), sight_h - 0.0022, L0 - 0.0085 - (0.001 if kind != "m1911" else 0.0), 0.0014, 0.0014, 0.0006, "neon", 0.0, slide)
-    box(0, sight_h - 0.0016, (L1 + 0.010) + 0.0021, 0.0014, 0.0014, 0.0006, "neon", 0.0, slide)
+    # real sight patterns: Glock white-U rear + dot front, 1911/USP three-dot, Desert Eagle notch + ramp on the rail
+    rz = L0 - 0.011
+    fzp = L1 + 0.012
+    rstyle = {"glock18": "glock", "m1911": "3dot", "usp": "3dot"}.get(kind, "plain")
+    fstyle = "ramp" if kind == "deagle" else "dot"
+    SG.pistol_rear(slide, rz, top, sight_h, rstyle, half_w=sw - 0.0025, notch_w=0.0040 if kind != "m1911" else 0.0036)
+    SG.pistol_front(slide, fzp, top if kind != "deagle" else top + RAIL_H, sight_h, fstyle)
     neon(slide, -sw - 0.0004, -sw, -0.003, L1 + 0.02, L0 - 0.03)
-    rz = L0 - (0.012 if kind == "m1911" else 0.010)
-    fzp = L1 + (0.010 if kind == "m1911" else 0.012)
     sights(meta, (0, sight_h, rz), (0, sight_h, fzp), (0, top + 0.0004, L0 - 0.035))
+    meta["eye_d"] = 0.17
     meta["display_top"] = True
     return g, meta
 
@@ -604,7 +605,11 @@ MORE = {"ak74": build_ak74, "rpk": build_rpk, "scarh": build_scarh, "m14": build
 def flip_meta(meta, rail_y, rear_z, front_z, display):
     yl = rail_y + RAIL_H + 0.0255
     meta["irons_h"] = yl
+    meta["eye_d"] = 0.065
     return sights(meta, (0, yl, rear_z), (0, yl, front_z), display)
+
+
+def yl_of(rail_y): return rail_y + RAIL_H + 0.0255
 
 
 def skeleton_stock(z0, y=0.0, length=0.22, half=0.012):
@@ -640,7 +645,7 @@ def build_g36c():
     g["_magz"] = -0.085
     mags_from(g, lambda m, k, xo: curve_mag(m, -0.108, -0.062, -0.03, 0.09 * k, 0.03 * k, 0.022, xo, "polymer"))
     drum(g, -0.085, -0.12)
-    irons = Mesh(); flip_sight_front(irons, -0.16, 0.030 + RAIL_H); flip_sight_rear(irons, 0.085, 0.030 + RAIL_H); g["irons"] = irons
+    irons = Mesh(); SG.hk_hood_front(irons, -0.16, 0.030 + RAIL_H, yl_of(0.030)); SG.hk_drum_rear(irons, 0.085, 0.030 + RAIL_H, yl_of(0.030)); g["irons"] = irons
     g["muzzle_default"] = "a2"
     meta = dict(mount_optic=[0, 0.030 + RAIL_H, -0.04], mount_under=[0, -0.024, -0.24], mount_laser=[0.021, -0.006, -0.25],
                 grip=[0, -0.08, 0.04], hand=[0, -0.02, -0.24], rail=True)
@@ -704,7 +709,7 @@ def build_ump45():
     g["_magz"] = -0.10
     mags_from(g, lambda m, k, xo: curve_mag(m, -0.122, -0.083, -0.03, 0.12 * k, 0.02 * k, 0.024, xo, "polymer", segs=2))
     drum(g, -0.10, -0.12, 0.055)
-    irons = Mesh(); flip_sight_front(irons, -0.19, 0.030 + RAIL_H); flip_sight_rear(irons, 0.08, 0.030 + RAIL_H); g["irons"] = irons
+    irons = Mesh(); SG.hk_hood_front(irons, -0.19, 0.030 + RAIL_H, yl_of(0.030)); SG.hk_drum_rear(irons, 0.08, 0.030 + RAIL_H, yl_of(0.030)); g["irons"] = irons
     g["muzzle_default"] = "none"
     meta = dict(mount_optic=[0, 0.030 + RAIL_H, -0.05], mount_under=[0, -0.020, -0.24], mount_laser=[0.020, -0.004, -0.24],
                 grip=[0, -0.08, 0.07], hand=[0, -0.02, -0.24], rail=True)
@@ -730,7 +735,7 @@ def build_mp7():
         P = [(0.008, -0.10), (0.036, -0.10), (0.050 + 0.012 * (k - 1), -0.13 - 0.06 * (k - 1)), (0.020 + 0.012 * (k - 1), -0.13 - 0.06 * (k - 1))]
         side_x(m, rounded(P, 0.003, 2), 0.0125, "polymer", 0.0015, x0=xo - 0.0125)
     mags_from(g, mag); drum(g, 0.03, -0.14, 0.05)
-    irons = Mesh(); flip_sight_front(irons, -0.11, 0.028 + RAIL_H); flip_sight_rear(irons, 0.05, 0.028 + RAIL_H); g["irons"] = irons
+    irons = Mesh(); SG.flip_front_ears(irons, -0.11, 0.028 + RAIL_H, yl_of(0.028)); SG.ar_rear(irons, 0.05, 0.028 + RAIL_H, yl_of(0.028)); g["irons"] = irons
     g["muzzle_default"] = "none"
     meta = dict(mount_optic=[0, 0.028 + RAIL_H, -0.04], mount_under=[0, -0.022, -0.09], mount_laser=[0.016, 0.0, -0.09],
                 grip=[0, -0.07, 0.025], hand=[0, -0.07, -0.115], rail=True)
@@ -805,11 +810,11 @@ def build_m249():
         box(-0.012 + xo, -0.035, -0.03, 0.03, 0.012, 0.04, "polymer", 0.002, m)
     mags_from(g, mag)
     m2 = Mesh(); mag(m2, 2.0, 0.0); g["mag_drum"] = m2
-    irons = Mesh(); flip_sight_front(irons, -0.065, 0.059 + RAIL_H); flip_sight_rear(irons, 0.07, 0.059 + RAIL_H); g["irons"] = irons
+    irons = Mesh(); SG.hk_hood_front(irons, -0.47, 0.010, yl_of(0.059)); SG.m249_rear(irons, 0.07, 0.059 + RAIL_H, yl_of(0.059)); g["irons"] = irons
     g["muzzle_default"] = "a2"
     meta = dict(mount_optic=[0, 0.059 + RAIL_H, 0.0], mount_under=[0, -0.040, -0.32], mount_laser=[0.024, -0.024, -0.32],
                 grip=[0, -0.08, 0.08], hand=[0, -0.04, -0.30], rail=True)
-    return g, flip_meta(meta, 0.059, 0.07, -0.065, (-0.0226, 0.018, 0.06))
+    return g, flip_meta(meta, 0.059, 0.07, -0.47, (-0.0226, 0.018, 0.06))
 
 
 def build_python():
@@ -824,8 +829,8 @@ def build_python():
     box(0, 0.020, -0.128, 0.008, 0.008, 0.156, "finish", 0.0015, frame)                                   # vent rib
     for k in range(6):
         box(0, 0.018, -0.07 - k * 0.022, 0.0082, 0.004, 0.010, "dark", 0.0, frame)
-    side_x(frame, [(-0.200, 0.024), (-0.188, 0.024), (-0.192, 0.030), (-0.198, 0.030)], 0.0015, "steel", 0.0003)  # front ramp
-    for sx in (-1, 1): box(sx * 0.0034, 0.028, 0.050, 0.0034, 0.004, 0.006, "steel", 0.0005, frame)         # rear notch
+    SG.pistol_front(frame, -0.196, 0.024, 0.032, "ramp", w=0.0030, length=0.007)                       # red-insert ramp
+    SG.pistol_rear(frame, 0.050, 0.026, 0.032, "python", half_w=0.0068, notch_w=0.0036, notch_d=0.0028)    # target rear
     box(0, 0.022, 0.080, 0.006, 0.014, 0.010, "steel", 0.001, frame)                                       # hammer
     P = [(0.045, -0.012), (0.080, -0.012), (0.110, -0.120), (0.100, -0.130), (0.066, -0.128), (0.050, -0.04)]
     side_x(frame, rounded(P, 0.008, 3), 0.0135, "wood", 0.003, 30)
@@ -839,9 +844,10 @@ def build_python():
     for k in ["mag_std", "mag_ext", "mag_fast", "mag_drum"]: g[k] = Mesh()
     g["irons"] = Mesh()
     g["muzzle_default"] = "none"
-    meta = dict(irons_h=0.030, mount_optic=[0, 0.026, -0.02], mount_under=[0, -0.012, -0.10], mount_laser=[0, -0.012, -0.10],
+    meta = dict(irons_h=0.032, mount_optic=[0, 0.026, -0.02], mount_under=[0, -0.012, -0.10], mount_laser=[0, -0.012, -0.10],
                 grip=[0, -0.07, 0.085], hand=[0, -0.08, 0.075], rail=False, pistol=True, slide=False)
-    sights(meta, (0, 0.030, 0.050), (0, 0.030, -0.195), (0, 0.0262, 0.0))
+    sights(meta, (0, 0.032, 0.050), (0, 0.032, -0.196), (0, 0.0262, 0.0))
+    meta["eye_d"] = 0.17
     meta["display_top"] = True
     return g, meta
 
@@ -849,7 +855,7 @@ def build_python():
 def build_spas12():
     g = {}; b = Mesh()
     side_x(b, rounded([(0.07, -0.04), (0.07, 0.025), (0.05, 0.032), (-0.14, 0.032), (-0.14, -0.04)], 0.004, 2), 0.018, "finish", 0.003)
-    for sx in (-1, 1): box(sx * 0.0036, 0.0365, 0.040, 0.0038, 0.009, 0.006, "steel", 0.0005, b)       # rear notch
+    SG.spas_rear(b, 0.040, 0.032, 0.042)                                                                # circular aperture
     tube(-0.50, -0.14, 0.0125, 0.0165, 0, 0.002, "finish", 20, b)                                       # heat shield
     for k in range(9):
         for sx in (-1, 1):
@@ -858,7 +864,7 @@ def build_spas12():
     for i in range(8):
         z = -0.42 + i * 0.016
         lathe([(z, 0.020), (z + 0.003, 0.0215), (z + 0.013, 0.0215), (z + 0.016, 0.020)], "polymer", 20, 0, -0.03, b)
-    box(0, 0.033, -0.52, 0.004, 0.018, 0.004, "steel", 0.0004, b)                                       # front post (tip 0.042)
+    SG.blade_front(b, -0.52, 0.011, 0.042)                                                              # big blade foresight
     ar_grip(b, 0.03, -0.04)
     trigger(b, 0.0, -0.04, 0.055)
     neon(b, -0.0184, -0.0178, 0.0, -0.13, 0.05)
@@ -878,7 +884,9 @@ def build_spas12():
     g["muzzle_default"] = "none"
     meta = dict(irons_h=0.042, mount_optic=[0, 0.032 + RAIL_H, -0.05], mount_under=[0, -0.052, -0.30], mount_laser=[0.022, -0.03, -0.30],
                 grip=[0, -0.08, 0.06], hand=[0, -0.05, -0.36], rail=False)
-    return g, sights(meta, (0, 0.042, 0.040), (0, 0.042, -0.52), (-0.0185, 0.006, -0.02))
+    sights(meta, (0, 0.042, 0.040), (0, 0.042, -0.52), (-0.0185, 0.006, -0.02))
+    meta["eye_d"] = 0.065
+    return g, meta
 
 
 def build_ksg():
@@ -897,7 +905,7 @@ def build_ksg():
     barrels(g, -0.47, 0.011, -0.08, long_add=0.07, short_sub=0.06)
     g["_magz"] = 0.0
     mags_from(g, lambda m, k, xo: None); g["mag_drum"] = Mesh()
-    irons = Mesh(); flip_sight_front(irons, -0.07, 0.035 + RAIL_H); flip_sight_rear(irons, 0.21, 0.035 + RAIL_H); g["irons"] = irons
+    irons = Mesh(); SG.flip_front_ears(irons, -0.07, 0.035 + RAIL_H, yl_of(0.035)); SG.ghost_ring_rear(irons, 0.21, 0.035 + RAIL_H, yl_of(0.035)); g["irons"] = irons
     g["muzzle_default"] = "none"
     meta = dict(mount_optic=[0, 0.035 + RAIL_H, 0.05], mount_under=[0, -0.048, -0.40], mount_laser=[0.028, -0.03, -0.26],
                 grip=[0, -0.09, 0.06], hand=[0, -0.10, -0.245], rail=True, bullpup=True)

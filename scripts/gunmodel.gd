@@ -239,6 +239,9 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 		sight_a = _vec(gm["sight_rear"])
 		sight_b = _vec(gm["sight_front"])
 		cheek = maxf(cheek, sight_a.z + (0.10 if pistol else 0.085))
+		if gm.has("eye_d"):
+			# aperture sights: eye close behind the rear peep, like a real cheek weld
+			cheek = sight_a.z + float(gm["eye_d"])
 	if optic_model != "":
 		var mo := _vec(gm.get("mount_optic", [0, 0.04, 0]))
 		sight_h = mo.y + float(meta().get("optics", {}).get(optic_model, 0.04))

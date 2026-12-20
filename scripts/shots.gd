@@ -128,7 +128,10 @@ func run() -> void:
 	# real ADS: measure every gun's sight line and every optic, snapshot a selection
 	var snap_set := {"m4": "06b_ads_irons_m4", "ak74": "06c_ads_irons_ak74", "m1911": "06g_ads_pistol_irons",
 		"aug": "06h_ads_aug_prism", "g36c": "06i_ads_irons_g36c", "python": "06j_ads_irons_python",
-		"spas12": "06k_ads_irons_spas12", "m82": "06l_ads_m82_scope", "mp7": "06m_ads_irons_mp7", "usp": "06n_ads_irons_usp"}
+		"spas12": "06k_ads_irons_spas12", "m82": "06l_ads_m82_scope", "mp7": "06m_ads_irons_mp7", "usp": "06n_ads_irons_usp",
+		"mp5": "06x1_ads_irons_mp5", "scarh": "06x2_ads_irons_scarh", "m14": "06x3_ads_irons_m14", "m870": "06x4_ads_irons_m870",
+		"ump45": "06x5_ads_irons_ump45", "m249": "06x6_ads_irons_m249", "glock18": "06x7_ads_irons_glock18", "deagle": "06x8_ads_irons_deagle",
+		"vector": "06x9_ads_irons_vector", "rpk": "06y1_ads_irons_rpk", "aa12": "06y2_ads_irons_aa12", "ksg": "06y3_ads_irons_ksg"}
 	var worst := 0.0
 	var gids: Array = Game.weapons.keys()
 	gids.sort()

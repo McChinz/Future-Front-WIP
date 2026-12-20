@@ -20,6 +20,7 @@ MATERIALS = {   # colours are sRGB (converted to linear on export)
     "emit":    dict(color=(1.0, 0.2, 0.15), metal=0.0, rough=0.5, emissive=(1.0, 0.1, 0.05)),
     "tan":     dict(color=(0.62, 0.53, 0.40), metal=0.0, rough=0.7),
     "neon":    dict(color=(0.3, 0.95, 1.0), metal=0.0, rough=0.4, emissive=(0.3, 0.95, 1.0)),
+    "neon_red": dict(color=(1.0, 0.25, 0.2), metal=0.0, rough=0.4, emissive=(1.0, 0.25, 0.2)),
     "glow":    dict(color=(0.3, 0.8, 1.0), metal=0.0, rough=0.4, emissive=(0.3, 0.8, 1.0)),
 }
 

@@ -204,15 +204,18 @@ def build_m4():
         cyl_axis((sx * 0.036, -0.125, -0.065), (sx * 0.039, -0.125, -0.065), 0.042, "dark", 32, mg)
     g["mag_drum"] = mg
     # iron sights (flip-up)
+    from sights import ar_rear, ar_front
     irons = Mesh()
-    flip_sight_front(irons, -0.405, 0.030 + RAIL_H)
-    flip_sight_rear(irons, 0.060, 0.030 + RAIL_H)
+    yl0 = 0.030 + RAIL_H + 0.0255
+    ar_front(irons, -0.405, 0.030 + RAIL_H, yl0)
+    ar_rear(irons, 0.060, 0.030 + RAIL_H, yl0)
     g["irons"] = irons
     g["muzzle_default"] = "a2"
     meta = dict(irons_h=0.030 + RAIL_H + 0.0255, mount_optic=[0, 0.030 + RAIL_H, -0.03], mount_under=[0, -0.021, -0.33],
                 mount_laser=[0.025, 0.004, -0.36], grip=[0.0, -0.08, 0.075], hand=[0.0, -0.02, -0.30], rail=True)
     yl = 0.030 + RAIL_H + 0.0255
     sights(meta, (0, yl, 0.060), (0, yl, -0.405), (-0.0125, 0.012, 0.030))
+    meta["eye_d"] = 0.065
     return g, meta
 
 
