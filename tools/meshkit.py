@@ -4,21 +4,21 @@ import json, struct, math
 import numpy as np
 
 # ------------------------------------------------------------------ materials
-MATERIALS = {
-    "finish":  dict(color=(0.13, 0.13, 0.14), metal=0.35, rough=0.5),   # receiver / handguard (recolourable)
-    "steel":   dict(color=(0.09, 0.09, 0.10), metal=0.85, rough=0.38),  # barrels, bolts, pins
-    "polymer": dict(color=(0.07, 0.07, 0.075), metal=0.0, rough=0.72),  # grips, stocks, mags
-    "rubber":  dict(color=(0.04, 0.04, 0.04), metal=0.0, rough=0.95),
-    "wood":    dict(color=(0.38, 0.19, 0.09), metal=0.0, rough=0.55),
-    "plum":    dict(color=(0.30, 0.13, 0.10), metal=0.0, rough=0.6),    # AK-74 plum polymer
-    "glass":   dict(color=(0.35, 0.55, 0.7), metal=0.6, rough=0.05, alpha=0.18),
-    "lens":    dict(color=(0.05, 0.1, 0.16), metal=0.9, rough=0.05),
-    "fiber":   dict(color=(0.3, 1.0, 0.3), metal=0.0, rough=0.4, emissive=(0.2, 0.8, 0.2)),
-    "alu":     dict(color=(0.55, 0.56, 0.58), metal=0.9, rough=0.35),
-    "dark":    dict(color=(0.025, 0.025, 0.03), metal=0.2, rough=0.8),  # slots / recesses
-    "brass":   dict(color=(0.7, 0.55, 0.25), metal=1.0, rough=0.3),
-    "emit":    dict(color=(1.0, 0.12, 0.08), metal=0.0, rough=0.5, emissive=(1.0, 0.1, 0.05)),
-    "tan":     dict(color=(0.55, 0.45, 0.32), metal=0.0, rough=0.7),
+MATERIALS = {   # colours are sRGB (converted to linear on export)
+    "finish":  dict(color=(0.16, 0.16, 0.17), metal=0.35, rough=0.5),   # receiver / handguard (recolourable)
+    "steel":   dict(color=(0.17, 0.17, 0.18), metal=0.85, rough=0.38),  # barrels, bolts, pins
+    "polymer": dict(color=(0.11, 0.11, 0.115), metal=0.0, rough=0.72),  # grips, stocks, mags
+    "rubber":  dict(color=(0.07, 0.07, 0.07), metal=0.0, rough=0.95),
+    "wood":    dict(color=(0.46, 0.26, 0.13), metal=0.0, rough=0.55),
+    "plum":    dict(color=(0.36, 0.17, 0.13), metal=0.0, rough=0.6),    # AK-74 plum polymer
+    "glass":   dict(color=(0.55, 0.72, 0.82), metal=0.6, rough=0.05, alpha=0.18),
+    "lens":    dict(color=(0.12, 0.2, 0.28), metal=0.9, rough=0.05),
+    "fiber":   dict(color=(0.5, 1.0, 0.5), metal=0.0, rough=0.4, emissive=(0.2, 0.8, 0.2)),
+    "alu":     dict(color=(0.72, 0.73, 0.75), metal=0.9, rough=0.35),
+    "dark":    dict(color=(0.04, 0.04, 0.045), metal=0.2, rough=0.8),  # slots / recesses
+    "brass":   dict(color=(0.82, 0.66, 0.36), metal=1.0, rough=0.3),
+    "emit":    dict(color=(1.0, 0.2, 0.15), metal=0.0, rough=0.5, emissive=(1.0, 0.1, 0.05)),
+    "tan":     dict(color=(0.62, 0.53, 0.40), metal=0.0, rough=0.7),
 }
 
 
@@ -310,7 +310,8 @@ def write_glb(path, nodes, materials_used=None):
     gl_mats = []
     for mname in mats:
         d = MATERIALS.get(mname, MATERIALS["finish"])
-        g = {"name": mname, "pbrMetallicRoughness": {"baseColorFactor": list(d["color"]) + [1.0],
+        lin = [float(c) ** 2.2 for c in d["color"]]
+        g = {"name": mname, "pbrMetallicRoughness": {"baseColorFactor": lin + [1.0],
              "metallicFactor": d["metal"], "roughnessFactor": d["rough"]}}
         if "emissive" in d: g["emissiveFactor"] = list(d["emissive"])
         if "alpha" in d:

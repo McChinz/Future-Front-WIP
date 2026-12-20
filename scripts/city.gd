@@ -197,7 +197,7 @@ func _building(cx: float, cz: float, w: float, d: float, hscale: float, facades:
 	var fm: Material = facades[rng.randi() % facades.size()]
 	box(Vector3(cx, 0.08 + h * 0.5, cz), Vector3(w, h, d), fm, true)
 	box(Vector3(cx, 0.08 + h + 0.2, cz), Vector3(w + 0.4, 0.4, d + 0.4), roof, true)
-	if h <= 30.0:
+	if h <= 40.0:
 		var top := 0.08 + h + 0.4
 		for k: int in 2:
 			var ax := rng.randi() % 4

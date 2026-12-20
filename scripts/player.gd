@@ -62,8 +62,8 @@ var slide_kick: float = 0.0
 var jet_snd_t: float = 0.0
 var force_ads: bool = false
 
-const HIP_POS := Vector3(0.115, -0.118, -0.24)
-const PISTOL_HIP := Vector3(0.12, -0.12, -0.36)
+const HIP_POS := Vector3(0.15, -0.15, -0.31)
+const PISTOL_HIP := Vector3(0.13, -0.13, -0.42)
 const ADS_Z := -0.17
 const VM_SCALE := 1.0
 const JET_BOOST := 10.5
@@ -109,7 +109,7 @@ func setup(m: Node, spawn: Vector3, face_yaw: float) -> void:
 		var st := Game.compute_stats(gid)
 		weapons_st.append(st)
 		if GunModel.has_model(gid):
-			var d := GunModel.build(gid, st["atts"], st["finish"], Color(0.34, 0.36, 0.29))
+			var d := GunModel.build(gid, st["atts"], st["finish"], Color(0.17, 0.22, 0.30))
 			var mz: Node3D = d["muzzle"]
 			flashes.append(_make_flash(mz, bool(st["suppressed"])))
 			guns.append(d["node"])

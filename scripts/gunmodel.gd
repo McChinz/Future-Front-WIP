@@ -166,7 +166,7 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 	muzzle.position = Vector3(0, 0, flash_z)
 	root.add_child(muzzle)
 	var sight_h := float(gm.get("irons_h", 0.06))
-	var cheek := 0.30 if pistol else 0.17
+	var cheek := 0.34 if pistol else 0.21
 	if optic_model != "":
 		var mo := _vec(gm.get("mount_optic", [0, 0.04, 0]))
 		sight_h = mo.y + float(meta().get("optics", {}).get(optic_model, 0.04))
@@ -214,6 +214,10 @@ static func _add_arms(root: Node3D, gm: Dictionary, sleeve: Color, pistol: bool)
 	var sm := StandardMaterial3D.new()
 	sm.albedo_color = sleeve
 	sm.roughness = 1.0
+	if Game.textures.has("concrete"):
+		sm.albedo_texture = Game.textures["concrete"]
+		sm.uv1_triplanar = true
+		sm.uv1_scale = Vector3.ONE * 6.0
 	var gl := StandardMaterial3D.new()
 	gl.albedo_color = Color(0.09, 0.085, 0.08)
 	gl.roughness = 0.85
@@ -221,18 +225,16 @@ static func _add_arms(root: Node3D, gm: Dictionary, sleeve: Color, pistol: bool)
 	var hand := _vec(gm.get("hand", [0, -0.02, -0.3]))
 	var r_el := Vector3(0.17, -0.25, grip.z + 0.30)
 	_fist(root, grip + Vector3(0.008, 0.01, 0.0), gl, Vector3(0.05, 0.075, 0.06))
-	_limb(root, grip + Vector3(0.01, -0.01, 0.02), r_el, 0.034, 0.045, sm)
-	_limb(root, r_el, r_el + Vector3(0.06, -0.08, 0.25), 0.05, 0.055, sm)
+	_limb(root, grip + Vector3(0.01, -0.01, 0.02), r_el, 0.028, 0.036, sm)
 	if pistol:
 		var l := grip + Vector3(-0.03, -0.01, -0.005)
 		_fist(root, l, gl, Vector3(0.05, 0.07, 0.06))
 		var l_el := Vector3(-0.16, -0.24, l.z + 0.30)
-		_limb(root, l + Vector3(-0.01, -0.01, 0.02), l_el, 0.034, 0.045, sm)
+		_limb(root, l + Vector3(-0.01, -0.01, 0.02), l_el, 0.028, 0.036, sm)
 	else:
 		_fist(root, hand + Vector3(-0.004, -0.012, 0.0), gl, Vector3(0.06, 0.05, 0.085))
-		var l_el := Vector3(-0.19, -0.26, hand.z + 0.30)
-		_limb(root, hand + Vector3(-0.012, -0.02, 0.02), l_el, 0.034, 0.045, sm)
-		_limb(root, l_el, l_el + Vector3(-0.05, -0.08, 0.25), 0.05, 0.055, sm)
+		var l_el := Vector3(-0.17, -0.30, hand.z + 0.26)
+		_limb(root, hand + Vector3(-0.012, -0.022, 0.02), l_el, 0.028, 0.036, sm)
 
 
 ## Single-surface low detail mesh used for bots' guns.

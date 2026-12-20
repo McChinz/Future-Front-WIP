@@ -769,7 +769,7 @@ func _bot_fire(b: Bot) -> void:
 	if cls == "sniper" or cls == "dmr":
 		p *= 1.6
 	if not bool(t.is_player):
-		p *= 0.4   # bot-vs-bot fights are slower so matches last several minutes
+		p *= 0.16   # bot-vs-bot fights are slower so 100v100 matches last ~8-12 minutes
 		if t is Bot and ((t as Bot).hop_t >= 0.0 or (t as Bot).flying):
 			p *= 0.5
 	var pellets := int(w["pellets"])

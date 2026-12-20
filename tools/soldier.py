@@ -6,7 +6,7 @@ from gunsmith import extrude_z, side_x, rounded
 
 MATERIALS["uniform"] = dict(color=(0.45, 0.45, 0.42), metal=0.0, rough=0.95)
 MATERIALS["gear"] = dict(color=(0.32, 0.30, 0.24), metal=0.0, rough=0.9)
-MATERIALS["skin"] = dict(color=(0.70, 0.52, 0.40), metal=0.0, rough=0.75)
+MATERIALS["skin"] = dict(color=(0.84, 0.66, 0.54), metal=0.0, rough=0.75)
 
 def capsule(p0, p1, r, mat, m, segs=12):
     cyl_axis(p0, p1, r, mat, segs, m)

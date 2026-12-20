@@ -68,7 +68,7 @@ func run() -> void:
 	var pair: Array = []
 	for i: int in 150:
 		await _wait(1.0)
-		if float(m.elapsed) > 35.0:
+		if float(m.elapsed) > 60.0:
 			pair = _find_pair(m)
 			if not pair.is_empty():
 				break
