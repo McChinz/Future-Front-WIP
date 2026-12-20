@@ -21,6 +21,74 @@ var neon_xf: Array = []       # per NEON colour: Array of Transform3D (unit cube
 var holo_xf: Array = []       # per ad texture: Array of Transform3D (unit quad scaled)
 var pool_xf: Array = []       # ground light pools: [Transform3D, Color]
 var projectors: Array = []    # plaza hologram centres
+var banner_xf: Array = []     # vertical glyph banners: [Transform3D, Color]
+var ticker_xf: Array = []     # wrap-around news tickers: [Transform3D, Color, length]
+var roof_holos: Array = []    # rooftop holograms: {pos, shape, col, size}
+const GLYPH_FN := """
+float hsh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float glyph(vec2 cell, vec2 f, float seed) {
+	vec2 g = floor(vec2(f.x * 5.0, f.y * 7.0));
+	if (g.x < 1.0 || g.x > 3.0 || g.y < 1.0 || g.y > 5.0) { return 0.0; }
+	return step(0.42, hsh(cell * 7.31 + g * 1.7 + seed));
+}
+"""
+const BANNER_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never;
+GLYPHS
+void fragment() {
+	float seed = floor(COLOR.a * 97.0);
+	float rows = 7.0;
+	float y = UV.y * rows - TIME * (0.8 + hsh(vec2(seed, 2.0)) * 1.2) + seed * 3.0;
+	vec2 cell = vec2(seed, floor(y));
+	float on = glyph(cell, vec2(UV.x, fract(y)), seed);
+	float edge = step(0.92, abs(UV.x * 2.0 - 1.0)) + step(0.985, abs(UV.y * 2.0 - 1.0));
+	float flick = 0.82 + 0.18 * step(0.5, hsh(vec2(floor(TIME * 8.0), seed)));
+	float scan = 0.8 + 0.2 * sin(UV.y * 300.0 + TIME * 4.0);
+	ALBEDO = COLOR.rgb * (on * 1.7 * flick * scan + edge * 1.1 + 0.05);
+}
+"""
+const TICKER_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never;
+GLYPHS
+varying vec2 tc;
+void vertex() {
+	tc = INSTANCE_CUSTOM.xy;
+}
+void fragment() {
+	float len = tc.x;
+	float seed = tc.y;
+	float cols = len / 0.62;
+	float x = UV.x * cols + TIME * 2.2 + seed * 11.0;
+	vec2 cell = vec2(floor(x), seed);
+	float gap = step(0.18, hsh(vec2(floor(x / 7.0), seed)));   // word gaps
+	float on = glyph(cell, vec2(fract(x), UV.y * 1.25 - 0.12), seed) * gap;
+	float rule = step(0.9, abs(UV.y * 2.0 - 1.0));
+	ALBEDO = COLOR.rgb * (on * 1.8 + rule * 1.2 + 0.04);
+}
+"""
+const HOLO3D_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never;
+uniform vec4 col : source_color = vec4(0.2, 0.9, 1.0, 1.0);
+uniform float spin = 0.5;
+varying float lh;
+void vertex() {
+	float a = TIME * spin;
+	mat2 r = mat2(vec2(cos(a), -sin(a)), vec2(sin(a), cos(a)));
+	VERTEX.xz = r * VERTEX.xz;
+	NORMAL.xz = r * NORMAL.xz;
+	VERTEX.y += sin(TIME * 1.1 + spin * 7.0) * 0.25;
+	lh = VERTEX.y;
+}
+void fragment() {
+	float fres = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 2.0);
+	float scan = 0.55 + 0.45 * sin(lh * 18.0 - TIME * 5.0);
+	float glitch = step(0.97, fract(sin(floor(TIME * 6.0 + lh * 3.0) * 91.7) * 4375.5));
+	ALBEDO = col.rgb * (fres * 1.6 + 0.12) * scan * (1.0 + glitch * 1.5);
+}
+"""
 const HOLO_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_add, depth_draw_never;
@@ -193,6 +261,9 @@ func build(parent: Node3D, seed_value: int) -> void:
 		holo_xf.append([])
 	pool_xf.clear()
 	projectors.clear()
+	banner_xf.clear()
+	ticker_xf.clear()
+	roof_holos.clear()
 	var asphalt := Game.mat("asphalt", Color(0.22, 0.22, 0.23), 6.0, 0.42, Color(0.55, 0.55, 0.62))
 	asphalt.metallic = 0.25
 	var sidewalk := Game.mat("sidewalk", Color(0.6, 0.59, 0.56), 4.0, 0.9)
@@ -280,6 +351,7 @@ func build(parent: Node3D, seed_value: int) -> void:
 	_boundary(concrete, facades)
 	_curb_neon()
 	_finish_neon()
+	_finish_holos()
 	_hover_traffic()
 
 
@@ -480,8 +552,9 @@ func _building_neon(cx: float, cz: float, w: float, d: float, h: float) -> void:
 			_neon_box(p + Vector3(0, -sh * 0.5 + 0.9 + k * 1.6, 0), Vector3(1.0, 0.9, 0.42), c2)
 		_neon_box(p + Vector3(0, sh * 0.5, 0), Vector3(1.5, 0.08, 0.45), c2)
 		_neon_box(p - Vector3(0, sh * 0.5, 0), Vector3(1.5, 0.08, 0.45), c2)
+	_building_holos(cx, cz, w, d, h)
 	# holographic billboard on a street-facing wall
-	if rng.randf() < 0.35 and h > 12.0:
+	if rng.randf() < 0.5 and h > 12.0:
 		var ax := rng.randi() % 4
 		var bw := minf(w, d) * 0.7
 		var bh := bw * 0.5
@@ -500,6 +573,149 @@ func _building_neon(cx: float, cz: float, w: float, d: float, h: float) -> void:
 		holo_xf[rng.randi() % 6].append(Transform3D(b, p))
 		var fr := Game.flat_mat(Color(0.06, 0.06, 0.08), 0.4, 0.6)
 		box(p - n * 0.5 + Vector3(0, -bh * 0.5 - 0.2, 0), Vector3(bw if ax > 1 else 0.3, 0.3, bw if ax < 2 else 0.3), fr, false, 0.0, false)
+
+
+func _building_holos(cx: float, cz: float, w: float, d: float, h: float) -> void:
+	# vertical scrolling glyph banner down a corner
+	if rng.randf() < 0.45 and h > 16.0:
+		var bh := minf(h - 6.0, rng.randf_range(8.0, 16.0))
+		var sx := 1.0 if rng.randf() < 0.5 else -1.0
+		var sz := 1.0 if rng.randf() < 0.5 else -1.0
+		var p := Vector3(cx + sx * (w * 0.5 + 0.18), rng.randf_range(4.0 + bh * 0.5, h - bh * 0.5 - 0.5), cz + sz * (d * 0.5 - 1.2))
+		var n := Vector3(sx, 0, 0)
+		var c: Color = NEON[rng.randi() % NEON.size()]
+		c.a = rng.randf()
+		banner_xf.append([Transform3D(Basis.looking_at(-n, Vector3.UP) * Basis.from_scale(Vector3(1.5, bh, 1.0)), p), c])
+	# wrap-around news ticker band
+	if rng.randf() < 0.3 and h > 14.0:
+		var y := h * rng.randf_range(0.45, 0.8)
+		var c2: Color = NEON[rng.randi() % NEON.size()]
+		var seed := rng.randf() * 50.0
+		for f: int in 4:
+			var n2 := [Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)][f] as Vector3
+			var flen := w if f % 2 == 0 else d
+			var off := (d if f % 2 == 0 else w) * 0.5 + 0.14
+			var p2 := Vector3(cx, y, cz) + n2 * off
+			ticker_xf.append([Transform3D(Basis.looking_at(-n2, Vector3.UP) * Basis.from_scale(Vector3(flen + 0.3, 1.0, 1.0)), p2), c2, flen + 0.3, seed + f])
+	# rooftop hologram projector
+	if rng.randf() < 0.22 and h > 18.0:
+		roof_holos.append({"pos": Vector3(cx + rng.randf_range(-w, w) * 0.2, h + 0.1, cz + rng.randf_range(-d, d) * 0.2),
+			"shape": rng.randi() % 4, "col": NEON[rng.randi() % NEON.size()], "size": rng.randf_range(2.5, 4.5)})
+
+
+func _finish_holos() -> void:
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	if not banner_xf.is_empty():
+		var bs := Shader.new()
+		bs.code = BANNER_SHADER.replace("GLYPHS", GLYPH_FN)
+		var bm := ShaderMaterial.new()
+		bm.shader = bs
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = quad
+		mm.instance_count = banner_xf.size()
+		for i: int in banner_xf.size():
+			var e: Array = banner_xf[i]
+			mm.set_instance_transform(i, e[0])
+			mm.set_instance_color(i, e[1])
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = bm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+	if not ticker_xf.is_empty():
+		var ts := Shader.new()
+		ts.code = TICKER_SHADER.replace("GLYPHS", GLYPH_FN)
+		var tm := ShaderMaterial.new()
+		tm.shader = ts
+		var mm2 := MultiMesh.new()
+		mm2.transform_format = MultiMesh.TRANSFORM_3D
+		mm2.use_colors = true
+		mm2.use_custom_data = true
+		mm2.mesh = quad
+		mm2.instance_count = ticker_xf.size()
+		for i: int in ticker_xf.size():
+			var e2: Array = ticker_xf[i]
+			mm2.set_instance_transform(i, e2[0])
+			mm2.set_instance_color(i, e2[1])
+			mm2.set_instance_custom_data(i, Color(float(e2[2]), float(e2[3]), 0, 0))
+		var mi2 := MultiMeshInstance3D.new()
+		mi2.multimesh = mm2
+		mi2.material_override = tm
+		mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi2)
+	var hs := Shader.new()
+	hs.code = HOLO3D_SHADER
+	var bsh := Shader.new()
+	bsh.code = BEAM_SHADER
+	for rh: Dictionary in roof_holos:
+		var sz := float(rh["size"])
+		var base := rh["pos"] as Vector3
+		var mesh: Mesh
+		var shape := int(rh["shape"])
+		if shape == 0:
+			var oc := SphereMesh.new()   # octahedron crystal
+			oc.radial_segments = 4
+			oc.rings = 2
+			oc.radius = sz * 0.5
+			oc.height = sz * 1.4
+			mesh = oc
+		elif shape == 1:
+			var tr := TorusMesh.new()   # spinning ring
+			tr.inner_radius = sz * 0.38
+			tr.outer_radius = sz * 0.5
+			tr.rings = 32
+			tr.ring_segments = 10
+			mesh = tr
+		elif shape == 2:
+			var cb := BoxMesh.new()   # tumbling data cube
+			cb.size = Vector3.ONE * sz * 0.7
+			mesh = cb
+		else:
+			var pr := PrismMesh.new()   # pyramid
+			pr.size = Vector3(sz * 0.8, sz, sz * 0.8)
+			mesh = pr
+		var m := ShaderMaterial.new()
+		m.shader = hs
+		m.set_shader_parameter("col", rh["col"])
+		m.set_shader_parameter("spin", 0.35 + rng.randf() * 0.6)
+		var mi3 := MeshInstance3D.new()
+		mi3.mesh = mesh
+		mi3.material_override = m
+		mi3.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi3.position = base + Vector3(0, sz * 0.9 + 1.2, 0)
+		if shape == 1:
+			mi3.rotation = Vector3(PI * 0.5 * 0.6, 0, 0)
+		elif shape == 2:
+			mi3.rotation = Vector3(0.6, 0, 0.6)
+		mi3.extra_cull_margin = sz
+		root.add_child(mi3)
+		var bm2 := ShaderMaterial.new()
+		bm2.shader = bsh
+		bm2.set_shader_parameter("col", rh["col"])
+		var beam := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = sz * 0.55
+		cm.bottom_radius = 0.35
+		cm.height = sz * 0.9 + 1.2
+		cm.cap_top = false
+		cm.cap_bottom = false
+		beam.mesh = cm
+		beam.material_override = bm2
+		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		beam.position = base + Vector3(0, (sz * 0.9 + 1.2) * 0.5, 0)
+		root.add_child(beam)
+		var plate := MeshInstance3D.new()
+		var pc := CylinderMesh.new()
+		pc.top_radius = 0.6
+		pc.bottom_radius = 0.75
+		pc.height = 0.25
+		plate.mesh = pc
+		plate.material_override = Game.glow_mat(rh["col"], 2.5)
+		plate.position = base + Vector3(0, 0.12, 0)
+		root.add_child(plate)
 
 
 func _curb_neon() -> void:

@@ -220,7 +220,35 @@ def build_m4():
 
 
 # ===================================================================== driver
+def cyberize(g, meta):
+    """Futuristic dressing shared by every gun: a segmented charge bar under the holo ammo counter,
+    a glowing cell window, and emissive coil rings near the muzzle of each barrel."""
+    d = meta.get("display")
+    if d and not meta.get("display_top"):
+        x, y, z = d
+        for k in range(5):
+            box(x - 0.0003, y - 0.0085, z - 0.009 + k * 0.0045, 0.0008, 0.0020, 0.0034, "neon", 0.0, g["body"])
+        box(x - 0.0003, y + 0.0002, z - 0.040, 0.0008, 0.0050, 0.016, "neon_red", 0.0, g["body"])
+    if meta.get("pistol"):
+        return
+    for key, val in list(g.items()):
+        if not (key.startswith("barrel_") and isinstance(val, tuple)):
+            continue
+        mesh, mz = val
+        allv = np.concatenate([V for ch in mesh.parts.values() for V, _, _ in ch])
+        for zc in (mz + 0.030, mz + 0.040, mz + 0.050):
+            sl = allv[np.abs(allv[:, 2] - zc) < 0.004]
+            if len(sl) < 4:
+                continue
+            r = (sl[:, 0].max() - sl[:, 0].min()) / 2
+            if r < 0.004 or r > 0.03:
+                continue
+            cy = sl[:, 1].min() + r
+            tube(zc - 0.0014, zc + 0.0014, r + 0.0002, r + 0.0013, 0, cy, "neon", 20, mesh)
+
+
 def finalize(gid, g, meta, out_dir, preview_dir=None):
+    cyberize(g, meta)
     nodes = []
     meta = dict(meta)
     muzzles = {}

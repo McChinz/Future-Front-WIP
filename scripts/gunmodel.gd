@@ -106,17 +106,26 @@ static func finish_material(col: Color) -> StandardMaterial3D:
 	return m
 
 
-static var _neon: StandardMaterial3D = null
+static var _neon: ShaderMaterial = null
+const NEON_PULSE := """
+shader_type spatial;
+render_mode unshaded, cull_back;
+uniform vec4 col : source_color = vec4(0.3, 0.95, 1.0, 1.0);
+void fragment() {
+	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float p = 0.72 + 0.38 * sin(TIME * 3.2 - (wp.x + wp.z) * 35.0);
+	ALBEDO = col.rgb * p * 1.9;
+}
+"""
 
 
-static func neon_material() -> StandardMaterial3D:
+## Pulsing energy-line material for the guns' neon accents.
+static func neon_material() -> ShaderMaterial:
 	if _neon == null:
-		_neon = StandardMaterial3D.new()
-		_neon.albedo_color = Color(0.3, 0.95, 1.0)
-		_neon.emission_enabled = true
-		_neon.emission = Color(0.3, 0.95, 1.0)
-		_neon.emission_energy_multiplier = 2.6
-		_neon.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var sh := Shader.new()
+		sh.code = NEON_PULSE
+		_neon = ShaderMaterial.new()
+		_neon.shader = sh
 	return _neon
 
 
@@ -461,7 +470,8 @@ static func soldier_meshes(team_color: Color, gear_color: Color) -> Dictionary:
 	um.roughness = 0.95
 	var gm := StandardMaterial3D.new()
 	gm.albedo_color = gear_color
-	gm.roughness = 0.9
+	gm.roughness = 0.38
+	gm.metallic = 0.45
 	var vm := StandardMaterial3D.new()
 	var glow := Color(0.2, 0.85, 1.0) if team_color.b > team_color.r else Color(1.0, 0.2, 0.45)
 	vm.albedo_color = glow

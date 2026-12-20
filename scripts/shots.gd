@@ -25,6 +25,30 @@ func _settle(p: PlayerController, want_ads: bool) -> void:
 			break
 
 
+func _save_frame(gname: String, k: int) -> void:
+	var img := get_viewport().get_texture().get_image()
+	if img != null:
+		img.resize(720, 405, Image.INTERPOLATE_BILINEAR)
+		img.save_jpg(dir + "/gif/%s_%03d.jpg" % [gname, k], 0.86)
+
+
+## Slow look across the skyline to show the holograms (viewmodel hidden).
+func _city_pan(p: PlayerController) -> void:
+	p.vm_root.visible = false
+	p.yaw = -PI * 0.5 + 0.7
+	p.pitch = 0.28
+	await _settle(p, false)
+	await _snap("07b_holo_skyline")
+	for f: int in 44:
+		p.yaw -= 0.032
+		for j: int in 2:
+			await get_tree().physics_frame
+		await RenderingServer.frame_post_draw
+		_save_frame("city_holo", f)
+	p.vm_root.visible = true
+	p.pitch = 0.04
+
+
 ## Records an aim-in / hold / aim-out sequence as small JPG frames (turned into GIFs afterwards).
 func _gif(p: PlayerController, gname: String, gid: String, atts: Array) -> void:
 	DirAccess.make_dir_recursive_absolute(dir + "/gif")
@@ -216,6 +240,7 @@ func run() -> void:
 	await _gif(p, "ak74_irons", "ak74", [])
 	p.yaw = -PI * 0.5
 	await _gif(p, "m4_holo", "m4", ["holo", "comp", "vgrip"])
+	await _city_pan(p)
 	p.rebuild_weapon(0, "m4", ["holo", "comp", "vgrip", "extmag"])
 	p.select_weapon(0)
 	await _settle(p, false)
@@ -354,5 +379,39 @@ func _gun_range() -> void:
 		idx += 1
 		await _snap("gun_%02d_%s" % [idx, gid])
 		g.queue_free()
+	# soldier turntable (both teams)
+	DirAccess.make_dir_recursive_absolute(dir + "/gif")
+	var pivot := Node3D.new()
+	studio.add_child(pivot)
+	for t: int in 2:
+		var tcol: Color = [Color(0.10, 0.14, 0.26), Color(0.26, 0.07, 0.10)][t]
+		var gcol: Color = [Color(0.62, 0.67, 0.74), Color(0.15, 0.15, 0.17)][t]
+		var sm := GunModel.soldier_meshes(tcol, gcol)
+		var holder := Node3D.new()
+		holder.position = Vector3(-0.55 if t == 0 else 0.55, 0, 0)
+		holder.rotation.y = 0.35 if t == 0 else -0.35
+		pivot.add_child(holder)
+		for k: String in ["upper", "leg_l", "leg_r"]:
+			if sm.has(k):
+				var mi := MeshInstance3D.new()
+				mi.mesh = sm[k]
+				mi.position = Vector3(0, 0.9 if k != "upper" else 0.0, 0)
+				holder.add_child(mi)
+		var rifle := GunModel.build("m4" if t == 0 else "ak74", {"optic": "holo"} if t == 0 else {}, Color("#232427"), Color.WHITE, false)
+		var gn: Node3D = rifle["node"]
+		gn.position = GunModel.soldier_hand() + Vector3(-0.03, 0.0, 0.08)
+		gn.rotation.y = 0.12
+		holder.add_child(gn)
+	env.background_color = Color(0.05, 0.04, 0.09)
+	cam.fov = 30.0
+	cam.global_position = Vector3(0, 1.25, 4.6)
+	cam.look_at(Vector3(0, 0.95, 0), Vector3.UP)
+	await _wait(0.5)
+	await _snap("09b_soldiers")
+	for f: int in 40:
+		pivot.rotation.y = f * TAU / 40.0
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		_save_frame("soldiers", f)
 	studio.queue_free()
 	await _wait(0.2)
