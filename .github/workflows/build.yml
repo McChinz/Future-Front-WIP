@@ -156,8 +156,9 @@ jobs:
           mkdir -p screenshots
           export SHOT_DIR="$PWD/screenshots"
           export LIBGL_ALWAYS_SOFTWARE=1
-          timeout 900 xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --rendering-driver opengl3 --resolution 1920x1080 -- --screenshots > shots.log 2>&1 || true
-          grep -E "SHOT|ERROR" shots.log | head -n 60
+          timeout 1800 xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --rendering-driver opengl3 --resolution 1920x1080 -- --screenshots > shots.log 2>&1 || true
+          grep -E "SHOT|SIGHT|ERROR" shots.log | head -n 150
+          cp shots.log screenshots/shots_log.txt || true
           ls -la screenshots
 
       - name: Upload screenshots artifact

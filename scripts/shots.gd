@@ -17,6 +17,14 @@ func _snap(shot_name: String) -> void:
 		print("SHOT saved ", shot_name)
 
 
+## Waits on physics frames (CI renders slowly, so wall-clock waits don't advance physics enough).
+func _settle(p: PlayerController, want_ads: bool) -> void:
+	for i: int in 400:
+		await get_tree().physics_frame
+		if i > 45 and (not want_ads or p.ads_amt >= 1.0):
+			break
+
+
 func _find_pair(m) -> Array:
 	var best: Array = []
 	for b: Bot in m.teams[0]:
@@ -108,9 +116,15 @@ func run() -> void:
 	await _snap("05_firefight")
 	p.sprinting = false
 	p.force_ads = true
-	await _wait(2.2)
+	await _settle(p, true)
 	await _snap("06_aim_down_sights")
 	p.force_ads = false
+	# quiet spot for the sight pictures: blue spawn, looking into the city
+	p.global_position = Vector3(-14.0, 0.2, float(m.city.size) * 0.5 + 3.0)
+	p.velocity = Vector3.ZERO
+	p.yaw = -PI * 0.5
+	p.pitch = 0.04
+	await _settle(p, false)
 	# real ADS: measure every gun's sight line and every optic, snapshot a selection
 	var snap_set := {"m4": "06b_ads_irons_m4", "ak74": "06c_ads_irons_ak74", "m1911": "06g_ads_pistol_irons",
 		"aug": "06h_ads_aug_prism", "g36c": "06i_ads_irons_g36c", "python": "06j_ads_irons_python",
@@ -124,14 +138,15 @@ func run() -> void:
 		p.rebuild_weapon(0, gid, [])
 		p.select_weapon(0)
 		p.force_ads = true
-		await _wait(1.4)
+		await _settle(p, true)
+		await _wait(0.3)
 		var e := p.sight_error()
 		worst = maxf(worst, maxf(e.x, e.y))
 		print("SIGHT ", gid, " iron/factory err_px=", snappedf(e.x, 0.01), ",", snappedf(e.y, 0.01))
 		if snap_set.has(gid):
 			await _snap(str(snap_set[gid]))
 		p.force_ads = false
-		await _wait(0.25)
+		await _settle(p, false)
 	var optic_shots := {"reddot": "06o_ads_reddot", "holo": "06p_ads_holo", "acog": "06d_ads_acog", "kobra": "06f_ads_kobra",
 		"mro": "06q_ads_mro", "prism": "06r_ads_prism", "lpvo": "06s_ads_lpvo", "scope4": "06t_ads_scope4",
 		"scope8": "06e_ads_sniper_scope", "scope12": "06u_ads_scope12", "rmr": "06v_ads_rmr_pistol"}
@@ -146,17 +161,18 @@ func run() -> void:
 		p.rebuild_weapon(0, host, [o if o != "rmr" else "reddot"])
 		p.select_weapon(0)
 		p.force_ads = true
-		await _wait(1.6)
+		await _settle(p, true)
+		await _wait(0.3)
 		var e2 := p.sight_error()
 		worst = maxf(worst, maxf(e2.x, e2.y))
 		print("SIGHT ", host, " ", o, " err_px=", snappedf(e2.x, 0.01), ",", snappedf(e2.y, 0.01))
 		await _snap(str(optic_shots[o]))
 		p.force_ads = false
-		await _wait(0.25)
+		await _settle(p, false)
 	print("SIGHT WORST px ", worst)
 	p.rebuild_weapon(0, "m4", ["holo", "comp", "vgrip", "extmag"])
 	p.select_weapon(0)
-	await _wait(0.6)
+	await _settle(p, false)
 	await _snap("06w_hip_ammo_counter")
 	# jetpack view: hovering above the street
 	var keep := p.global_position
