@@ -81,6 +81,10 @@ func _make_theme() -> Theme:
 
 
 func _clear() -> void:
+	if dropdown != null and is_instance_valid(dropdown):
+		dropdown.queue_free()
+	dropdown = null
+	soldier_root = null
 	for c in content.get_children():
 		c.queue_free()
 	weapon_buttons.clear()
@@ -339,7 +343,7 @@ func _show_gun(prev: Dictionary, gid: String, side: bool = true) -> void:
 	if side:
 		cam.position = Vector3(span * 1.25, span * 0.10, cz + span * 0.18)
 	else:
-		cam.position = Vector3(span * 0.95, span * 0.24, cz + span * 0.45)
+		cam.position = Vector3(span * 1.25, span * 0.30, cz + span * 0.58)
 	cam.look_at(Vector3(0, -0.035 if not pistol else -0.03, cz), Vector3.UP)
 
 
