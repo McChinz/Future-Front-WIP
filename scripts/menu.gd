@@ -416,6 +416,7 @@ func show_armory() -> void:
 
 	var sc1 := ScrollContainer.new()
 	sc1.custom_minimum_size = Vector2(820, 0)
+	sc1.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc1.follow_focus = true
 	sc1.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	h.add_child(sc1)
@@ -448,6 +449,7 @@ func show_armory() -> void:
 
 	var sc2 := ScrollContainer.new()
 	sc2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc2.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc2.follow_focus = true
 	sc2.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	h.add_child(sc2)

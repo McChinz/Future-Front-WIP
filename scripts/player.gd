@@ -51,8 +51,9 @@ var empty_clicked: bool = false
 var time_alive: float = 0.0
 var force_ads: bool = false
 
-const HIP_POS := Vector3(0.2, -0.2, -0.42)
-const ADS_Z := -0.3
+const HIP_POS := Vector3(0.15, -0.16, -0.34)
+const ADS_Z := -0.22
+const VM_SCALE := 0.62
 
 
 func setup(m: Node, spawn: Vector3, face_yaw: float) -> void:
@@ -76,6 +77,7 @@ func setup(m: Node, spawn: Vector3, face_yaw: float) -> void:
 	cam.far = 600.0
 	head.add_child(cam)
 	vm_root = Node3D.new()
+	vm_root.scale = Vector3.ONE * VM_SCALE
 	cam.add_child(vm_root)
 	position = spawn
 	yaw = face_yaw
@@ -318,7 +320,7 @@ func _spread_dir(deg: float) -> Vector3:
 func _viewmodel(dt: float, st: Dictionary) -> void:
 	var meta: Dictionary = gun_meta[cur]
 	var sight_h: float = meta["sight_h"]
-	var ads_pos := Vector3(0.0, -sight_h, ADS_Z)
+	var ads_pos := Vector3(0.0, -sight_h * VM_SCALE, ADS_Z)
 	var p := HIP_POS.lerp(ads_pos, ads_amt)
 	var bob_amt := (0.012 if not sprinting else 0.03) * (1.0 - ads_amt * 0.85)
 	if moving:

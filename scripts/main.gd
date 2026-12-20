@@ -7,6 +7,7 @@ const MatchScript = preload("res://scripts/match.gd")
 var menu = null   # menu.gd instance
 var match_node = null   # match.gd instance
 var _autotest_clock: float = 0.0
+var ui_layer: CanvasLayer = null
 
 
 func _ready() -> void:
@@ -40,9 +41,13 @@ func show_menu(summary) -> void:
 		match_node = null
 	get_tree().paused = false
 	Engine.time_scale = 1.0
+	if ui_layer == null:
+		ui_layer = CanvasLayer.new()
+		ui_layer.layer = 1
+		add_child(ui_layer)
 	menu = MenuScript.new()
 	menu.main_ref = self
-	add_child(menu)
+	ui_layer.add_child(menu)
 	if summary != null:
 		menu.show_results(summary)
 	else:
@@ -62,7 +67,7 @@ func start_match() -> void:
 func _on_match_finished(result: Dictionary) -> void:
 	var summary := Game.apply_match_results(result)
 	if Game.autotest:
-		print("AUTOTEST: match finished: ", result["outcome"], " xp=", summary["total"])
+		print("AUTOTEST: match finished: ", result["outcome"], " xp=", summary["total"], " game_time=", result["time"])
 		print("AUTOTEST DONE")
 		get_tree().quit()
 		return

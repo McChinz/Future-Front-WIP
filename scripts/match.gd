@@ -526,7 +526,7 @@ func _bot_think(b: Bot) -> void:
 func _find_target(b: Bot, eye: Vector3):
 	var fwd := Vector3(-sin(b.yaw), 0.0, -cos(b.yaw))
 	var cls := str(b.weapon["cls"])
-	var max_r := 160.0 if (cls == "sniper" or cls == "dmr") else 115.0
+	var max_r := 160.0 if (cls == "sniper" or cls == "dmr") else 100.0
 	var cand: Array = []
 	var cd: Array = []
 	var enemies: Array = teams[1 - b.team]
@@ -601,6 +601,8 @@ func _bot_fire(b: Bot) -> void:
 		p *= 0.75
 	if cls == "sniper" or cls == "dmr":
 		p *= 1.6
+	if not bool(t.is_player):
+		p *= 0.4   # bot-vs-bot fights are slower so matches last several minutes
 	var pellets := int(w["pellets"])
 	if pellets > 1:
 		p *= 1.4 if d < float(w["range"]) else 0.6
