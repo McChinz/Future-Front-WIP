@@ -10,6 +10,10 @@ var stats_box: VBoxContainer
 var desc_lbl: Label
 var weapon_buttons: Dictionary = {}
 var reset_armed: bool = false
+var picker_slot: String = ""
+var picker_gun: String = ""
+var credits_lbl: Label = null
+var slot_focus: String = ""
 
 const ACCENT := Color(0.95, 0.62, 0.18)
 const GOOD := Color(0.45, 0.9, 0.5)
@@ -128,11 +132,25 @@ func _focus_first(b: Control) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and picker_slot != "":
+		Game.sfx("ui_move", -6.0, 0.8)
+		_close_picker()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("ui_cancel") and current != "main" and current != "results":
 		Game.sfx("ui_move", -6.0, 0.8)
 		Game.save_game()
 		show_main()
 		get_viewport().set_input_as_handled()
+
+
+func _cr(n: int) -> String:
+	var t := str(absi(n))
+	var out := ""
+	while t.length() > 3:
+		out = "," + t.substr(t.length() - 3) + out
+		t = t.substr(0, t.length() - 3)
+	return ("-" if n < 0 else "") + t + out + " CR"
 
 
 func _rank_card(parent: Node) -> void:
@@ -146,6 +164,7 @@ func _rank_card(parent: Node) -> void:
 	else:
 		_bar(v, float(info[1]) / float(info[2]))
 		_lbl(v, "%d / %d XP to Rank %d" % [int(info[1]), int(info[2]), lv + 1], 22, Color(0.75, 0.76, 0.8))
+	_lbl(v, "CREDITS  " + _cr(Game.credits()), 26, Color(0.55, 0.9, 0.55))
 
 
 # ------------------------------------------------------------------ main
@@ -214,7 +233,11 @@ func show_loadout() -> void:
 	outer.add_theme_constant_override("separation", 12)
 	content.add_child(outer)
 	_lbl(outer, "LOADOUT", 56, Color(1, 1, 1))
-	_lbl(outer, "A: equip weapon / cycle attachment      B: back      Guns level up from kills; attachments unlock with gun level.", 22, Color(0.7, 0.72, 0.76))
+	var hrow := HBoxContainer.new()
+	hrow.add_theme_constant_override("separation", 40)
+	outer.add_child(hrow)
+	_lbl(hrow, "A: equip weapon / open slot      B: back      Gun levels unlock attachments, credits buy them.", 22, Color(0.7, 0.72, 0.76))
+	credits_lbl = _lbl(hrow, "CREDITS  " + _cr(Game.credits()), 28, Color(0.55, 0.9, 0.55))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 30)
 	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -304,24 +327,31 @@ func _set_edit(gid: String) -> void:
 	mid_box.add_child(sp)
 	for slot in Game.gun_slots(gid):
 		var s := str(slot)
-		var b := _btn(mid_box, "", func() -> void: _cycle(gid, s), 520.0, 54.0)
+		var b := _btn(mid_box, "", func() -> void: _open_picker(gid, s), 520.0, 50.0)
 		b.set_meta("slot", s)
 		b.focus_entered.connect(func() -> void: _describe(gid, s))
 		_slot_text(b, gid, s)
+		if s == slot_focus:
+			_focus_first(b)
 	desc_lbl = _lbl(mid_box, "", 22, Color(0.78, 0.8, 0.84))
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_lbl.custom_minimum_size = Vector2(520, 90)
+	slot_focus = ""
 	_refresh_stats()
 
 
 func _slot_text(b: Button, gid: String, slot: String) -> void:
 	var cur := Game.get_att(gid, slot)
 	var opts := Game.options_for(gid, slot)
-	var unlocked := 0
+	var owned := 0
+	var avail := 0
 	for o in opts:
-		if Game.is_att_unlocked(gid, str(o)):
-			unlocked += 1
-	b.text = "%-12s  %s   (%d/%d)" % [Game.SLOT_NAMES[slot] + ":", Game.attachments[cur]["name"], unlocked, opts.size()]
+		if Game.is_owned(gid, str(o)) and Game.is_att_unlocked(gid, str(o)):
+			owned += 1
+		elif Game.is_att_unlocked(gid, str(o)):
+			avail += 1
+	var extra := ("   %d to buy" % avail) if avail > 0 else ""
+	b.text = "%-12s %s   (%d/%d)%s" % [Game.SLOT_NAMES[slot] + ":", Game.attachments[cur]["name"], owned, opts.size(), extra]
 
 
 func _describe(gid: String, slot: String) -> void:
@@ -338,28 +368,106 @@ func _describe(gid: String, slot: String) -> void:
 	desc_lbl.text = txt + ("\n" + next_txt if next_txt != "" else "\nAll %s options unlocked." % Game.SLOT_NAMES[slot].to_lower())
 
 
-func _cycle(gid: String, slot: String) -> void:
-	var opts := Game.options_for(gid, slot)
-	var cur := Game.get_att(gid, slot)
-	var idx := opts.find(cur)
-	for i: int in opts.size():
-		idx = (idx + 1) % opts.size()
-		var cand := str(opts[idx])
-		if Game.is_att_unlocked(gid, cand):
-			Game.set_att(gid, slot, cand)
-			break
-	Game.sfx("ui_select", -4.0)
+func _open_picker(gid: String, slot: String) -> void:
+	picker_gun = gid
+	picker_slot = slot
+	Game.sfx("ui_select", -6.0)
 	for c in mid_box.get_children():
-		if c is Button and c.has_meta("slot") and str(c.get_meta("slot")) == slot:
-			_slot_text(c as Button, gid, slot)
-	_describe(gid, slot)
-	_refresh_stats()
+		c.queue_free()
+	var w: Dictionary = Game.weapons[gid]
+	_lbl(mid_box, "%s  -  %s" % [Game.SLOT_NAMES[slot].to_upper(), str(w["name"]).to_upper()], 32, Color(1, 1, 1))
+	_lbl(mid_box, "Gun Level %d     A: equip / buy     B: back" % Game.gun_level(gid), 20, ACCENT)
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(560, 520)
+	sc.follow_focus = true
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	mid_box.add_child(sc)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 6)
+	sc.add_child(list)
+	var first: Button = null
+	var cur := Game.get_att(gid, slot)
+	for o in Game.options_for(gid, slot):
+		var aid := str(o)
+		var b := _btn(list, "", func() -> void: _pick(aid), 540.0, 48.0)
+		b.set_meta("aid", aid)
+		b.focus_entered.connect(func() -> void: _preview(aid))
+		_option_text(b, gid, aid)
+		if aid == cur or first == null:
+			first = b
+	desc_lbl = _lbl(mid_box, "", 22, Color(0.78, 0.8, 0.84))
+	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_lbl.custom_minimum_size = Vector2(540, 70)
+	_focus_first(first)
 
 
-func _refresh_stats() -> void:
+func _option_text(b: Button, gid: String, aid: String) -> void:
+	var a: Dictionary = Game.attachments[aid]
+	var status := ""
+	var col := Color.WHITE
+	if not Game.is_att_unlocked(gid, aid):
+		status = "LOCKED  Lv %d" % int(a["unlock"])
+		col = Color(0.55, 0.55, 0.58)
+	elif Game.get_att(gid, picker_slot) == aid:
+		status = "EQUIPPED"
+		col = ACCENT.lerp(Color.WHITE, 0.3)
+	elif Game.is_owned(gid, aid):
+		status = "OWNED"
+	else:
+		status = "BUY  " + _cr(Game.att_price(aid))
+		col = GOOD if Game.credits() >= Game.att_price(aid) else BAD
+	b.text = "%-20s %s" % [str(a["name"]), status]
+	b.modulate = col
+
+
+func _preview(aid: String) -> void:
+	if picker_gun == "":
+		return
+	var a: Dictionary = Game.attachments[aid]
+	var extra := ""
+	if not Game.is_att_unlocked(picker_gun, aid):
+		extra = "\nReach gun level %d to unlock, then buy for %s." % [int(a["unlock"]), _cr(Game.att_price(aid))]
+	elif not Game.is_owned(picker_gun, aid):
+		extra = "\nPrice %s  (you have %s)" % [_cr(Game.att_price(aid)), _cr(Game.credits())]
+	if desc_lbl != null and is_instance_valid(desc_lbl):
+		desc_lbl.text = str(a["desc"]) + extra
+	_refresh_stats(Game.atts_with(picker_gun, picker_slot, aid))
+
+
+func _pick(aid: String) -> void:
+	var gid := picker_gun
+	if not Game.is_att_unlocked(gid, aid):
+		Game.sfx("empty")
+		return
+	if not Game.is_owned(gid, aid):
+		if not Game.buy_att(gid, aid):
+			Game.sfx("empty")
+			if desc_lbl != null:
+				desc_lbl.text = "Not enough credits. Earn credits by playing matches."
+			return
+		Game.sfx("levelup", -8.0, 1.4)
+		if credits_lbl != null and is_instance_valid(credits_lbl):
+			credits_lbl.text = "CREDITS  " + _cr(Game.credits())
+	else:
+		Game.sfx("ui_select", -4.0)
+	Game.set_att(gid, picker_slot, aid)
+	Game.save_game()
+	_close_picker()
+
+
+func _close_picker() -> void:
+	var gid := picker_gun
+	slot_focus = picker_slot
+	picker_slot = ""
+	picker_gun = ""
+	if gid != "":
+		_set_edit(gid)
+
+
+func _refresh_stats(preview = null) -> void:
 	for c in stats_box.get_children():
 		c.queue_free()
-	var s := Game.compute_stats(edit_gun)
+	var s := Game.compute_stats(edit_gun, preview)
 	var base := Game.compute_stats(edit_gun, [])
 	_lbl(stats_box, "STATS", 30, ACCENT)
 	var rows := [
@@ -634,6 +742,11 @@ func show_results(summary: Dictionary) -> void:
 		a.custom_minimum_size = Vector2(560, 0)
 		_lbl(row, "+%d" % int(line[1]), 24, GOOD)
 	_lbl(xv, "TOTAL   +%d XP" % int(summary["total"]), 30, Color(1, 1, 1))
+	var cr_line := "CREDITS  +" + _cr(int(summary.get("credits", 0)))
+	if int(summary.get("gun_levelups", 0)) > 0:
+		cr_line += "   (includes gun level-up bonuses)"
+	_lbl(xv, cr_line, 26, GOOD)
+	_lbl(xv, "Balance  " + _cr(Game.credits()), 22, Color(0.75, 0.76, 0.8))
 	var top: Array = r.get("top", [])
 	if top.size() > 0:
 		var tv := _panel(left)
@@ -668,7 +781,7 @@ func show_results(summary: Dictionary) -> void:
 		_lbl(gv, "%s   +%d XP   %s" % [g["name"], int(g["xp"]), ("Lv %d -> %d" % [int(go[0]), int(gn[0])]) if up else "Lv %d" % int(gn[0])], 26, Color(1, 1, 1) if not up else ACCENT)
 		_bar(gv, 1.0 if int(gn[2]) == 0 else float(gn[1]) / float(gn[2]), ACCENT, 760.0, 10.0)
 		for u in g["unlocks"]:
-			_lbl(gv, "New attachment: " + str(u), 22, Color(1.0, 0.85, 0.35))
+			_lbl(gv, "Unlocked to buy: " + str(u), 22, Color(1.0, 0.85, 0.35))
 	var cont := _btn(right, "CONTINUE", show_main)
 	_focus_first(cont)
 	if ranked_up:

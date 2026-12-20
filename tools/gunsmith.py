@@ -80,6 +80,11 @@ def build_m4():
     box(0.0123, 0.012, -0.012, 0.0008, 0.015, 0.052, "finish", 0.0003, body)    # dust cover
     cyl_axis((0.0145, 0.016, 0.075), (0.0145, 0.016, 0.040), 0.0055, "finish", 16, body)  # forward assist
     lathe([(0.030, 0.0072), (0.040, 0.0072)], "steel", 16, 0.0145, 0.016, body)
+    box(0.0110, 0.012, -0.010, 0.0010, 0.012, 0.050, "steel", 0.0002, body)    # bolt carrier seen through the port
+    cyl_axis((0.0128, 0.0035, -0.042), (0.0128, 0.0035, 0.022), 0.0012, "steel", 8, body)   # dust cover hinge rod
+    for z in (-0.084, 0.080):
+        cyl_axis((-0.0122, 0.004, z), (0.0122, 0.004, z), 0.0016, "steel", 8, body)       # upper pins
+    box(-0.0119, 0.010, 0.020, 0.0008, 0.010, 0.012, "steel", 0.0003, body)            # bolt release detail
     box(0, 0.026, 0.095, 0.020, 0.006, 0.024, "finish", 0.001, body)             # charging handle
     box(0.012, 0.026, 0.104, 0.010, 0.006, 0.006, "finish", 0.001, body)
     # lower receiver
@@ -99,9 +104,16 @@ def build_m4():
     # pistol grip (MOE style)
     P = [(0.032, -0.046), (0.072, -0.044), (0.106, -0.128), (0.104, -0.143), (0.072, -0.143), (0.064, -0.13), (0.036, -0.064)]
     side_x(body, rounded(P, 0.008, 3), 0.0135, "polymer", 0.003, 35)
+    for sx in (1, -1):   # textured grip panels
+        side_x(body, rounded([(0.046, -0.06), (0.070, -0.058), (0.094, -0.118), (0.074, -0.124)], 0.005, 2), 0.0007, "rubber", 0.0003, x0=sx * 0.0135 - 0.0003)
     # buffer tube + castle nut
     lathe([(0.088, 0.0145), (0.27, 0.0145), (0.272, 0.012)], "finish", 20, 0, -0.003, body)
     lathe([(0.088, 0.018), (0.098, 0.018)], "steel", 12, 0, -0.003, body)
+    for k in range(6):   # castle nut notches
+        a = k * math.pi / 3
+        box(math.cos(a) * 0.018, -0.003 + math.sin(a) * 0.018, 0.093, 0.004, 0.004, 0.011, "dark", 0.0, body)
+    box(0, -0.027, 0.092, 0.024, 0.010, 0.006, "steel", 0.001, body)                  # QD end plate
+    cyl_axis((-0.013, -0.027, 0.092), (0.013, -0.027, 0.092), 0.0045, "steel", 12, body)
     # free-float M-LOK handguard
     oct_ = octagon(0.050, 0.030, -0.021, 0.011)
     extrude_z(oct_, -0.42, -0.088, "finish", 0.002, 30, body)
@@ -109,17 +121,29 @@ def build_m4():
         mlok_slots(-0.41, -0.10, 0.004, sx * 0.025, 6, mesh=body)
     for z in np.linspace(-0.40, -0.12, 6):
         box(0, -0.0212, z, 0.007, 0.0012, 0.032, "dark", 0.0, body)
+    for sx in (1, -1):   # M-LOK slots on the lower 45-degree faces
+        for z in np.linspace(-0.39, -0.13, 5):
+            m45 = Mesh(); box(0, 0, 0, 0.0012, 0.007, 0.030, "dark", 0.0, m45)
+            body.extend(m45, chain(T_translate(sx * 0.0195, -0.0155, z), T_rot("z", sx * math.pi / 4)))
+    lathe([(-0.425, 0.0262), (-0.419, 0.0268)], "finish", 8, 0, 0.0045, body)            # handguard end cap
+    for z, sx in ((-0.40, 1), (-0.40, -1), (-0.12, -1)):
+        lathe([(z - 0.006, 0.0058), (z + 0.006, 0.0058)], "steel", 14, 0, 0, Mesh())
+        cyl_axis((sx * 0.0255, -0.005, z), (sx * 0.0285, -0.005, z), 0.0058, "steel", 14, body)   # QD sling cups
+        cyl_axis((sx * 0.0286, -0.005, z), (sx * 0.0290, -0.005, z), 0.0032, "dark", 10, body)
     # continuous top rail
     picatinny(-0.42, 0.078, 0.030, 0, "finish", body)
     g["body"] = body
     # barrels: exposed section length varies
-    for name, muzzle, r in [("barrel_std", -0.505, 0.0095), ("barrel_long", -0.585, 0.0095), ("barrel_short", -0.46, 0.0095), ("barrel_heavy", -0.505, 0.0125)]:
+    for name, muzzle, r in [("barrel_std", -0.505, 0.0095), ("barrel_long", -0.585, 0.0095), ("barrel_short", -0.46, 0.0095), ("barrel_heavy", -0.505, 0.0125),
+                            ("barrel_fluted", -0.525, 0.0115), ("barrel_match", -0.60, 0.0102)]:
         b = Mesh()
         lathe([(muzzle, r * 0.8), (muzzle + 0.003, r), (-0.09, r)], "steel", 24, 0, 0, b)
-        if name == "barrel_heavy":
-            for k in range(6):
-                a = k * math.pi / 3
+        if name in ("barrel_heavy", "barrel_fluted"):
+            for k in range(6 if name == "barrel_heavy" else 8):
+                a = k * math.pi / (3 if name == "barrel_heavy" else 4)
                 box(math.cos(a) * r, math.sin(a) * r, (muzzle - 0.42) / 2, 0.003, 0.003, abs(muzzle + 0.43) * 0.8, "dark", 0.0, b)
+        if name == "barrel_match":
+            lathe([(-0.43, 0.0118), (-0.425, 0.0118)], "steel", 20, 0, 0, b)
         g[name] = (b, muzzle)
     # stocks
     s = Mesh()
@@ -127,6 +151,8 @@ def build_m4():
     side_x(s, rounded(P, 0.006, 3), 0.019, "polymer", 0.003, 35)
     box(0, -0.038, 0.296, 0.036, 0.120, 0.009, "rubber", 0.002, s)
     box(0, -0.040, 0.250, 0.006, 0.020, 0.020, "steel", 0.001, s)
+    box(0, -0.050, 0.210, 0.010, 0.022, 0.030, "polymer", 0.002, s)                    # adjustment lever
+    side_x(s, rounded([(0.215, -0.048), (0.262, -0.052), (0.262, -0.074), (0.238, -0.072)], 0.004, 2), 0.0193, "dark", 0.0)  # sling slot
     g["stock_std"] = s
     s = Mesh()
     P = [(0.165, 0.016), (0.285, 0.022), (0.292, 0.014), (0.292, -0.088), (0.284, -0.094), (0.270, -0.090), (0.205, -0.024), (0.165, -0.022)]
@@ -142,8 +168,14 @@ def build_m4():
     # magazines (curved STANAG)
     def stanag(drop, mesh, xoff=0.0):
         curve_mag(mesh, -0.091, -0.030, -0.030, drop, 0.030 + drop * 0.25, 0.0225, xoff, "polymer")
-    mg = Mesh(); stanag(0.085, mg); g["mag_std"] = mg
-    mg = Mesh(); stanag(0.14, mg); g["mag_ext"] = mg
+    def ribs(mesh, xoff=0.0):
+        for sx in (1, -1):
+            for k in range(4):
+                box(xoff + sx * 0.0113, -0.045 - k * 0.006, -0.062, 0.0012, 0.0025, 0.056, "polymer", 0.0004, mesh)
+            box(xoff + sx * 0.0112, -0.075, -0.058, 0.0008, 0.010, 0.020, "dark", 0.0, mesh)
+    mg = Mesh(); stanag(0.085, mg); ribs(mg); g["mag_std"] = mg
+    mg = Mesh(); stanag(0.17, mg); ribs(mg); g["mag_quad"] = mg
+    mg = Mesh(); stanag(0.14, mg); ribs(mg); g["mag_ext"] = mg
     mg = Mesh(); stanag(0.085, mg); stanag(0.085, mg, 0.025); box(0.0125, -0.14, -0.072, 0.006, 0.03, 0.05, "steel", 0.001, mg); g["mag_fast"] = mg
     mg = Mesh()
     box(0, -0.05, -0.062, 0.022, 0.05, 0.058, "polymer", 0.002, mg)

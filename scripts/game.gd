@@ -5,10 +5,11 @@ const GameData = preload("res://scripts/game_data.gd")
 const SAVE_PATH := "user://save.json"
 const PACK_DIR_NAME := "FutureFront"
 const MAX_PLAYER_LEVEL := 30
-const MAX_GUN_LEVEL := 15
-const SLOT_ORDER := ["optic", "muzzle", "barrel", "underbarrel", "magazine", "stock", "finish"]
+const MAX_GUN_LEVEL := 40
+const START_CREDITS := 1500
+const SLOT_ORDER := ["optic", "muzzle", "barrel", "underbarrel", "magazine", "stock", "ammo", "finish"]
 const SLOT_NAMES := {"optic": "Optic", "muzzle": "Muzzle", "barrel": "Barrel", "underbarrel": "Underbarrel",
-	"magazine": "Magazine", "stock": "Stock", "finish": "Finish"}
+	"magazine": "Magazine", "stock": "Stock", "ammo": "Ammo", "finish": "Finish"}
 const DIFF_NAMES := ["Recruit", "Regular", "Hardened", "Veteran"]
 const RANK_TITLES := ["Private", "Private First Class", "Specialist", "Corporal", "Sergeant",
 	"Staff Sergeant", "Sergeant First Class", "Master Sergeant", "First Sergeant", "Sergeant Major",
@@ -299,6 +300,8 @@ func default_save() -> Dictionary:
 		"version": 1,
 		"player_xp": 0,
 		"gun_xp": {},
+		"credits": START_CREDITS,
+		"owned": {},
 		"loadout": {"primary": "m4", "secondary": "m1911", "att": {}},
 		"settings": {"sens": 1.0, "invert_y": false, "aim_assist": true, "difficulty": 1, "fov": 80.0,
 			"render_scale": 1.0, "volume": 0.8, "shadows": true, "bumper_fire": false},
@@ -316,7 +319,7 @@ func load_save() -> void:
 
 func _merge(base: Dictionary, over: Dictionary) -> void:
 	for k in over.keys():
-		if base.has(k) and base[k] is Dictionary and over[k] is Dictionary and k != "gun_xp" and k != "att":
+		if base.has(k) and base[k] is Dictionary and over[k] is Dictionary and k != "gun_xp" and k != "att" and k != "owned":
 			_merge(base[k], over[k])
 		else:
 			base[k] = over[k]
@@ -354,7 +357,7 @@ func player_xp_needed(lv: int) -> int:
 
 
 func gun_xp_needed(lv: int) -> int:
-	return 250 + 100 * (lv - 1)
+	return 180 + 40 * (lv - 1)
 
 
 ## Returns [level, xp_into_level, xp_needed_for_next]
@@ -423,11 +426,50 @@ func default_att(gun_id: String, slot: String) -> String:
 	return str(opts[0]) if opts.size() > 0 else ""
 
 
+func credits() -> int:
+	return int(save.get("credits", 0))
+
+
+func att_price(aid: String) -> int:
+	return int(attachments[aid].get("price", 0)) if attachments.has(aid) else 0
+
+
+func is_owned(gun_id: String, aid: String) -> bool:
+	if att_price(aid) <= 0:
+		return true
+	var owned: Dictionary = save["owned"]
+	return owned.has(gun_id) and owned[gun_id] is Dictionary and bool(owned[gun_id].get(aid, false))
+
+
+## Buys an unlocked attachment for one gun. Returns true on success.
+func buy_att(gun_id: String, aid: String) -> bool:
+	if is_owned(gun_id, aid) or not is_att_unlocked(gun_id, aid) or not att_allowed(gun_id, aid):
+		return false
+	var price := att_price(aid)
+	if credits() < price:
+		return false
+	save["credits"] = credits() - price
+	var owned: Dictionary = save["owned"]
+	if not owned.has(gun_id) or not (owned[gun_id] is Dictionary):
+		owned[gun_id] = {}
+	owned[gun_id][aid] = true
+	save_game()
+	return true
+
+
+## The equipped attachment list with one slot swapped (for stat previews).
+func atts_with(gun_id: String, slot: String, aid: String) -> Array:
+	var out: Array = []
+	for s in gun_slots(gun_id):
+		out.append(aid if str(s) == slot else get_att(gun_id, str(s)))
+	return out
+
+
 func get_att(gun_id: String, slot: String) -> String:
 	var all_att: Dictionary = save["loadout"]["att"]
 	if all_att.has(gun_id) and all_att[gun_id] is Dictionary and all_att[gun_id].has(slot):
 		var aid := str(all_att[gun_id][slot])
-		if attachments.has(aid) and att_allowed(gun_id, aid) and is_att_unlocked(gun_id, aid):
+		if attachments.has(aid) and att_allowed(gun_id, aid) and is_att_unlocked(gun_id, aid) and is_owned(gun_id, aid):
 			return aid
 	return default_att(gun_id, slot)
 
@@ -494,6 +536,8 @@ func compute_stats(gun_id: String, att_ids = null) -> Dictionary:
 				s["mag"] = roundf(float(s["mag"]) * float(v))
 			elif k == "suppressed":
 				s["suppressed"] = bool(v)
+			elif k == "set_pellets":
+				s["pellets"] = float(v)
 			elif k == "color":
 				s["finish"] = Color(str(v))
 			elif s.has(k):
@@ -552,6 +596,7 @@ func apply_match_results(r: Dictionary) -> Dictionary:
 			unlocks.append("Rank 12: Second frag grenade")
 
 	var guns: Array = []
+	var gun_levelups := 0
 	var gk: Dictionary = r.get("gun_kills", {})
 	var gh: Dictionary = r.get("gun_heads", {})
 	var gd: Dictionary = r.get("gun_damage", {})
@@ -567,6 +612,7 @@ func apply_match_results(r: Dictionary) -> Dictionary:
 		save["gun_xp"][id] = gun_total_xp(id) + gxp
 		var g_new := level_info(gun_total_xp(id), true)
 		var g_unlocks: Array = []
+		gun_levelups += int(g_new[0]) - int(g_old[0])
 		for lv in range(int(g_old[0]) + 1, int(g_new[0]) + 1):
 			for aid in attachments.keys():
 				if int(attachments[aid]["unlock"]) == lv and att_allowed(id, str(aid)):
@@ -582,8 +628,11 @@ func apply_match_results(r: Dictionary) -> Dictionary:
 	if not bool(r.get("alive_end", false)):
 		stt["deaths"] = int(stt["deaths"]) + 1
 	stt["best_kills"] = maxi(int(stt["best_kills"]), kills)
+	var cr := int(xp * 0.6) + gun_levelups * 150 + (int(new_info[0]) - int(old_info[0])) * 500
+	save["credits"] = credits() + cr
 	save_game()
-	return {"result": r, "lines": lines, "total": xp, "old": old_info, "new": new_info, "unlocks": unlocks, "guns": guns}
+	return {"result": r, "lines": lines, "total": xp, "old": old_info, "new": new_info, "unlocks": unlocks, "guns": guns,
+		"credits": cr, "gun_levelups": gun_levelups}
 
 
 # ------------------------------------------------------------------ input

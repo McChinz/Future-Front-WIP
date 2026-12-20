@@ -35,6 +35,7 @@ const DATA = {
     "underbarrel",
     "magazine",
     "stock",
+    "ammo",
     "finish"
    ]
   },
@@ -69,6 +70,7 @@ const DATA = {
     "underbarrel",
     "magazine",
     "stock",
+    "ammo",
     "finish"
    ]
   },
@@ -103,6 +105,7 @@ const DATA = {
     "underbarrel",
     "magazine",
     "stock",
+    "ammo",
     "finish"
    ]
   },
@@ -137,6 +140,7 @@ const DATA = {
     "underbarrel",
     "magazine",
     "stock",
+    "ammo",
     "finish"
    ]
   },
@@ -171,6 +175,7 @@ const DATA = {
     "underbarrel",
     "magazine",
     "stock",
+    "ammo",
     "finish"
    ]
   },
@@ -205,6 +210,7 @@ const DATA = {
     "underbarrel",
     "magazine",
     "stock",
+    "ammo",
     "finish"
    ]
   },
@@ -239,6 +245,7 @@ const DATA = {
     "underbarrel",
     "magazine",
     "stock",
+    "ammo",
     "finish"
    ]
   },
@@ -273,6 +280,7 @@ const DATA = {
     "underbarrel",
     "magazine",
     "stock",
+    "ammo",
     "finish"
    ]
   },
@@ -307,6 +315,7 @@ const DATA = {
     "underbarrel",
     "magazine",
     "stock",
+    "ammo",
     "finish"
    ]
   },
@@ -341,6 +350,7 @@ const DATA = {
     "underbarrel",
     "magazine",
     "stock",
+    "ammo",
     "finish"
    ]
   },
@@ -375,6 +385,7 @@ const DATA = {
     "underbarrel",
     "magazine",
     "stock",
+    "ammo",
     "finish"
    ]
   },
@@ -405,7 +416,9 @@ const DATA = {
    "slots": [
     "optic",
     "muzzle",
+    "underbarrel",
     "magazine",
+    "ammo",
     "finish"
    ]
   },
@@ -436,7 +449,9 @@ const DATA = {
    "slots": [
     "optic",
     "muzzle",
+    "underbarrel",
     "magazine",
+    "ammo",
     "finish"
    ]
   },
@@ -467,7 +482,9 @@ const DATA = {
    "slots": [
     "optic",
     "muzzle",
+    "underbarrel",
     "magazine",
+    "ammo",
     "finish"
    ]
   }
@@ -482,11 +499,12 @@ const DATA = {
     "all"
    ],
    "mods": {},
-   "desc": "Standard sights."
+   "desc": "Standard sights.",
+   "price": 0
   },
   {
    "id": "reddot",
-   "name": "Red Dot",
+   "name": "Micro Red Dot",
    "slot": "optic",
    "unlock": 2,
    "classes": [
@@ -500,25 +518,8 @@ const DATA = {
    "mods": {
     "zoom": 1.35
    },
-   "desc": "Clean dot, light zoom."
-  },
-  {
-   "id": "holo",
-   "name": "Holo Sight",
-   "slot": "optic",
-   "unlock": 4,
-   "classes": [
-    "ar",
-    "smg",
-    "lmg",
-    "dmr",
-    "shotgun"
-   ],
-   "mods": {
-    "zoom": 1.45,
-    "ads_time": 1.03
-   },
-   "desc": "Wide window, quick target pickup."
+   "desc": "Tiny tube dot, clear sight picture.",
+   "price": 400
   },
   {
    "id": "scope4",
@@ -533,13 +534,103 @@ const DATA = {
     "zoom": 4.0,
     "ads_time": 1.12
    },
-   "desc": "Long range magnified optic."
+   "desc": "Classic 4x hunting-style scope.",
+   "price": 500
+  },
+  {
+   "id": "kobra",
+   "name": "Kobra Reflex",
+   "slot": "optic",
+   "unlock": 5,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "shotgun"
+   ],
+   "mods": {
+    "zoom": 1.3,
+    "ads_time": 0.97
+   },
+   "desc": "Open reflex sight, fast to aim.",
+   "price": 700
+  },
+  {
+   "id": "holo",
+   "name": "Holo Sight",
+   "slot": "optic",
+   "unlock": 8,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun"
+   ],
+   "mods": {
+    "zoom": 1.45,
+    "ads_time": 1.03
+   },
+   "desc": "Holographic window, quick target pickup.",
+   "price": 950
+  },
+  {
+   "id": "mro",
+   "name": "MRO Tube Dot",
+   "slot": "optic",
+   "unlock": 11,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun"
+   ],
+   "mods": {
+    "zoom": 1.4,
+    "hip_spread": 0.97
+   },
+   "desc": "Wide-field tube dot.",
+   "price": 1250
+  },
+  {
+   "id": "scope8",
+   "name": "8x Scope",
+   "slot": "optic",
+   "unlock": 12,
+   "classes": [
+    "sniper"
+   ],
+   "mods": {
+    "zoom": 7.0,
+    "ads_time": 1.2
+   },
+   "desc": "High magnification.",
+   "price": 1350
+  },
+  {
+   "id": "prism",
+   "name": "2x Prism",
+   "slot": "optic",
+   "unlock": 14,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr"
+   ],
+   "mods": {
+    "zoom": 2.0,
+    "ads_time": 1.07
+   },
+   "desc": "Compact etched-reticle prism.",
+   "price": 1550
   },
   {
    "id": "acog",
    "name": "3x ACOG",
    "slot": "optic",
-   "unlock": 7,
+   "unlock": 18,
    "classes": [
     "ar",
     "smg",
@@ -551,38 +642,78 @@ const DATA = {
     "ads_time": 1.12,
     "move": 0.99
    },
-   "desc": "Mid-range magnification."
+   "desc": "Battle-proven 3x optic.",
+   "price": 1900
   },
   {
-   "id": "scope8",
-   "name": "8x Scope",
+   "id": "lpvo",
+   "name": "1-6x LPVO",
    "slot": "optic",
-   "unlock": 8,
+   "unlock": 22,
+   "classes": [
+    "ar",
+    "lmg",
+    "dmr"
+   ],
+   "mods": {
+    "zoom": 3.2,
+    "ads_time": 1.15
+   },
+   "desc": "Low-power variable scope.",
+   "price": 2300
+  },
+  {
+   "id": "scope12",
+   "name": "12x Long Range",
+   "slot": "optic",
+   "unlock": 26,
    "classes": [
     "sniper"
    ],
    "mods": {
-    "zoom": 7.0,
-    "ads_time": 1.2
+    "zoom": 10.0,
+    "ads_time": 1.28,
+    "move": 0.98
    },
-   "desc": "Extreme magnification."
+   "desc": "Extreme range glass.",
+   "price": 2650
   },
   {
    "id": "nomuzzle",
-   "name": "No Muzzle",
+   "name": "Factory Muzzle",
    "slot": "muzzle",
    "unlock": 1,
    "classes": [
     "all"
    ],
    "mods": {},
-   "desc": "Bare muzzle."
+   "desc": "Standard muzzle device.",
+   "price": 0
+  },
+  {
+   "id": "flashhider",
+   "name": "3-Prong Flash Hider",
+   "slot": "muzzle",
+   "unlock": 2,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "sniper"
+   ],
+   "mods": {
+    "hip_spread": 0.97,
+    "recoil": 0.97
+   },
+   "desc": "Hides flash, slight control.",
+   "price": 400
   },
   {
    "id": "comp",
    "name": "Compensator",
    "slot": "muzzle",
-   "unlock": 3,
+   "unlock": 4,
    "classes": [
     "ar",
     "smg",
@@ -595,7 +726,8 @@ const DATA = {
     "recoil": 0.85,
     "hip_spread": 1.05
    },
-   "desc": "Less recoil."
+   "desc": "Less muzzle rise.",
+   "price": 600
   },
   {
    "id": "choke",
@@ -610,13 +742,49 @@ const DATA = {
     "ads_spread": 0.7,
     "range": 1.2
    },
-   "desc": "Tighter pellet spread."
+   "desc": "Tighter pellet spread.",
+   "price": 600
+  },
+  {
+   "id": "linear",
+   "name": "Linear Comp",
+   "slot": "muzzle",
+   "unlock": 7,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr"
+   ],
+   "mods": {
+    "recoil": 0.9,
+    "hip_spread": 0.9,
+    "ads_spread": 1.05
+   },
+   "desc": "Pushes blast forward.",
+   "price": 850
+  },
+  {
+   "id": "duckbill",
+   "name": "Duckbill Choke",
+   "slot": "muzzle",
+   "unlock": 9,
+   "classes": [
+    "shotgun"
+   ],
+   "mods": {
+    "hip_spread": 1.1,
+    "range": 1.1,
+    "damage": 1.05
+   },
+   "desc": "Horizontal spread pattern.",
+   "price": 1050
   },
   {
    "id": "suppressor",
    "name": "Suppressor",
    "slot": "muzzle",
-   "unlock": 6,
+   "unlock": 10,
    "classes": [
     "all"
    ],
@@ -626,13 +794,14 @@ const DATA = {
     "max_range": 0.9,
     "recoil": 0.94
    },
-   "desc": "Hidden from radar, bots hear you less."
+   "desc": "Hidden from radar, bots hear you less.",
+   "price": 1150
   },
   {
    "id": "brake",
    "name": "Muzzle Brake",
    "slot": "muzzle",
-   "unlock": 10,
+   "unlock": 13,
    "classes": [
     "ar",
     "lmg",
@@ -643,7 +812,66 @@ const DATA = {
     "recoil": 0.78,
     "ads_time": 1.04
    },
-   "desc": "Big recoil reduction."
+   "desc": "Big recoil reduction.",
+   "price": 1450
+  },
+  {
+   "id": "tacbrake",
+   "name": "Tactical Brake",
+   "slot": "muzzle",
+   "unlock": 19,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "sniper",
+    "pistol"
+   ],
+   "mods": {
+    "recoil": 0.74,
+    "hip_spread": 1.1
+   },
+   "desc": "Aggressive ported brake.",
+   "price": 2000
+  },
+  {
+   "id": "osprey",
+   "name": "Oval Suppressor",
+   "slot": "muzzle",
+   "unlock": 24,
+   "classes": [
+    "smg",
+    "ar",
+    "pistol"
+   ],
+   "mods": {
+    "suppressed": true,
+    "range": 0.9,
+    "ads_time": 0.97
+   },
+   "desc": "Offset oval can, light and quiet.",
+   "price": 2500
+  },
+  {
+   "id": "heavysup",
+   "name": "Heavy Suppressor",
+   "slot": "muzzle",
+   "unlock": 30,
+   "classes": [
+    "ar",
+    "lmg",
+    "dmr",
+    "sniper"
+   ],
+   "mods": {
+    "suppressed": true,
+    "recoil": 0.85,
+    "ads_time": 1.1,
+    "move": 0.97
+   },
+   "desc": "Long can: quiet and stable.",
+   "price": 3050
   },
   {
    "id": "stockbarrel",
@@ -654,13 +882,14 @@ const DATA = {
     "all"
    ],
    "mods": {},
-   "desc": "Factory barrel."
+   "desc": "Factory barrel.",
+   "price": 0
   },
   {
    "id": "longbarrel",
    "name": "Long Barrel",
    "slot": "barrel",
-   "unlock": 4,
+   "unlock": 5,
    "classes": [
     "ar",
     "smg",
@@ -676,13 +905,14 @@ const DATA = {
     "move": 0.98,
     "hip_spread": 0.95
    },
-   "desc": "More range, slower handling."
+   "desc": "More range, slower handling.",
+   "price": 700
   },
   {
    "id": "shortbarrel",
    "name": "Short Barrel",
    "slot": "barrel",
-   "unlock": 8,
+   "unlock": 9,
    "classes": [
     "ar",
     "smg",
@@ -698,13 +928,14 @@ const DATA = {
     "move": 1.03,
     "hip_spread": 0.85
    },
-   "desc": "Fast handling, less range."
+   "desc": "Fast handling, less range.",
+   "price": 1050
   },
   {
    "id": "heavybarrel",
    "name": "Heavy Barrel",
    "slot": "barrel",
-   "unlock": 12,
+   "unlock": 14,
    "classes": [
     "ar",
     "lmg",
@@ -718,7 +949,48 @@ const DATA = {
     "move": 0.96,
     "recoil": 0.95
    },
-   "desc": "More damage, heavy."
+   "desc": "More damage, heavy.",
+   "price": 1550
+  },
+  {
+   "id": "fluted",
+   "name": "Fluted Barrel",
+   "slot": "barrel",
+   "unlock": 20,
+   "classes": [
+    "ar",
+    "lmg",
+    "dmr",
+    "sniper"
+   ],
+   "mods": {
+    "move": 1.02,
+    "recoil": 0.95,
+    "ads_time": 0.96,
+    "range": 0.97
+   },
+   "desc": "Lighter, cools fast.",
+   "price": 2100
+  },
+  {
+   "id": "matchbarrel",
+   "name": "Match Barrel",
+   "slot": "barrel",
+   "unlock": 27,
+   "classes": [
+    "ar",
+    "smg",
+    "dmr",
+    "sniper"
+   ],
+   "mods": {
+    "hip_spread": 0.9,
+    "ads_spread": 0.6,
+    "range": 1.15,
+    "damage": 1.03
+   },
+   "desc": "Precision-cut, very accurate.",
+   "price": 2750
   },
   {
    "id": "nounder",
@@ -729,7 +1001,8 @@ const DATA = {
     "all"
    ],
    "mods": {},
-   "desc": "Nothing mounted."
+   "desc": "Nothing mounted.",
+   "price": 0
   },
   {
    "id": "vgrip",
@@ -747,13 +1020,67 @@ const DATA = {
    "mods": {
     "recoil": 0.87
    },
-   "desc": "Steadier sustained fire."
+   "desc": "Steadier sustained fire.",
+   "price": 400
+  },
+  {
+   "id": "plight",
+   "name": "Pistol Light",
+   "slot": "underbarrel",
+   "unlock": 4,
+   "classes": [
+    "pistol"
+   ],
+   "mods": {
+    "hip_spread": 0.85
+   },
+   "desc": "Rail light, tighter hip fire.",
+   "price": 600
+  },
+  {
+   "id": "stubby",
+   "name": "Stubby Grip",
+   "slot": "underbarrel",
+   "unlock": 6,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "recoil": 0.92,
+    "ads_time": 0.97
+   },
+   "desc": "Short grip, balanced.",
+   "price": 750
+  },
+  {
+   "id": "light",
+   "name": "Weapon Light",
+   "slot": "underbarrel",
+   "unlock": 8,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "hip_spread": 0.9
+   },
+   "desc": "Side-mounted light.",
+   "price": 950
   },
   {
    "id": "agrip",
    "name": "Angled Grip",
    "slot": "underbarrel",
-   "unlock": 5,
+   "unlock": 10,
    "classes": [
     "ar",
     "smg",
@@ -766,13 +1093,14 @@ const DATA = {
     "ads_time": 0.9,
     "recoil": 0.95
    },
-   "desc": "Faster aim down sights."
+   "desc": "Faster aim down sights.",
+   "price": 1150
   },
   {
    "id": "laser",
    "name": "Tactical Laser",
    "slot": "underbarrel",
-   "unlock": 9,
+   "unlock": 12,
    "classes": [
     "ar",
     "smg",
@@ -784,13 +1112,52 @@ const DATA = {
    "mods": {
     "hip_spread": 0.65
    },
-   "desc": "Tighter hip fire."
+   "desc": "Tighter hip fire.",
+   "price": 1350
+  },
+  {
+   "id": "handstop",
+   "name": "Handstop",
+   "slot": "underbarrel",
+   "unlock": 15,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "ads_time": 0.93,
+    "hip_spread": 0.95,
+    "recoil": 0.97
+   },
+   "desc": "C-clamp style control.",
+   "price": 1600
+  },
+  {
+   "id": "grippod",
+   "name": "Grip Pod",
+   "slot": "underbarrel",
+   "unlock": 23,
+   "classes": [
+    "ar",
+    "lmg",
+    "dmr"
+   ],
+   "mods": {
+    "recoil": 0.84,
+    "ads_time": 1.05
+   },
+   "desc": "Grip with hidden bipod legs.",
+   "price": 2400
   },
   {
    "id": "bipod",
    "name": "Bipod",
    "slot": "underbarrel",
-   "unlock": 13,
+   "unlock": 28,
    "classes": [
     "lmg",
     "dmr",
@@ -801,7 +1168,8 @@ const DATA = {
     "ads_time": 1.06,
     "move": 0.96
    },
-   "desc": "Heavy recoil control."
+   "desc": "Heavy recoil control.",
+   "price": 2850
   },
   {
    "id": "stdmag",
@@ -812,13 +1180,30 @@ const DATA = {
     "all"
    ],
    "mods": {},
-   "desc": "Factory magazine."
+   "desc": "Factory magazine.",
+   "price": 0
+  },
+  {
+   "id": "lightmag",
+   "name": "Lightweight Mag",
+   "slot": "magazine",
+   "unlock": 3,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "ads_time": 0.95,
+    "reload": 0.95,
+    "move": 1.01
+   },
+   "desc": "Polymer, quicker handling.",
+   "price": 500
   },
   {
    "id": "extmag",
    "name": "Extended Mag",
    "slot": "magazine",
-   "unlock": 5,
+   "unlock": 7,
    "classes": [
     "all"
    ],
@@ -827,30 +1212,33 @@ const DATA = {
     "reload": 1.15,
     "ads_time": 1.04
    },
-   "desc": "+50% capacity."
+   "desc": "+50% capacity.",
+   "price": 850
   },
   {
    "id": "fastmag",
-   "name": "Fast Mag",
+   "name": "Coupled Mags",
    "slot": "magazine",
-   "unlock": 10,
+   "unlock": 12,
    "classes": [
     "all"
    ],
    "mods": {
     "reload": 0.7
    },
-   "desc": "30% faster reloads."
+   "desc": "Two mags clamped: 30% faster reloads.",
+   "price": 1350
   },
   {
    "id": "drum",
    "name": "Drum Mag",
    "slot": "magazine",
-   "unlock": 14,
+   "unlock": 21,
    "classes": [
     "ar",
     "smg",
-    "lmg"
+    "lmg",
+    "shotgun"
    ],
    "mods": {
     "mag_mult": 2.0,
@@ -858,7 +1246,26 @@ const DATA = {
     "move": 0.95,
     "ads_time": 1.08
    },
-   "desc": "Double capacity, heavy."
+   "desc": "Double capacity, heavy.",
+   "price": 2200
+  },
+  {
+   "id": "quad",
+   "name": "Quad-Stack Mag",
+   "slot": "magazine",
+   "unlock": 33,
+   "classes": [
+    "ar",
+    "smg"
+   ],
+   "mods": {
+    "mag_mult": 2.4,
+    "reload": 1.45,
+    "move": 0.93,
+    "ads_time": 1.1
+   },
+   "desc": "Huge capacity box mag.",
+   "price": 3350
   },
   {
    "id": "stdstock",
@@ -869,11 +1276,12 @@ const DATA = {
     "all"
    ],
    "mods": {},
-   "desc": "Factory stock."
+   "desc": "Factory stock.",
+   "price": 0
   },
   {
    "id": "lightstock",
-   "name": "Light Stock",
+   "name": "Skeleton Stock",
    "slot": "stock",
    "unlock": 6,
    "classes": [
@@ -889,11 +1297,12 @@ const DATA = {
     "ads_time": 0.92,
     "recoil": 1.08
    },
-   "desc": "Move and aim faster."
+   "desc": "Move and aim faster.",
+   "price": 750
   },
   {
    "id": "heavystock",
-   "name": "Heavy Stock",
+   "name": "Fixed Rifle Stock",
    "slot": "stock",
    "unlock": 11,
    "classes": [
@@ -909,11 +1318,189 @@ const DATA = {
     "ads_time": 1.07,
     "move": 0.98
    },
-   "desc": "Less recoil, slower."
+   "desc": "Less recoil, slower.",
+   "price": 1250
+  },
+  {
+   "id": "precision",
+   "name": "Precision Stock",
+   "slot": "stock",
+   "unlock": 17,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "recoil": 0.82,
+    "ads_time": 1.09,
+    "move": 0.97
+   },
+   "desc": "Adjustable cheek riser.",
+   "price": 1800
+  },
+  {
+   "id": "tactical",
+   "name": "Tactical Stock",
+   "slot": "stock",
+   "unlock": 25,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "recoil": 0.9,
+    "ads_time": 0.95
+   },
+   "desc": "Balanced all-rounder.",
+   "price": 2600
+  },
+  {
+   "id": "nostock",
+   "name": "No Stock",
+   "slot": "stock",
+   "unlock": 35,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "move": 1.08,
+    "ads_time": 0.82,
+    "recoil": 1.35,
+    "hip_spread": 0.9
+   },
+   "desc": "Stripped for speed.",
+   "price": 3500
+  },
+  {
+   "id": "fmj",
+   "name": "FMJ",
+   "slot": "ammo",
+   "unlock": 1,
+   "classes": [
+    "all"
+   ],
+   "mods": {},
+   "desc": "Standard ball ammo.",
+   "price": 0
+  },
+  {
+   "id": "hollow",
+   "name": "Hollow Point",
+   "slot": "ammo",
+   "unlock": 6,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "pistol",
+    "shotgun"
+   ],
+   "mods": {
+    "damage": 1.1,
+    "max_range": 0.85
+   },
+   "desc": "More damage up close.",
+   "price": 750
+  },
+  {
+   "id": "slug",
+   "name": "Slug Rounds",
+   "slot": "ammo",
+   "unlock": 10,
+   "classes": [
+    "shotgun"
+   ],
+   "mods": {
+    "set_pellets": 1,
+    "damage": 5.0,
+    "min_damage": 6.0,
+    "range": 3.5,
+    "max_range": 3.0,
+    "hip_spread": 0.5,
+    "ads_spread": 0.1
+   },
+   "desc": "Single heavy slug.",
+   "price": 1150
+  },
+  {
+   "id": "subsonic",
+   "name": "Subsonic",
+   "slot": "ammo",
+   "unlock": 13,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "range": 0.9,
+    "recoil": 0.9
+   },
+   "desc": "Softer recoil, pairs with suppressors.",
+   "price": 1450
+  },
+  {
+   "id": "ap",
+   "name": "Armor Piercing",
+   "slot": "ammo",
+   "unlock": 16,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "min_damage": 1.25,
+    "damage": 1.02,
+    "recoil": 1.05
+   },
+   "desc": "Keeps damage at range.",
+   "price": 1700
+  },
+  {
+   "id": "incendiary",
+   "name": "Incendiary",
+   "slot": "ammo",
+   "unlock": 29,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "damage": 1.06,
+    "min_damage": 1.1
+   },
+   "desc": "Burning rounds.",
+   "price": 2950
+  },
+  {
+   "id": "matchammo",
+   "name": "Match Grade",
+   "slot": "ammo",
+   "unlock": 37,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "hip_spread": 0.9,
+    "ads_spread": 0.7,
+    "range": 1.1
+   },
+   "desc": "Precision loads.",
+   "price": 3700
   },
   {
    "id": "fin_black",
-   "name": "Black Finish",
+   "name": "Black",
    "slot": "finish",
    "unlock": 1,
    "classes": [
@@ -922,59 +1509,162 @@ const DATA = {
    "mods": {
     "color": "#232427"
    },
-   "desc": "Default finish."
+   "desc": "Default finish.",
+   "price": 0
   },
   {
    "id": "fin_tan",
    "name": "Desert Tan",
    "slot": "finish",
-   "unlock": 5,
+   "unlock": 4,
    "classes": [
     "all"
    ],
    "mods": {
     "color": "#8a7550"
    },
-   "desc": "Gun finish."
+   "desc": "Gun finish.",
+   "price": 850
   },
   {
    "id": "fin_olive",
    "name": "Olive Drab",
    "slot": "finish",
-   "unlock": 8,
+   "unlock": 7,
    "classes": [
     "all"
    ],
    "mods": {
     "color": "#4c5a3a"
    },
-   "desc": "Gun finish."
+   "desc": "Gun finish.",
+   "price": 1300
   },
   {
    "id": "fin_urban",
    "name": "Urban Grey",
    "slot": "finish",
-   "unlock": 12,
+   "unlock": 10,
    "classes": [
     "all"
    ],
    "mods": {
     "color": "#6f747a"
    },
-   "desc": "Gun finish."
+   "desc": "Gun finish.",
+   "price": 1700
+  },
+  {
+   "id": "fin_woodland",
+   "name": "Woodland",
+   "slot": "finish",
+   "unlock": 14,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "color": "#5d6a3e"
+   },
+   "desc": "Gun finish.",
+   "price": 2250
+  },
+  {
+   "id": "fin_arctic",
+   "name": "Arctic White",
+   "slot": "finish",
+   "unlock": 18,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "color": "#d5d9dc"
+   },
+   "desc": "Gun finish.",
+   "price": 2800
+  },
+  {
+   "id": "fin_crimson",
+   "name": "Crimson",
+   "slot": "finish",
+   "unlock": 22,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "color": "#7a1f1f"
+   },
+   "desc": "Gun finish.",
+   "price": 3400
+  },
+  {
+   "id": "fin_carbon",
+   "name": "Carbon",
+   "slot": "finish",
+   "unlock": 26,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "color": "#2e3238"
+   },
+   "desc": "Gun finish.",
+   "price": 3950
+  },
+  {
+   "id": "fin_cobalt",
+   "name": "Cobalt",
+   "slot": "finish",
+   "unlock": 30,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "color": "#2a4a7a"
+   },
+   "desc": "Gun finish.",
+   "price": 4500
+  },
+  {
+   "id": "fin_damascus",
+   "name": "Damascus Steel",
+   "slot": "finish",
+   "unlock": 34,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "color": "#8d9298"
+   },
+   "desc": "Gun finish.",
+   "price": 5050
+  },
+  {
+   "id": "fin_obsidian",
+   "name": "Obsidian",
+   "slot": "finish",
+   "unlock": 38,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "color": "#0d0d10"
+   },
+   "desc": "Gun finish.",
+   "price": 5600
   },
   {
    "id": "fin_gold",
    "name": "Gold Mastery",
    "slot": "finish",
-   "unlock": 15,
+   "unlock": 40,
    "classes": [
     "all"
    ],
    "mods": {
     "color": "#d4ab4a"
    },
-   "desc": "Max level reward."
+   "desc": "Max level reward.",
+   "price": 5900
   }
  ],
  "bot_names": [

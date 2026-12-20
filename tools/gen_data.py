@@ -6,8 +6,8 @@ import json, os, sys
 PROJ = sys.argv[1]
 PACK = sys.argv[2]
 
-PRI_SLOTS = ["optic", "muzzle", "barrel", "underbarrel", "magazine", "stock", "finish"]
-SEC_SLOTS = ["optic", "muzzle", "magazine", "finish"]
+PRI_SLOTS = ["optic", "muzzle", "barrel", "underbarrel", "magazine", "stock", "ammo", "finish"]
+SEC_SLOTS = ["optic", "muzzle", "underbarrel", "magazine", "ammo", "finish"]
 
 def w(id, name, slot, cls, unlock, damage, min_damage, rng, max_range, rpm, auto, mag, reserve, reload,
       hip, ads, recoil, ads_time, move, zoom, sound, pellets=1, headshot=1.5):
@@ -37,48 +37,94 @@ WEAPONS = [
 ALL = ["all"]
 LONG = ["ar", "smg", "lmg", "dmr", "shotgun", "sniper"]
 
+def price(unlock, slot):
+    if unlock <= 1: return 0
+    if slot == "finish": return int(round((300 + unlock * 140) / 50.0) * 50)
+    return int(round((200 + unlock * 95) / 50.0) * 50)
+
 def a(id, name, slot, unlock, classes, mods, desc):
-    return dict(id=id, name=name, slot=slot, unlock=unlock, classes=classes, mods=mods, desc=desc)
+    return dict(id=id, name=name, slot=slot, unlock=unlock, classes=classes, mods=mods, desc=desc, price=price(unlock, slot))
 
+RIFLES = ["ar", "smg", "lmg", "dmr"]
+NO_PISTOL = ["ar", "smg", "lmg", "dmr", "shotgun", "sniper"]
 ATTACHMENTS = [
+    # ---------------- optics
     a("iron", "Factory Sights", "optic", 1, ALL, {}, "Standard sights."),
-    a("reddot", "Red Dot", "optic", 2, ["ar", "smg", "lmg", "dmr", "shotgun", "pistol"], {"zoom": 1.35}, "Clean dot, light zoom."),
-    a("holo", "Holo Sight", "optic", 4, ["ar", "smg", "lmg", "dmr", "shotgun"], {"zoom": 1.45, "ads_time": 1.03}, "Wide window, quick target pickup."),
-    a("scope4", "4x Scope", "optic", 3, ["dmr", "sniper"], {"zoom": 4.0, "ads_time": 1.12}, "Long range magnified optic."),
-    a("acog", "3x ACOG", "optic", 7, ["ar", "smg", "lmg", "dmr"], {"zoom": 2.5, "ads_time": 1.12, "move": 0.99}, "Mid-range magnification."),
-    a("scope8", "8x Scope", "optic", 8, ["sniper"], {"zoom": 7.0, "ads_time": 1.2}, "Extreme magnification."),
-
-    a("nomuzzle", "No Muzzle", "muzzle", 1, ALL, {}, "Bare muzzle."),
-    a("comp", "Compensator", "muzzle", 3, ["ar", "smg", "lmg", "dmr", "sniper", "pistol"], {"recoil": 0.85, "hip_spread": 1.05}, "Less recoil."),
+    a("reddot", "Micro Red Dot", "optic", 2, RIFLES + ["shotgun", "pistol"], {"zoom": 1.35}, "Tiny tube dot, clear sight picture."),
+    a("scope4", "4x Scope", "optic", 3, ["dmr", "sniper"], {"zoom": 4.0, "ads_time": 1.12}, "Classic 4x hunting-style scope."),
+    a("kobra", "Kobra Reflex", "optic", 5, ["ar", "smg", "lmg", "shotgun"], {"zoom": 1.3, "ads_time": 0.97}, "Open reflex sight, fast to aim."),
+    a("holo", "Holo Sight", "optic", 8, RIFLES + ["shotgun"], {"zoom": 1.45, "ads_time": 1.03}, "Holographic window, quick target pickup."),
+    a("mro", "MRO Tube Dot", "optic", 11, RIFLES + ["shotgun"], {"zoom": 1.4, "hip_spread": 0.97}, "Wide-field tube dot."),
+    a("scope8", "8x Scope", "optic", 12, ["sniper"], {"zoom": 7.0, "ads_time": 1.2}, "High magnification."),
+    a("prism", "2x Prism", "optic", 14, RIFLES, {"zoom": 2.0, "ads_time": 1.07}, "Compact etched-reticle prism."),
+    a("acog", "3x ACOG", "optic", 18, RIFLES, {"zoom": 2.5, "ads_time": 1.12, "move": 0.99}, "Battle-proven 3x optic."),
+    a("lpvo", "1-6x LPVO", "optic", 22, ["ar", "lmg", "dmr"], {"zoom": 3.2, "ads_time": 1.15}, "Low-power variable scope."),
+    a("scope12", "12x Long Range", "optic", 26, ["sniper"], {"zoom": 10.0, "ads_time": 1.28, "move": 0.98}, "Extreme range glass."),
+    # ---------------- muzzles
+    a("nomuzzle", "Factory Muzzle", "muzzle", 1, ALL, {}, "Standard muzzle device."),
+    a("flashhider", "3-Prong Flash Hider", "muzzle", 2, RIFLES + ["sniper"], {"hip_spread": 0.97, "recoil": 0.97}, "Hides flash, slight control."),
+    a("comp", "Compensator", "muzzle", 4, RIFLES + ["sniper", "pistol"], {"recoil": 0.85, "hip_spread": 1.05}, "Less muzzle rise."),
     a("choke", "Full Choke", "muzzle", 4, ["shotgun"], {"hip_spread": 0.7, "ads_spread": 0.7, "range": 1.2}, "Tighter pellet spread."),
-    a("suppressor", "Suppressor", "muzzle", 6, ALL, {"suppressed": True, "range": 0.85, "max_range": 0.9, "recoil": 0.94}, "Hidden from radar, bots hear you less."),
-    a("brake", "Muzzle Brake", "muzzle", 10, ["ar", "lmg", "dmr", "sniper"], {"recoil": 0.78, "ads_time": 1.04}, "Big recoil reduction."),
-
+    a("linear", "Linear Comp", "muzzle", 7, RIFLES, {"recoil": 0.9, "hip_spread": 0.9, "ads_spread": 1.05}, "Pushes blast forward."),
+    a("duckbill", "Duckbill Choke", "muzzle", 9, ["shotgun"], {"hip_spread": 1.1, "range": 1.1, "damage": 1.05}, "Horizontal spread pattern."),
+    a("suppressor", "Suppressor", "muzzle", 10, ALL, {"suppressed": True, "range": 0.85, "max_range": 0.9, "recoil": 0.94}, "Hidden from radar, bots hear you less."),
+    a("brake", "Muzzle Brake", "muzzle", 13, ["ar", "lmg", "dmr", "sniper"], {"recoil": 0.78, "ads_time": 1.04}, "Big recoil reduction."),
+    a("tacbrake", "Tactical Brake", "muzzle", 19, RIFLES + ["sniper", "pistol"], {"recoil": 0.74, "hip_spread": 1.1}, "Aggressive ported brake."),
+    a("osprey", "Oval Suppressor", "muzzle", 24, ["smg", "ar", "pistol"], {"suppressed": True, "range": 0.9, "ads_time": 0.97}, "Offset oval can, light and quiet."),
+    a("heavysup", "Heavy Suppressor", "muzzle", 30, ["ar", "lmg", "dmr", "sniper"], {"suppressed": True, "recoil": 0.85, "ads_time": 1.1, "move": 0.97}, "Long can: quiet and stable."),
+    # ---------------- barrels
     a("stockbarrel", "Standard Barrel", "barrel", 1, ALL, {}, "Factory barrel."),
-    a("longbarrel", "Long Barrel", "barrel", 4, LONG, {"range": 1.25, "max_range": 1.2, "ads_time": 1.08, "move": 0.98, "hip_spread": 0.95}, "More range, slower handling."),
-    a("shortbarrel", "Short Barrel", "barrel", 8, LONG, {"range": 0.85, "max_range": 0.9, "ads_time": 0.86, "move": 1.03, "hip_spread": 0.85}, "Fast handling, less range."),
-    a("heavybarrel", "Heavy Barrel", "barrel", 12, ["ar", "lmg", "dmr", "sniper"], {"damage": 1.08, "min_damage": 1.08, "ads_time": 1.1, "move": 0.96, "recoil": 0.95}, "More damage, heavy."),
-
+    a("longbarrel", "Long Barrel", "barrel", 5, LONG, {"range": 1.25, "max_range": 1.2, "ads_time": 1.08, "move": 0.98, "hip_spread": 0.95}, "More range, slower handling."),
+    a("shortbarrel", "Short Barrel", "barrel", 9, LONG, {"range": 0.85, "max_range": 0.9, "ads_time": 0.86, "move": 1.03, "hip_spread": 0.85}, "Fast handling, less range."),
+    a("heavybarrel", "Heavy Barrel", "barrel", 14, ["ar", "lmg", "dmr", "sniper"], {"damage": 1.08, "min_damage": 1.08, "ads_time": 1.1, "move": 0.96, "recoil": 0.95}, "More damage, heavy."),
+    a("fluted", "Fluted Barrel", "barrel", 20, ["ar", "lmg", "dmr", "sniper"], {"move": 1.02, "recoil": 0.95, "ads_time": 0.96, "range": 0.97}, "Lighter, cools fast."),
+    a("matchbarrel", "Match Barrel", "barrel", 27, ["ar", "smg", "dmr", "sniper"], {"hip_spread": 0.9, "ads_spread": 0.6, "range": 1.15, "damage": 1.03}, "Precision-cut, very accurate."),
+    # ---------------- underbarrel
     a("nounder", "No Underbarrel", "underbarrel", 1, ALL, {}, "Nothing mounted."),
     a("vgrip", "Vertical Grip", "underbarrel", 2, LONG, {"recoil": 0.87}, "Steadier sustained fire."),
-    a("agrip", "Angled Grip", "underbarrel", 5, LONG, {"ads_time": 0.9, "recoil": 0.95}, "Faster aim down sights."),
-    a("laser", "Tactical Laser", "underbarrel", 9, LONG, {"hip_spread": 0.65}, "Tighter hip fire."),
-    a("bipod", "Bipod", "underbarrel", 13, ["lmg", "dmr", "sniper"], {"recoil": 0.78, "ads_time": 1.06, "move": 0.96}, "Heavy recoil control."),
-
+    a("plight", "Pistol Light", "underbarrel", 4, ["pistol"], {"hip_spread": 0.85}, "Rail light, tighter hip fire."),
+    a("stubby", "Stubby Grip", "underbarrel", 6, LONG, {"recoil": 0.92, "ads_time": 0.97}, "Short grip, balanced."),
+    a("light", "Weapon Light", "underbarrel", 8, LONG, {"hip_spread": 0.9}, "Side-mounted light."),
+    a("agrip", "Angled Grip", "underbarrel", 10, LONG, {"ads_time": 0.9, "recoil": 0.95}, "Faster aim down sights."),
+    a("laser", "Tactical Laser", "underbarrel", 12, LONG, {"hip_spread": 0.65}, "Tighter hip fire."),
+    a("handstop", "Handstop", "underbarrel", 15, LONG, {"ads_time": 0.93, "hip_spread": 0.95, "recoil": 0.97}, "C-clamp style control."),
+    a("grippod", "Grip Pod", "underbarrel", 23, ["ar", "lmg", "dmr"], {"recoil": 0.84, "ads_time": 1.05}, "Grip with hidden bipod legs."),
+    a("bipod", "Bipod", "underbarrel", 28, ["lmg", "dmr", "sniper"], {"recoil": 0.78, "ads_time": 1.06, "move": 0.96}, "Heavy recoil control."),
+    # ---------------- magazines
     a("stdmag", "Standard Mag", "magazine", 1, ALL, {}, "Factory magazine."),
-    a("extmag", "Extended Mag", "magazine", 5, ALL, {"mag_mult": 1.5, "reload": 1.15, "ads_time": 1.04}, "+50% capacity."),
-    a("fastmag", "Fast Mag", "magazine", 10, ALL, {"reload": 0.7}, "30% faster reloads."),
-    a("drum", "Drum Mag", "magazine", 14, ["ar", "smg", "lmg"], {"mag_mult": 2.0, "reload": 1.35, "move": 0.95, "ads_time": 1.08}, "Double capacity, heavy."),
-
+    a("lightmag", "Lightweight Mag", "magazine", 3, ALL, {"ads_time": 0.95, "reload": 0.95, "move": 1.01}, "Polymer, quicker handling."),
+    a("extmag", "Extended Mag", "magazine", 7, ALL, {"mag_mult": 1.5, "reload": 1.15, "ads_time": 1.04}, "+50% capacity."),
+    a("fastmag", "Coupled Mags", "magazine", 12, ALL, {"reload": 0.7}, "Two mags clamped: 30% faster reloads."),
+    a("drum", "Drum Mag", "magazine", 21, ["ar", "smg", "lmg", "shotgun"], {"mag_mult": 2.0, "reload": 1.35, "move": 0.95, "ads_time": 1.08}, "Double capacity, heavy."),
+    a("quad", "Quad-Stack Mag", "magazine", 33, ["ar", "smg"], {"mag_mult": 2.4, "reload": 1.45, "move": 0.93, "ads_time": 1.1}, "Huge capacity box mag."),
+    # ---------------- stocks
     a("stdstock", "Standard Stock", "stock", 1, ALL, {}, "Factory stock."),
-    a("lightstock", "Light Stock", "stock", 6, LONG, {"move": 1.04, "ads_time": 0.92, "recoil": 1.08}, "Move and aim faster."),
-    a("heavystock", "Heavy Stock", "stock", 11, LONG, {"recoil": 0.85, "ads_time": 1.07, "move": 0.98}, "Less recoil, slower."),
-
-    a("fin_black", "Black Finish", "finish", 1, ALL, {"color": "#232427"}, "Default finish."),
-    a("fin_tan", "Desert Tan", "finish", 5, ALL, {"color": "#8a7550"}, "Gun finish."),
-    a("fin_olive", "Olive Drab", "finish", 8, ALL, {"color": "#4c5a3a"}, "Gun finish."),
-    a("fin_urban", "Urban Grey", "finish", 12, ALL, {"color": "#6f747a"}, "Gun finish."),
-    a("fin_gold", "Gold Mastery", "finish", 15, ALL, {"color": "#d4ab4a"}, "Max level reward."),
+    a("lightstock", "Skeleton Stock", "stock", 6, LONG, {"move": 1.04, "ads_time": 0.92, "recoil": 1.08}, "Move and aim faster."),
+    a("heavystock", "Fixed Rifle Stock", "stock", 11, LONG, {"recoil": 0.85, "ads_time": 1.07, "move": 0.98}, "Less recoil, slower."),
+    a("precision", "Precision Stock", "stock", 17, LONG, {"recoil": 0.82, "ads_time": 1.09, "move": 0.97}, "Adjustable cheek riser."),
+    a("tactical", "Tactical Stock", "stock", 25, LONG, {"recoil": 0.9, "ads_time": 0.95}, "Balanced all-rounder."),
+    a("nostock", "No Stock", "stock", 35, LONG, {"move": 1.08, "ads_time": 0.82, "recoil": 1.35, "hip_spread": 0.9}, "Stripped for speed."),
+    # ---------------- ammo
+    a("fmj", "FMJ", "ammo", 1, ALL, {}, "Standard ball ammo."),
+    a("hollow", "Hollow Point", "ammo", 6, ["ar", "smg", "lmg", "dmr", "pistol", "shotgun"], {"damage": 1.1, "max_range": 0.85}, "More damage up close."),
+    a("slug", "Slug Rounds", "ammo", 10, ["shotgun"], {"set_pellets": 1, "damage": 5.0, "min_damage": 6.0, "range": 3.5, "max_range": 3.0, "hip_spread": 0.5, "ads_spread": 0.1}, "Single heavy slug."),
+    a("subsonic", "Subsonic", "ammo", 13, ALL, {"range": 0.9, "recoil": 0.9}, "Softer recoil, pairs with suppressors."),
+    a("ap", "Armor Piercing", "ammo", 16, ALL, {"min_damage": 1.25, "damage": 1.02, "recoil": 1.05}, "Keeps damage at range."),
+    a("incendiary", "Incendiary", "ammo", 29, ALL, {"damage": 1.06, "min_damage": 1.1}, "Burning rounds."),
+    a("matchammo", "Match Grade", "ammo", 37, ALL, {"hip_spread": 0.9, "ads_spread": 0.7, "range": 1.1}, "Precision loads."),
+    # ---------------- finishes
+    a("fin_black", "Black", "finish", 1, ALL, {"color": "#232427"}, "Default finish."),
+    a("fin_tan", "Desert Tan", "finish", 4, ALL, {"color": "#8a7550"}, "Gun finish."),
+    a("fin_olive", "Olive Drab", "finish", 7, ALL, {"color": "#4c5a3a"}, "Gun finish."),
+    a("fin_urban", "Urban Grey", "finish", 10, ALL, {"color": "#6f747a"}, "Gun finish."),
+    a("fin_woodland", "Woodland", "finish", 14, ALL, {"color": "#5d6a3e"}, "Gun finish."),
+    a("fin_arctic", "Arctic White", "finish", 18, ALL, {"color": "#d5d9dc"}, "Gun finish."),
+    a("fin_crimson", "Crimson", "finish", 22, ALL, {"color": "#7a1f1f"}, "Gun finish."),
+    a("fin_carbon", "Carbon", "finish", 26, ALL, {"color": "#2e3238"}, "Gun finish."),
+    a("fin_cobalt", "Cobalt", "finish", 30, ALL, {"color": "#2a4a7a"}, "Gun finish."),
+    a("fin_damascus", "Damascus Steel", "finish", 34, ALL, {"color": "#8d9298"}, "Gun finish."),
+    a("fin_obsidian", "Obsidian", "finish", 38, ALL, {"color": "#0d0d10"}, "Gun finish."),
+    a("fin_gold", "Gold Mastery", "finish", 40, ALL, {"color": "#d4ab4a"}, "Max level reward."),
 ]
 
 BOT_NAMES = """Ace Viper Ghost Reaper Hawk Bishop Rook Raven Wolf Cobra Falcon Mako Dagger Saber Hammer Anvil Blaze Frost Stone

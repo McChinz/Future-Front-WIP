@@ -7,10 +7,11 @@ from gunsmith import extrude_z, octagon, side_x, rounded, RAIL_H, flip_sight_fro
 
 def barrels(g, muzzle_std, r, z_start, mat="steel", heavy_r=None, long_add=0.08, short_sub=0.05, profile_extra=None):
     for name, mz, rr in [("barrel_std", muzzle_std, r), ("barrel_long", muzzle_std - long_add, r),
-                         ("barrel_short", muzzle_std + short_sub, r), ("barrel_heavy", muzzle_std, heavy_r or r * 1.3)]:
+                         ("barrel_short", muzzle_std + short_sub, r), ("barrel_heavy", muzzle_std, heavy_r or r * 1.3),
+                         ("barrel_fluted", muzzle_std - 0.02, r * 1.18), ("barrel_match", muzzle_std - long_add * 1.1, r * 1.06)]:
         b = Mesh()
         lathe([(mz, rr * 0.8), (mz + 0.003, rr), (z_start, rr)], mat, 24, 0, 0, b)
-        if name == "barrel_heavy":
+        if name in ("barrel_heavy", "barrel_fluted"):
             for k in range(6):
                 a = k * math.pi / 3
                 box(math.cos(a) * rr * 0.98, math.sin(a) * rr * 0.98, (mz + z_start) / 2, 0.0025, 0.0025, abs(mz - z_start) * 0.6, "dark", 0.0, b)
@@ -69,6 +70,7 @@ def box_mag(mesh, z_front, z_back, y_top, drop, width, xoff=0.0, mat="polymer", 
 def mags_from(g, fn):
     m = Mesh(); fn(m, 1.0, 0.0); g["mag_std"] = m
     m = Mesh(); fn(m, 1.55, 0.0); g["mag_ext"] = m
+    m = Mesh(); fn(m, 2.1, 0.0); g["mag_quad"] = m
     m = Mesh(); fn(m, 1.0, 0.0); fn(m, 1.0, 0.026); box(0.013, -0.12, g.get("_magz", -0.06), 0.006, 0.03, 0.05, "steel", 0.001, m); g["mag_fast"] = m
 
 
@@ -98,6 +100,17 @@ def build_ak(rpk=False):
     box(W + 0.002, -0.020, -0.040, 0.003, 0.012, 0.010, "steel", 0.0006, b)
     box(-W - 0.0008, -0.012, 0.0, 0.0012, 0.006, 0.12, "finish", 0.0003, b)            # side rail (dovetail)
     trigger(b, 0.010, -0.040, 0.062)
+    for sx in (1, -1):   # rivets on the trunnions
+        for (z, y) in [(-0.150, -0.010), (-0.150, -0.028), (-0.135, -0.028), (0.075, -0.012), (0.075, -0.030), (0.060, -0.030), (-0.040, -0.034)]:
+            cyl_axis((sx * W, y, z), (sx * (W + 0.0012), y, z), 0.0018, "steel", 8, b)
+    box(0, -0.046, -0.028, 0.010, 0.012, 0.010, "steel", 0.001, b)                       # mag release paddle
+    box(0, 0.013, 0.080, 0.026, 0.006, 0.012, "steel", 0.001, b)                         # rear trunnion top / dust cover latch
+    cyl_axis((0.0, -0.016, -0.30 if not rpk else -0.34), (0.0, -0.016, -0.60 if not rpk else -0.69), 0.0028, "steel", 8, b)  # cleaning rod
+    box(0, -0.018, -0.56 if not rpk else -0.65, 0.008, 0.008, 0.016, "steel", 0.0008, b)  # bayonet lug
+    for k in range(4):
+        lathe([(-0.40 - k * 0.02, 0.0087), (-0.395 - k * 0.02, 0.0087)], "dark", 12, 0, 0.026, Mesh())
+    for sx in (1, -1):
+        box(sx * 0.0124, 0.0, 0.085, 0.002, 0.010, 0.010, "steel", 0.0006, b)            # sling loop base
     # grip (plum)
     P = [(0.030, -0.040), (0.068, -0.040), (0.098, -0.130), (0.092, -0.142), (0.064, -0.142), (0.040, -0.060)]
     side_x(b, rounded(P, 0.008, 3), 0.0135, "plum", 0.003, 35)
@@ -164,6 +177,11 @@ def build_scarh():
         picatinny(-0.33, -0.20, 0.010, sx * 0.0145, "finish", b, nm)
     picatinny(-0.33, -0.19, -0.005, 0, "finish", b, "bottom")
     box(-0.017, 0.014, -0.06, 0.008, 0.008, 0.020, "steel", 0.001, b)                     # charging handle (left)
+    box(-0.0185, 0.014, -0.06, 0.004, 0.016, 0.010, "polymer", 0.001, b)
+    box(0.0138, -0.03, 0.06, 0.003, 0.005, 0.016, "steel", 0.0006, b)                      # ambi selector
+    box(-0.0138, -0.03, 0.06, 0.003, 0.005, 0.016, "steel", 0.0006, b)
+    box(0, -0.008, -0.345, 0.022, 0.026, 0.026, "finish", 0.002, b)                         # gas block
+    box(0.0, 0.0, -0.33, 0.032, 0.012, 0.008, "finish", 0.001, b)
     box(0.0148, 0.010, -0.02, 0.001, 0.016, 0.06, "dark", 0.0, b)                       # ejection port
     # lower (polymer)
     P = [(0.105, -0.012), (-0.150, -0.012), (-0.152, -0.072), (-0.090, -0.072), (-0.086, -0.050), (0.0, -0.050), (0.060, -0.044), (0.105, -0.030)]
@@ -358,6 +376,11 @@ def build_m870():
     side_x(b, rounded([(0.06, -0.035), (0.06, 0.022), (0.03, 0.030), (-0.16, 0.030), (-0.16, -0.035)], 0.004, 2), 0.0175, "steel", 0.002)
     box(0.0178, 0.004, -0.06, 0.001, 0.022, 0.07, "dark", 0.0, b)                              # ejection port
     trigger(b, -0.005, -0.035, 0.06)
+    box(-0.020, 0.0, -0.06, 0.006, 0.034, 0.11, "polymer", 0.002, b)                             # side saddle
+    for k in range(5):
+        cyl_axis((-0.023, 0.016, -0.105 + k * 0.022), (-0.023, -0.016, -0.105 + k * 0.022), 0.0098, "plum", 12, b)
+        cyl_axis((-0.023, 0.016, -0.105 + k * 0.022), (-0.023, 0.020, -0.105 + k * 0.022), 0.0102, "brass", 12, b)
+    box(0, -0.034, 0.040, 0.020, 0.004, 0.006, "steel", 0.0006, b)                               # cross-bolt safety
     lathe([(-0.56, 0.0125), (-0.16, 0.0125)], "steel", 20, 0, -0.033, b)                       # mag tube
     lathe([(-0.575, 0.013), (-0.56, 0.013)], "steel", 16, 0, -0.033, b)
     # pump forend (ribbed)
@@ -427,6 +450,19 @@ def build_pistol(kind):
         side_x(frame, P, 0.0125, "finish", 0.002)
         side_x(frame, rounded([(0.060, -0.032), (0.098, -0.032), (0.116, -0.115), (0.082, -0.118)], 0.006, 3), 0.0135, "wood", 0.0015)
         cyl_axis((-0.009, 0.006, 0.108), (0.009, 0.006, 0.108), 0.005, "steel", 12, frame)  # hammer
+        side_x(frame, rounded([(0.098, -0.016), (0.118, -0.012), (0.126, -0.020), (0.112, -0.050), (0.100, -0.046)], 0.004, 2), 0.0105, "finish", 0.0012)  # grip safety / beavertail
+        box(-0.0125, -0.004, 0.084, 0.003, 0.005, 0.020, "steel", 0.0006, frame)            # thumb safety
+        box(-0.0123, -0.010, 0.010, 0.0025, 0.006, 0.030, "steel", 0.0006, frame)           # slide stop
+        cyl_axis((-0.0128, -0.012, -0.004), (-0.0108, -0.012, -0.004), 0.0035, "steel", 10, frame)
+        lathe([(L1 - 0.002, 0.0075), (L1 + 0.006, 0.0075)], "steel", 16, 0, 0.002, slide)    # barrel bushing
+        for (z, y) in [(0.066, -0.040), (0.105, -0.108)]:
+            for sx in (1, -1):
+                cyl_axis((sx * 0.0135, y, z), (sx * 0.0145, y, z), 0.0022, "steel", 8, frame)  # grip screws
+        for k in range(9):   # checkering on the grips (follows the grip rake)
+            y = -0.050 - k * 0.0068
+            z = 0.080 + (-0.032 - y) * 0.235
+            for sx in (1, -1):
+                box(sx * 0.0137, y, z, 0.0006, 0.0011, 0.020, "dark", 0.0, frame)
         trigger(frame, 0.032, -0.020, 0.05)
         grip_bottom, grip_z = -0.135, 0.10
         mz = L1 - 0.003
@@ -445,6 +481,14 @@ def build_pistol(kind):
              (0.064, -0.08), (0.056, -0.066), (0.050, -0.045)]
         side_x(frame, rounded(P, 0.005, 2), 0.0145, "polymer", 0.0025, 30)
         trigger(frame, 0.026, -0.026, 0.05)
+        box(0, -0.034, 0.024, 0.0012, 0.008, 0.002, "polymer", 0.0002, frame)               # trigger safety blade
+        for sx in (1, -1):   # stippled grip panels
+            side_x(frame, rounded([(0.050, -0.040), (0.088, -0.040), (0.112, -0.115), (0.080, -0.120)], 0.005, 2), 0.0007, "rubber", 0.0003, x0=sx * 0.0145 - 0.0003)
+        box(-0.0130, -0.010, 0.020, 0.0025, 0.004, 0.012, "steel", 0.0005, frame)            # slide stop lever
+        box(0, -0.012, -0.005, 0.0272, 0.004, 0.006, "steel", 0.0005, frame)                 # takedown lever
+        box(0.0146, -0.034, 0.050, 0.0025, 0.008, 0.008, "polymer", 0.0005, frame)           # mag release
+        for i in range(5): box(0.0, 0.007, L1 + 0.018 + i * 0.004, 2 * sw + 0.0004, 0.014, 0.0014, "dark", 0.0, slide)   # front serrations
+        box(0.0133, 0.012, 0.022, 0.001, 0.004, 0.010, "steel", 0.0002, slide)               # extractor
         grip_bottom, grip_z = -0.132, 0.095
         mz = L1 - 0.002
         sight_h = top + 0.006
@@ -462,6 +506,14 @@ def build_pistol(kind):
         side_x(frame, rounded(P, 0.006, 3), 0.0165, "polymer", 0.003, 30)
         trigger(frame, 0.032, -0.028, 0.055)
         cyl_axis((-0.009, 0.006, 0.118), (0.009, 0.006, 0.118), 0.006, "steel", 12, frame)
+        box(-0.0158, 0.004, 0.095, 0.003, 0.008, 0.018, "steel", 0.0008, slide)              # ambi safety
+        box(0.0158, 0.004, 0.095, 0.003, 0.008, 0.018, "steel", 0.0008, slide)
+        box(-0.0145, -0.016, 0.02, 0.003, 0.008, 0.016, "steel", 0.0006, frame)              # slide release
+        for k in range(8):
+            y = -0.045 - k * 0.010
+            z = 0.086 + (-0.030 - y) * 0.29
+            for sx in (1, -1):
+                box(sx * 0.0166, y, z, 0.0006, 0.0013, 0.026, "dark", 0.0, frame)
         grip_bottom, grip_z = -0.150, 0.11
         mz = L1 - 0.002
         sight_h = top + 0.008

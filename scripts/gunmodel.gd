@@ -2,12 +2,25 @@ class_name GunModel
 extends RefCounted
 ## Builds realistic gun models (imported .glb) with the selected attachments, plus first-person arms.
 
-const BARREL_KEYS := {"stockbarrel": "std", "longbarrel": "long", "shortbarrel": "short", "heavybarrel": "heavy"}
-const MAG_KEYS := {"stdmag": "mag_std", "extmag": "mag_ext", "fastmag": "mag_fast", "drum": "mag_drum"}
-const STOCK_KEYS := {"stdstock": "stock_std", "lightstock": "stock_light", "heavystock": "stock_heavy"}
-const MUZZLE_LEN := {"comp": 0.052, "suppressor": 0.185, "suppressor_pistol": 0.13, "brake": 0.066, "choke": 0.045}
+const BARREL_KEYS := {"stockbarrel": "std", "longbarrel": "long", "shortbarrel": "short", "heavybarrel": "heavy",
+	"fluted": "fluted", "matchbarrel": "match"}
+const MAG_KEYS := {"stdmag": "mag_std", "lightmag": "mag_std", "extmag": "mag_ext", "fastmag": "mag_fast", "drum": "mag_drum", "quad": "mag_quad"}
+const STOCK_KEYS := {"stdstock": "stock_std", "lightstock": "stock_light", "heavystock": "stock_heavy", "precision": "stock_heavy",
+	"tactical": "stock_std", "nostock": ""}
+const MUZZLE_LEN := {"comp": 0.052, "suppressor": 0.185, "suppressor_pistol": 0.13, "brake": 0.066, "choke": 0.045,
+	"flashhider": 0.05, "linear": 0.06, "duckbill": 0.07, "tacbrake": 0.07, "osprey": 0.17, "heavysup": 0.24}
+const SIDE_MOUNT := ["laser", "light"]
+const SURFACE := {
+	"steel": [Color(0.17, 0.17, 0.18), 0.85, 0.36, "gun_metal_n"],
+	"polymer": [Color(0.11, 0.11, 0.115), 0.0, 0.78, "polymer_n"],
+	"rubber": [Color(0.07, 0.07, 0.07), 0.0, 0.95, "polymer_n"],
+	"wood": [Color(0.55, 0.32, 0.17), 0.0, 0.55, ""],
+	"plum": [Color(0.40, 0.19, 0.14), 0.0, 0.62, "polymer_n"],
+}
+static var _surface_cache: Dictionary = {}
 const DEFAULT_DEV_LEN := {"m4": 0.055, "scarh": 0.055, "m14": 0.055, "ak74": 0.085, "rpk": 0.085, "l115": 0.075, "mp5": 0.025}
-const OPTIC_REAR := {"reddot": 0.022, "holo": 0.05, "acog": 0.078, "scope4": 0.137, "scope8": 0.164, "rmr": 0.02}
+const OPTIC_REAR := {"reddot": 0.022, "holo": 0.05, "acog": 0.078, "scope4": 0.137, "scope8": 0.164, "rmr": 0.02,
+	"kobra": 0.04, "mro": 0.024, "prism": 0.042, "lpvo": 0.122, "scope12": 0.19}
 
 static var _meta: Dictionary = {}
 static var _att_scene: Node3D = null
@@ -64,15 +77,40 @@ static func _walk_meshes(n: Node, out: Array) -> void:
 		_walk_meshes(c, out)
 
 
+static func _detail(m: StandardMaterial3D, albedo_key: String, normal_key: String, scale: float) -> void:
+	if albedo_key != "" and Game.textures.has(albedo_key):
+		m.albedo_texture = Game.textures[albedo_key]
+	if normal_key != "" and Game.textures.has(normal_key):
+		m.normal_enabled = true
+		m.normal_texture = Game.textures[normal_key]
+		m.normal_scale = 0.6
+	m.uv1_triplanar = true
+	m.uv1_triplanar_sharpness = 4.0
+	m.uv1_scale = Vector3.ONE * scale
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+
+
 static func finish_material(col: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
-	m.metallic = 0.35
-	m.roughness = 0.48
-	if Game.textures.has("metal"):
-		m.albedo_texture = Game.textures["metal"]
-		m.uv1_triplanar = true
-		m.uv1_scale = Vector3.ONE * 12.0
+	m.metallic = 0.4
+	m.roughness = 0.46
+	_detail(m, "gun_metal", "gun_metal_n", 9.0)
+	return m
+
+
+static func surface_material(mname: String) -> StandardMaterial3D:
+	if _surface_cache.has(mname):
+		return _surface_cache[mname]
+	var d: Array = SURFACE[mname]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = d[0]
+	m.metallic = float(d[1])
+	m.roughness = float(d[2])
+	_detail(m, "wood_grain" if mname == "wood" or mname == "plum" else "gun_metal", str(d[3]), 7.0 if mname == "wood" else 12.0)
+	if mname == "plum":
+		m.albedo_texture = null
+	_surface_cache[mname] = m
 	return m
 
 
@@ -101,7 +139,7 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 		bar_key = "std"
 	var mag_key: String = MAG_KEYS.get(str(atts.get("magazine", "stdmag")), "mag_std")
 	if model.find_child(mag_key, false, false) == null:
-		mag_key = "mag_std"
+		mag_key = "mag_ext" if mag_key == "mag_quad" and model.find_child("mag_ext", false, false) != null else "mag_std"
 	var stock_key: String = STOCK_KEYS.get(str(atts.get("stock", "stdstock")), "stock_std")
 	var muz := str(atts.get("muzzle", "nomuzzle"))
 	var slide: Node3D = null
@@ -115,7 +153,7 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 		elif n.begins_with("mag_"):
 			vis = n == mag_key
 		elif n.begins_with("stock_"):
-			vis = n == stock_key
+			vis = stock_key != "" and n == stock_key
 		elif n == "irons":
 			vis = optic_model == ""
 		elif n == "optic_rail":
@@ -148,7 +186,7 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 	if ub != "nounder" and ub != "":
 		var u := _attachment(ub)
 		if u != null:
-			u.position = _vec(gm.get("mount_laser" if ub == "laser" else "mount_under", [0, -0.03, -0.3]))
+			u.position = _vec(gm.get("mount_laser" if SIDE_MOUNT.has(ub) else "mount_under", [0, -0.03, -0.3]))
 			root.add_child(u)
 	# finish + no shadows from the viewmodel
 	var fm := finish_material(finish)
@@ -160,8 +198,12 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 			continue
 		for i: int in mi.mesh.get_surface_count():
 			var mat := mi.mesh.surface_get_material(i)
-			if mat != null and mat.resource_name == "finish":
+			if mat == null:
+				continue
+			if mat.resource_name == "finish":
 				mi.set_surface_override_material(i, fm)
+			elif SURFACE.has(mat.resource_name):
+				mi.set_surface_override_material(i, surface_material(mat.resource_name))
 	var muzzle := Node3D.new()
 	muzzle.position = Vector3(0, 0, flash_z)
 	root.add_child(muzzle)

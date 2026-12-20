@@ -42,6 +42,8 @@ func run() -> void:
 	Game.save["gun_xp"] = {"m4": 5200, "vector": 1600, "m1911": 900, "glock18": 300, "m870": 400}
 	Game.save["loadout"]["primary"] = "m4"
 	Game.save["loadout"]["secondary"] = "m1911"
+	Game.save["credits"] = 12850
+	Game.save["owned"] = {"m4": {"holo": true, "comp": true, "longbarrel": true, "vgrip": true, "extmag": true, "fin_tan": true, "reddot": true, "kobra": true}}
 	Game.set_att("m4", "optic", "holo")
 	Game.set_att("m4", "muzzle", "comp")
 	Game.set_att("m4", "barrel", "longbarrel")
@@ -55,6 +57,9 @@ func run() -> void:
 	main_ref.menu.show_loadout()
 	await _wait(1.5)
 	await _snap("02_loadout")
+	main_ref.menu._open_picker("m4", "optic")
+	await _wait(1.0)
+	await _snap("02b_attachment_picker")
 	main_ref.menu.show_armory()
 	await _wait(1.5)
 	await _snap("03_armory")
@@ -181,18 +186,21 @@ func _gun_range() -> void:
 	var setups := [
 		["m4", {"optic": "holo", "muzzle": "comp", "barrel": "longbarrel", "underbarrel": "vgrip", "magazine": "extmag", "stock": "lightstock"}, Color("#8a7550")],
 		["m4", {"optic": "acog", "muzzle": "suppressor", "underbarrel": "laser", "magazine": "drum", "stock": "heavystock"}, Color("#232427")],
+		["m4", {"optic": "lpvo", "muzzle": "heavysup", "barrel": "fluted", "underbarrel": "light", "magazine": "fastmag", "stock": "precision"}, Color("#2e3238")],
+		["m4", {"optic": "mro", "muzzle": "tacbrake", "barrel": "shortbarrel", "underbarrel": "handstop", "magazine": "quad", "stock": "nostock"}, Color("#d5d9dc")],
 		["ak74", {}, Color("#232427")],
+		["ak74", {"optic": "kobra", "muzzle": "osprey", "underbarrel": "stubby"}, Color("#232427")],
 		["rpk", {}, Color("#232427")],
-		["scarh", {"optic": "acog", "muzzle": "brake", "underbarrel": "agrip"}, Color("#8a7550")],
+		["scarh", {"optic": "prism", "muzzle": "linear", "underbarrel": "grippod"}, Color("#8a7550")],
 		["m14", {"optic": "scope4", "underbarrel": "bipod"}, Color("#4c5a3a")],
-		["l115", {"optic": "scope8", "underbarrel": "bipod"}, Color("#4c5a3a")],
+		["l115", {"optic": "scope12", "muzzle": "heavysup", "underbarrel": "bipod"}, Color("#4c5a3a")],
 		["mp5", {"optic": "reddot", "muzzle": "suppressor"}, Color("#232427")],
 		["vector", {"optic": "holo", "muzzle": "suppressor", "underbarrel": "agrip"}, Color("#6f747a")],
 		["p90", {}, Color("#232427")],
-		["m870", {"optic": "reddot"}, Color("#232427")],
+		["m870", {"optic": "reddot", "muzzle": "duckbill"}, Color("#232427")],
 		["aa12", {"magazine": "drum"}, Color("#232427")],
 		["m1911", {}, Color("#6f747a")],
-		["glock18", {"optic": "reddot", "muzzle": "suppressor", "magazine": "extmag"}, Color("#232427")],
+		["glock18", {"optic": "reddot", "muzzle": "suppressor", "magazine": "extmag", "underbarrel": "plight"}, Color("#232427")],
 		["deagle", {}, Color("#d4ab4a")],
 	]
 	var idx := 0

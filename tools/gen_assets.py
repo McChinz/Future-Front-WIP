@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Procedurally generates textures (PNG) and sounds (16-bit WAV) for the Concrete Front data pack."""
-import os, sys, wave, json
+import os, sys, wave, json, math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -143,6 +143,34 @@ facade("facade_5", [0.36, 0.33, 0.31], 0.10, [0.20, 0.26, 0.30], [0.12, 0.12, 0.
 # ---------------------------------------------------------------- metal / car paint grime
 n = tile_noise(256, 30, 4, 20)
 Image.fromarray((np.clip(colorize([0.8, 0.8, 0.8], n, 0.12), 0, 1) * 255).astype(np.uint8)).save(os.path.join(TEX, "metal.png"))
+
+# ---------------------------------------------------------------- gun surface detail (tiling, object-space triplanar)
+G = 512
+fine = tile_noise(G, 120, 3, 31)
+coarse = tile_noise(G, 10, 2, 32)
+scr = Image.new("L", (G, G), 0); dd = ImageDraw.Draw(scr)
+for _ in range(90):
+    x, y = rng.integers(0, G, 2); L = rng.integers(8, 60); ang = rng.uniform(0, math.pi)
+    dd.line([(x, y), (x + math.cos(ang) * L, y + math.sin(ang) * L)], fill=int(rng.integers(90, 255)), width=1)
+scr = np.array(scr.filter(ImageFilter.GaussianBlur(0.4))) / 255.0
+gm = 0.86 + 0.08 * fine + 0.05 * coarse + 0.12 * scr
+save_rgb("gun_metal", np.repeat(np.clip(gm, 0, 1)[..., None], 3, -1))
+brushed = np.array(Image.fromarray((fine * 255).astype(np.uint8)).filter(ImageFilter.BoxBlur(0))) / 255.0
+save_normal("gun_metal", fine * 0.25 - scr * 0.6 + coarse * 0.1, 2.0)
+# stippled polymer: dense small bumps
+st = np.zeros((G, G))
+pts = rng.integers(0, G, (5000, 2))
+for (x, y) in pts:
+    st[y % G, x % G] = 1.0
+st = np.array(Image.fromarray((st * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.6))) / 255.0
+st = st / (st.max() + 1e-9)
+save_normal("polymer", st * 1.0 + fine * 0.15, 3.0)
+# wood grain (light grey so the material colour tints it)
+yy, xx = np.mgrid[0:G, 0:G] / G
+warp = tile_noise(G, 6, 3, 33)
+grain = 0.5 + 0.5 * np.sin((yy * 38 + warp * 4.0) * 2 * math.pi)
+wood = 0.68 + 0.22 * grain ** 3 + 0.1 * tile_noise(G, 80, 2, 34)
+save_rgb("wood_grain", np.repeat(np.clip(wood, 0, 1)[..., None], 3, -1))
 
 # ---------------------------------------------------------------- menu background (1920x1080)
 W, H = 1920, 1080
