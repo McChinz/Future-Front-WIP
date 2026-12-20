@@ -577,8 +577,8 @@ func _building_neon(cx: float, cz: float, w: float, d: float, h: float) -> void:
 
 func _building_holos(cx: float, cz: float, w: float, d: float, h: float) -> void:
 	# vertical scrolling glyph banner down a corner
-	if rng.randf() < 0.45 and h > 16.0:
-		var bh := minf(h - 6.0, rng.randf_range(8.0, 16.0))
+	if rng.randf() < 0.6 and h > 10.0:
+		var bh := minf(h - 4.0, rng.randf_range(7.0, 16.0))
 		var sx := 1.0 if rng.randf() < 0.5 else -1.0
 		var sz := 1.0 if rng.randf() < 0.5 else -1.0
 		var p := Vector3(cx + sx * (w * 0.5 + 0.18), rng.randf_range(4.0 + bh * 0.5, h - bh * 0.5 - 0.5), cz + sz * (d * 0.5 - 1.2))
@@ -587,7 +587,7 @@ func _building_holos(cx: float, cz: float, w: float, d: float, h: float) -> void
 		c.a = rng.randf()
 		banner_xf.append([Transform3D(Basis.looking_at(-n, Vector3.UP) * Basis.from_scale(Vector3(1.5, bh, 1.0)), p), c])
 	# wrap-around news ticker band
-	if rng.randf() < 0.3 and h > 14.0:
+	if rng.randf() < 0.4 and h > 9.0:
 		var y := h * rng.randf_range(0.45, 0.8)
 		var c2: Color = NEON[rng.randi() % NEON.size()]
 		var seed := rng.randf() * 50.0
@@ -598,12 +598,13 @@ func _building_holos(cx: float, cz: float, w: float, d: float, h: float) -> void
 			var p2 := Vector3(cx, y, cz) + n2 * off
 			ticker_xf.append([Transform3D(Basis.looking_at(-n2, Vector3.UP) * Basis.from_scale(Vector3(flen + 0.3, 1.0, 1.0)), p2), c2, flen + 0.3, seed + f])
 	# rooftop hologram projector
-	if rng.randf() < 0.22 and h > 18.0:
+	if rng.randf() < 0.35 and h > 12.0:
 		roof_holos.append({"pos": Vector3(cx + rng.randf_range(-w, w) * 0.2, h + 0.1, cz + rng.randf_range(-d, d) * 0.2),
 			"shape": rng.randi() % 4, "col": NEON[rng.randi() % NEON.size()], "size": rng.randf_range(2.5, 4.5)})
 
 
 func _finish_holos() -> void:
+	print("CITY holo banners ", banner_xf.size(), " tickers ", ticker_xf.size() / 4, " rooftop holograms ", roof_holos.size())
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE
 	if not banner_xf.is_empty():

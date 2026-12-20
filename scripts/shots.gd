@@ -32,6 +32,38 @@ func _save_frame(gname: String, k: int) -> void:
 		img.save_jpg(dir + "/gif/%s_%03d.jpg" % [gname, k], 0.86)
 
 
+## Close looks at a glyph banner and a rooftop hologram using a free camera.
+func _holo_closeups(m, p: PlayerController) -> void:
+	var c := Camera3D.new()
+	c.fov = 60.0
+	m.add_child(c)
+	c.make_current()
+	if not m.city.banner_xf.is_empty():
+		var e: Array = m.city.banner_xf[0]
+		var t: Transform3D = e[0]
+		var n := t.basis.z.normalized()
+		c.global_position = t.origin + n * 14.0 + Vector3(0, -t.basis.y.length() * 0.3, 0) + t.basis.x.normalized() * 4.0
+		c.look_at(t.origin, Vector3.UP)
+		await _wait(0.6)
+		await _snap("07c_holo_banner")
+	if not m.city.roof_holos.is_empty():
+		var rh: Dictionary = m.city.roof_holos[0]
+		var pos: Vector3 = rh["pos"]
+		c.global_position = pos + Vector3(14.0, 2.0, 14.0)
+		c.look_at(pos + Vector3(0, 4.0, 0), Vector3.UP)
+		await _wait(0.6)
+		await _snap("07d_roof_hologram")
+		for f: int in 36:
+			c.global_position = pos + Vector3(cos(f * 0.06) * 18.0, 3.0, sin(f * 0.06) * 18.0)
+			c.look_at(pos + Vector3(0, 4.0, 0), Vector3.UP)
+			for j: int in 2:
+				await get_tree().physics_frame
+			await RenderingServer.frame_post_draw
+			_save_frame("roof_holo", f)
+	p.cam.make_current()
+	c.queue_free()
+
+
 ## Slow look across the skyline to show the holograms (viewmodel hidden).
 func _city_pan(p: PlayerController) -> void:
 	p.vm_root.visible = false
@@ -240,6 +272,7 @@ func run() -> void:
 	await _gif(p, "ak74_irons", "ak74", [])
 	p.yaw = -PI * 0.5
 	await _gif(p, "m4_holo", "m4", ["holo", "comp", "vgrip"])
+	await _holo_closeups(m, p)
 	await _city_pan(p)
 	p.rebuild_weapon(0, "m4", ["holo", "comp", "vgrip", "extmag"])
 	p.select_weapon(0)
