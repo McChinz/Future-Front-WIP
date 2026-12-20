@@ -52,6 +52,9 @@ static func mesh(pname: String) -> Mesh:
 	return _meshes.get(pname, null)
 
 
+var xform := Transform3D.IDENTITY   # applied to everything added (placing pieces built in local space)
+
+
 func _init(parent: Node3D) -> void:
 	load_meshes()
 	_unit_box = BoxMesh.new()
@@ -70,6 +73,7 @@ func _ck(p: Vector3) -> String:
 func add(pname: String, xf: Transform3D, col: Color = Color.WHITE) -> void:
 	if not _meshes.has(pname):
 		return
+	xf = xform * xf
 	var key := pname + "|" + _ck(xf.origin)
 	if not _items.has(key):
 		_items[key] = [_meshes[pname], [], [], float(RANGE.get(pname, 150.0))]
@@ -80,6 +84,7 @@ func add(pname: String, xf: Transform3D, col: Color = Color.WHITE) -> void:
 
 ## Batched plain box (unit cube scaled by the basis) with a shared material.
 func add_box(mat: Material, xf: Transform3D, vis_range: float = 0.0) -> void:
+	xf = xform * xf
 	var key := "%d|%s" % [mat.get_instance_id(), _ck(xf.origin)]
 	if not _boxes.has(key):
 		_boxes[key] = [mat, [], vis_range]
@@ -92,7 +97,7 @@ func collider(xf: Transform3D, size: Vector3) -> void:
 	var sh := BoxShape3D.new()
 	sh.size = size
 	cs.shape = sh
-	cs.transform = xf
+	cs.transform = xform * xf
 	body.add_child(cs)
 
 

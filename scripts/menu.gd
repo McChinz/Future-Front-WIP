@@ -223,6 +223,7 @@ func show_main(focus: String = "") -> void:
 	_rank_card(left)
 	var diff := int(Game.setting("difficulty"))
 	var deploy := _btn(left, "DEPLOY   (%s)" % Game.DIFF_NAMES[diff], _deploy)
+	_btn(left, "QUICK MATCH   (random map + time)", _quick_match)
 	var map_b := _btn(left, "MAP:  %s" % Game.MAP_NAMES[int(Game.setting("map"))], _cycle_map)
 	var time_b := _btn(left, "TIME:  %s" % Game.TIME_NAMES[int(Game.setting("time"))], _cycle_time)
 	_btn(left, "LOADOUT", show_loadout)
@@ -270,6 +271,16 @@ func _cycle_time() -> void:
 	Game.sfx("ui_select")
 	Game.set_setting("time", (int(Game.setting("time")) + 1) % Game.TIME_NAMES.size())
 	show_main("time")
+
+
+## Deploy straight into a random map at a random time of day (menu settings stay as they are).
+func _quick_match() -> void:
+	Game.sfx("ui_select")
+	Game.save_game()
+	if main_ref != null:
+		main_ref.force_map = randi() % 2
+		main_ref.force_day = randi() % 2
+		main_ref.start_match()
 
 
 func _deploy() -> void:

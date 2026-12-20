@@ -69,6 +69,8 @@ func start_match() -> void:
 	match_node.main_ref = self
 	match_node.force_map = force_map
 	match_node.force_day = force_day
+	force_map = -1     # one-shot overrides (quick match, screenshots, autotest)
+	force_day = -1
 	match_node.finished.connect(_on_match_finished)
 	add_child(match_node)
 

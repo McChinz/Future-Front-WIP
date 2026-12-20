@@ -64,60 +64,6 @@ func _holo_closeups(m, p: PlayerController) -> void:
 	c.queue_free()
 
 
-## Free-camera tour of the new street level: lamps, cars, plaza deck, park hill, skybridge, maglev.
-func _city_tour(m, p: PlayerController) -> void:
-	var c := Camera3D.new()
-	c.fov = 70.0
-	m.add_child(c)
-	c.make_current()
-	var city = m.city
-	var n0: Vector3 = city.node_pos(4, 4)
-	c.global_position = n0 + Vector3(4.0, 1.75, -9.0)
-	c.look_at(n0 + Vector3(-2.0, 2.2, -60.0), Vector3.UP)
-	await _wait(0.6)
-	await _snap("07e_street_level")
-	c.global_position = n0 + Vector3(9.0, 2.0, 3.0)
-	c.look_at(n0 + Vector3(-40.0, 3.0, 8.0), Vector3.UP)
-	await _wait(0.4)
-	await _snap("07f_intersection")
-	if not city.plaza_pts.is_empty():
-		var pz: Vector3 = city.plaza_pts[0]
-		c.global_position = pz + Vector3(14.0, 6.0, 22.0)
-		c.look_at(pz + Vector3(0, 2.0, 0), Vector3.UP)
-		await _wait(0.4)
-		await _snap("07g_plaza_deck")
-	if not city.park_pts.is_empty():
-		var pk: Vector3 = city.park_pts[0]
-		c.global_position = pk + Vector3(15.0, 4.5, 17.0)
-		c.look_at(pk + Vector3(0, 2.0, 0), Vector3.UP)
-		await _wait(0.4)
-		await _snap("07h_park_hill")
-	if not city.bridge_pts.is_empty():
-		var br: Array = city.bridge_pts[0]
-		var bc: Vector3 = br[0]
-		var bb: Basis = br[1]
-		c.global_position = Vector3(bc.x, 1.8, bc.z) + bb.x * 9.0
-		c.look_at(bc, Vector3.UP)
-		await _wait(0.4)
-		await _snap("07i_skybridge")
-	var ml: Vector3 = city.node_pos(3, 2)
-	c.global_position = ml + Vector3(3.0, 2.0, 12.0)
-	c.look_at(ml + Vector3(0.0, 15.0, 70.0), Vector3.UP)
-	await _wait(0.4)
-	await _snap("07j_maglev")
-	# drive down a street for a GIF
-	var s0: Vector3 = city.node_pos(2, 4)
-	for f: int in 48:
-		c.global_position = s0 + Vector3(-1.5, 2.1, 6.0 + f * 1.1)
-		c.look_at(c.global_position + Vector3(0.18, -0.02, 1.0), Vector3.UP)
-		for j: int in 2:
-			await get_tree().physics_frame
-		await RenderingServer.frame_post_draw
-		_save_frame("street_drive", f)
-	p.cam.make_current()
-	c.queue_free()
-
-
 ## Slow look across the skyline to show the holograms (viewmodel hidden).
 func _city_pan(p: PlayerController) -> void:
 	p.vm_root.visible = false
@@ -255,7 +201,8 @@ func run() -> void:
 		d.y = 0.0
 		d = d.normalized()
 		var side := Vector3(-d.z, 0.0, d.x)
-		var pp: Vector3 = m.city.clamp_to_street(blue.pos - d * 5.0 + side * 1.2)
+		var pp: Vector3 = blue.pos - d * 5.0 + side * 1.2
+		pp.y = blue.base_y
 		p.global_position = pp + Vector3(0, 0.1, 0)
 		p.velocity = Vector3.ZERO
 		var look := red.pos + Vector3(0, 1.2, 0) - (pp + Vector3(0, 1.62, 0))
@@ -528,28 +475,23 @@ func _landmarks(m, p: PlayerController) -> void:
 	if lp.has("fountain"):
 		var f: Vector3 = lp["fountain"]
 		await _cam_snap(c, f + Vector3(-15.0, 4.0, 15.0), f + Vector3(0, 2.5, 0), "15a_grand_fountain")
-		for k: int in 40:
-			var a := 0.8 + k * 0.035
-			c.global_position = f + Vector3(cos(a) * 17.0, 3.6, sin(a) * 17.0)
-			c.look_at(f + Vector3(0, 2.6, 0), Vector3.UP)
-			for j: int in 2:
-				await get_tree().physics_frame
-			await RenderingServer.frame_post_draw
-			_save_frame("fountain_orbit", k)
 	if lp.has("spire"):
 		var sp: Vector3 = lp["spire"]
 		await _cam_snap(c, sp + Vector3(-22.0, 2.0, 26.0), sp + Vector3(0, 60.0, 0), "15b_mega_spire")
 	for key: String in lp.keys():
 		if key.begins_with("ruin"):
 			var rp: Vector3 = lp[key]
-			var nn: Vector2i = city.nearest_node(rp)
-			var np: Vector3 = city.node_pos(nn.x, nn.y)
+			var np: Vector3 = city.node_pos(city.nearest_node(rp))
 			var away := Vector3(np.x - rp.x, 0.0, np.z - rp.z).normalized()
 			await _cam_snap(c, np + Vector3(0, 2.0, 0) + away * 6.0, Vector3(rp.x, 6.0, rp.z), "15c_ruined_block")
 			break
 	if lp.has("monument"):
 		var mo: Vector3 = lp["monument"]
 		await _cam_snap(c, mo + Vector3(10.0, 3.0, 10.0), mo + Vector3(0, 6.0, 0), "15d_park_monument")
+	# ride up the steepest winding road
+	var climb := _steepest(city.net, [RoadNet.KIND_MAIN, RoadNet.KIND_STREET])
+	if climb.size() > 4:
+		await _road_run(c, climb, "city_climb", 0, climb.size() - 1, 60, 2.4)
 	# horizon: wait for sky events (helicopters, explosions) and grab a few frames
 	var s: float = city.size
 	c.global_position = Vector3(s * 0.5, 60.0, s * 0.5)
@@ -562,6 +504,58 @@ func _landmarks(m, p: PlayerController) -> void:
 	p.vm_root.visible = true
 
 
+## The road with the biggest climb among the given kinds.
+func _steepest(net: RoadNet, kinds: Array) -> PackedVector3Array:
+	var best := PackedVector3Array()
+	var bd := -1.0
+	for rd: Dictionary in net.roads:
+		if not kinds.has(int(rd["kind"])):
+			continue
+		var rp: PackedVector3Array = rd["p"]
+		if rp.size() < 8:
+			continue
+		var lo := INF
+		var hi := -INF
+		for q: Vector3 in rp:
+			lo = minf(lo, q.y)
+			hi = maxf(hi, q.y)
+		if hi - lo > bd:
+			bd = hi - lo
+			best = rp
+	return best
+
+
+## Camera ride along a road polyline (samples i0..i1), saved as GIF frames.
+func _road_run(c: Camera3D, rp: PackedVector3Array, gname: String, i0: int, i1: int, frames: int, h: float) -> void:
+	var span := float(i1 - i0)
+	for k: int in frames:
+		var f := float(i0) + span * float(k) / float(frames - 1)
+		var i := clampi(int(f), 0, rp.size() - 2)
+		var t := f - float(i)
+		var pos := rp[i].lerp(rp[i + 1], t) + Vector3(0, h, 0)
+		var ahead := rp[mini(i + 4, rp.size() - 1)] + Vector3(0, h * 0.85, 0)
+		if ahead.distance_to(pos) < 1.0:
+			ahead = pos + (rp[i + 1] - rp[i]).normalized() * 5.0
+		c.global_position = pos
+		c.look_at(ahead, Vector3.UP)
+		for j: int in 2:
+			await get_tree().physics_frame
+		await RenderingServer.frame_post_draw
+		_save_frame(gname, k)
+
+
+## Puts the player on a road at a given node, facing along it (HUD + minimap in shot).
+func _stand_on(p: PlayerController, net: RoadNet, n: int) -> void:
+	var nb: PackedInt32Array = net.adj[n]
+	var q := net.pts[n]
+	p.global_position = q + Vector3(0, 0.3, 0)
+	p.velocity = Vector3.ZERO
+	if not nb.is_empty():
+		var d := net.pts[nb[0]] - q
+		p.yaw = atan2(-d.x, -d.z)
+	p.pitch = -0.05
+
+
 ## Starts a fresh match on a given map / time of day and photographs it.
 func _map_session(map_id: int, day: int, prefix: String) -> void:
 	main_ref.force_map = map_id
@@ -572,44 +566,67 @@ func _map_session(map_id: int, day: int, prefix: String) -> void:
 	var p: PlayerController = m.player
 	await _settle(p, false)
 	await _snap(prefix + "_spawn")
-	p.vm_root.visible = false
 	var city = m.city
+	var net: RoadNet = city.net
 	var s: float = city.size
+	# player on the highest road (HUD + minimap)
+	var hi := 0
+	for i: int in net.pts.size():
+		if net.pts[i].y > net.pts[hi].y and (map_id == 0 or net.pts[i].y < 30.0):
+			hi = i
+	_stand_on(p, net, hi)
+	await _settle(p, false)
+	await _snap(prefix + "_hud_high")
+	p.vm_root.visible = false
 	var c := _free_cam(m)
-	await _cam_snap(c, Vector3(-70.0, 95.0, s * 0.5 + 120.0), Vector3(s * 0.5, 0.0, s * 0.5), prefix + "_overview")
+	await _cam_snap(c, Vector3(-70.0, 110.0 if map_id == 0 else 80.0, s * 0.5 + (150.0 if map_id == 0 else 110.0)), Vector3(s * 0.5, 0.0, s * 0.5), prefix + "_overview")
+	await _cam_snap(c, Vector3(s * 0.5, 260.0 if map_id == 0 else 170.0, s * 0.5 + 1.0), Vector3(s * 0.5, 0.0, s * 0.5), prefix + "_topdown")
 	if map_id == 0:
 		var lp: Dictionary = city.landmark_pts
 		if lp.has("fountain"):
 			var f: Vector3 = lp["fountain"]
-			await _cam_snap(c, f + Vector3(-15.0, 4.0, 15.0), f + Vector3(0, 2.5, 0), prefix + "_fountain")
-		var n0: Vector3 = city.node_pos(2, 2)
-		await _cam_snap(c, n0 + Vector3(-1.5, 1.7, 2.0), n0 + Vector3(0, 3.0, 40.0), prefix + "_street")
+			await _cam_snap(c, f + Vector3(-22.0, 9.0, 22.0), f + Vector3(0, 1.5, 0), prefix + "_fountain_basin")
+		# a winding road seen from above its bend, and a footpath
+		var rp := _steepest(net, [RoadNet.KIND_MAIN, RoadNet.KIND_STREET])
+		if rp.size() > 4:
+			var mid := rp[rp.size() / 2]
+			await _cam_snap(c, mid + Vector3(14.0, 16.0, 14.0), mid, prefix + "_hill_road")
+			await _cam_snap(c, rp[0] + Vector3(0, 2.2, 0), rp[mini(6, rp.size() - 1)] + Vector3(0, 2.0, 0), prefix + "_street_climb")
+		for rd: Dictionary in net.roads:
+			if int(rd["kind"]) == RoadNet.KIND_PATH:
+				var pp: PackedVector3Array = rd["p"]
+				var q := pp[pp.size() / 2]
+				await _cam_snap(c, q + Vector3(6.0, 7.0, 6.0), q + Vector3(0, 1.0, 0), prefix + "_footpath")
+				break
 	else:
 		var sm: Vector3 = city.landmark_pts["summit"]
-		await _cam_snap(c, sm + Vector3(-22.0, 6.0, 18.0), sm + Vector3(0, 1.5, 0), prefix + "_summit")
-		var t0: Vector3 = city.node_pos(1, 2)
-		await _cam_snap(c, t0 + Vector3(1.5, 1.7, -2.0), t0 + Vector3(0, 1.8, -30.0), prefix + "_tunnel")
-		var t1: Vector3 = city.node_pos(2, 0)
-		await _cam_snap(c, t1 + Vector3(-12.0, 2.4, -2.5), t1 + Vector3(0, 4.0, 8.0), prefix + "_tunnel_mouth")
-		await _cam_snap(c, Vector3(-24.0, 3.0, 14.0), Vector3(8.0, 9.0, 22.0), prefix + "_spawn_ramp")
+		await _cam_snap(c, sm + Vector3(-24.0, 8.0, 20.0), sm + Vector3(0, 1.5, 0), prefix + "_summit")
+		var hub: Vector3 = city.landmark_pts["hub"]
+		await _cam_snap(c, hub + Vector3(-9.0, 4.5, -9.0), hub + Vector3(4.0, 2.0, 4.0), prefix + "_hub")
+		var t0: Dictionary = city.tunnels[0]
+		var dir: Vector2 = t0["dir"]
+		var d3 := Vector3(dir.x, 0, dir.y)
+		var cpos: Vector3 = hub + d3 * 22.0 + Vector3(0, 2.0, 0)
+		await _cam_snap(c, cpos, hub + d3 * 60.0 + Vector3(0, -1.0, 0) + Vector3(0, float(t0["yp"]) - hub.y, 0), prefix + "_tunnel")
+		var portal: Vector3 = Vector3(city.size * 0.5, 0, city.size * 0.5) + d3 * 76.0 + Vector3(0, float(t0["yp"]), 0)
+		await _cam_snap(c, portal + d3 * 16.0 + Vector3(4.0, 5.0, 0), portal + Vector3(0, 3.0, 0), prefix + "_portal")
+		var tr := _steepest(net, [RoadNet.KIND_TRAIL])
+		if tr.size() > 50:
+			var q2 := tr[40]
+			await _cam_snap(c, q2 + Vector3(0, 3.0, 0), tr[46] + Vector3(0, 2.5, 0), prefix + "_trail")
+			if day == 1:
+				await _road_run(c, tr, "trail_climb", 30, 70, 70, 2.3)
 		if day == 0:
-			# walk-through GIF: down a tunnel and out the mouth
-			for k: int in 48:
-				c.global_position = Vector3(t0.x + 1.2, 1.7, s - 14.0 - k * 1.4)
-				c.look_at(c.global_position + Vector3(-0.1, -0.02, -1.0), Vector3.UP)
+			# walk-through: down a tunnel from the hub and out of the portal
+			for k: int in 56:
+				var along := 4.0 + k * 1.45
+				var y := float(city.tunnel_y(along, float(t0["yp"]))) + 1.8
+				c.global_position = Vector3(hub.x, 0, hub.z) + d3 * along + Vector3(0, y, 0) + Vector3(d3.z, 0, -d3.x) * 1.0
+				c.look_at(c.global_position + d3 * 6.0 + Vector3(0, (float(city.tunnel_y(along + 6.0, float(t0["yp"]))) - y + 1.8) , 0), Vector3.UP)
 				for j: int in 2:
 					await get_tree().physics_frame
 				await RenderingServer.frame_post_draw
 				_save_frame("tunnel_run", k)
-		else:
-			for k: int in 40:
-				var a := k * 0.05
-				c.global_position = sm + Vector3(cos(a) * 26.0, 9.0, sin(a) * 26.0)
-				c.look_at(sm + Vector3(0, 1.0, 0), Vector3.UP)
-				for j: int in 2:
-					await get_tree().physics_frame
-				await RenderingServer.frame_post_draw
-				_save_frame("summit_orbit", k)
 	c.queue_free()
 	p.cam.make_current()
 	m.quit_match()

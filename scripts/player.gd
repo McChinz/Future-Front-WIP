@@ -2,6 +2,8 @@ class_name PlayerController
 extends CharacterBody3D
 ## First-person player: movement, look (with controller aim assist), weapons, grenades.
 
+var lift_exit := INF          # lift shafts: height where the sideways push kicks in
+var lift_push := Vector3.ZERO
 var match_ref = null   # match.gd (untyped so its methods resolve at runtime)
 var alive: bool = true
 var team: int = 0
@@ -338,8 +340,15 @@ func _move(dt: float, st: Dictionary) -> void:
 					var push: Vector3 = pad[3]
 					velocity.x = push.x
 					velocity.z = push.z
+				if pad.size() > 5:
+					lift_exit = float(pad[4])
+					lift_push = pad[5]
 				on_floor = false
 				break
+	if lift_exit < INF and global_position.y > lift_exit:
+		velocity.x = lift_push.x
+		velocity.z = lift_push.z
+		lift_exit = INF
 	if Input.is_action_just_pressed("sprint") and iv.y < -0.3:
 		sprinting = not sprinting
 		crouching = false

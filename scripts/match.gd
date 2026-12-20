@@ -13,6 +13,7 @@ var MATCH_TIME := 900.0
 var HUNT_TIME := 200.0
 var map_id := 0               # 0 Neon District (city), 1 Summit Vault (mountain)
 var is_day := false
+var entries: Array = [[], []]
 var force_map := -1           # screenshot tool overrides
 var force_day := -1
 const DIFF_ACC := [0.16, 0.24, 0.32, 0.41]
@@ -100,7 +101,9 @@ func _ready() -> void:
 	HUNT_TIME = MATCH_TIME * 0.22
 	time_left = MATCH_TIME
 	_environment()
+	var t_build := Time.get_ticks_msec()
 	city.build(self, rng.randi())
+	print("MAP built in ", Time.get_ticks_msec() - t_build, " ms")
 	var fx := SkyFX.new()
 	fx.match_ref = self
 	add_child(fx)
@@ -411,7 +414,29 @@ func _pick_role() -> int:
 	return Bot.RIFLEMAN
 
 
+## Road nodes near each team's spawn edge (where bots enter the map).
+func _find_entries() -> void:
+	var net: RoadNet = city.net
+	entries = [[], []]
+	for i: int in net.pts.size():
+		var p := net.pts[i]
+		if p.y > 3.0:
+			continue
+		if p.x < city.size * 0.07:
+			(entries[0] as Array).append(i)
+		elif p.x > city.size * 0.93:
+			(entries[1] as Array).append(i)
+	for t: int in 2:
+		if (entries[t] as Array).is_empty():
+			var best := 0
+			for j: int in net.pts.size():
+				if (net.pts[j].x < net.pts[best].x) == (t == 0):
+					best = j
+			(entries[t] as Array).append(best)
+
+
 func _spawn_bots() -> void:
+	_find_entries()
 	var names: Array = Game.bot_names.duplicate()
 	names.shuffle()
 	for team: int in 2:
@@ -435,11 +460,13 @@ func _spawn_bots() -> void:
 			if b.role == Bot.RUSHER:
 				b.speed = rng.randf_range(6.0, 6.8)
 			b.offset = Vector2(rng.randf_range(-3.0, 3.0), rng.randf_range(-3.0, 3.0))
-			var row := rng.randi_range(0, city.grid_n)
-			var np: Vector3 = city.node_pos(0, row)
+			var ents: Array = entries[team]
+			var en: int = ents[rng.randi() % ents.size()]
+			var np: Vector3 = city.net.pts[en]
 			b.pos = Vector3(_spawn_x(team), 0.0, clampf(np.z + rng.randf_range(-6.0, 6.0), 3.0, city.size - 3.0))
-			b.next_node = Vector2i(0 if team == 0 else city.grid_n, row)
-			b.cur_node = b.next_node
+			b.base_y = 0.0
+			b.next_node = en
+			b.cur_node = en
 			b.in_spawn = true
 			b.hold_t = rng.randf_range(0.0, 3.0) if b.role != Bot.RUSHER else 0.0
 			b.goal = _pick_goal(b)
@@ -554,8 +581,10 @@ func _autotest_step(dt: float) -> void:
 
 
 # ------------------------------------------------------------------ bot AI
-func _node_world(n: Vector2i, b: Bot) -> Vector3:
-	return city.node_pos(n.x, n.y) + Vector3(b.offset.x, 0.0, b.offset.y)
+func _node_world(n: int, b: Bot) -> Vector3:
+	var net: RoadNet = city.net
+	var k := clampf((net.hw[n] - 1.2) / 3.0, 0.0, 1.0)
+	return net.pts[n] + Vector3(b.offset.x * k, 0.0, b.offset.y * k)
 
 
 func _nearest_enemy_pos(b: Bot) -> Vector3:
@@ -573,13 +602,9 @@ func _nearest_enemy_pos(b: Bot) -> Vector3:
 	return best
 
 
-func _col_for(b: Bot, c: int) -> int:
-	return c if b.team == 0 else city.grid_n - c
-
-
-func _pick_goal(b: Bot) -> Vector2i:
+func _pick_goal(b: Bot) -> int:
 	if b.role == Bot.ROOF and b.perch >= 0:
-		return city.perches[b.perch]["node"]
+		return int(city.perches[b.perch]["node"])
 	var hunt := elapsed > HUNT_TIME and rng.randf() < 0.7
 	if b.role == Bot.RUSHER and not b.in_spawn:
 		hunt = true
@@ -589,34 +614,35 @@ func _pick_goal(b: Bot) -> Vector2i:
 		var ep := _nearest_enemy_pos(b)
 		if ep != Vector3.INF:
 			return city.nearest_node(ep)
-	var n: int = city.grid_n
 	if b.role == Bot.RUSHER:
-		return Vector2i(_col_for(b, _frac_col(0.5, 1.0)), rng.randi_range(0, n))
+		return _node_in(b, 0.5, 1.0, false)
 	if b.role == Bot.FLANKER:
-		var edge := 0 if rng.randf() < 0.5 else n
-		return Vector2i(_col_for(b, _frac_col(0.62, 0.88)), edge)
+		return _node_in(b, 0.62, 0.88, true)
 	if b.role == Bot.ANCHOR:
-		return Vector2i(_col_for(b, _frac_col(0.25, 0.38)), rng.randi_range(1, n - 1))
-	return Vector2i(_col_for(b, _frac_col(0.25, 0.75)), rng.randi_range(0, n))
+		return _node_in(b, 0.25, 0.38, false)
+	return _node_in(b, 0.25, 0.75, false)
 
 
-## Random column between two fractions of the map width (scales with the map's grid size).
-func _frac_col(f0: float, f1: float) -> int:
-	var n: int = city.grid_n
-	return clampi(rng.randi_range(roundi(f0 * n), roundi(f1 * n)), 0, n)
-
-
-func _step_toward(cur: Vector2i, goal: Vector2i) -> Vector2i:
-	var dx := signi(goal.x - cur.x)
-	var dz := signi(goal.y - cur.y)
-	if dx != 0 and dz != 0:
-		var ax := absi(goal.x - cur.x)
-		var az := absi(goal.y - cur.y)
-		if rng.randf() < float(ax) / float(ax + az):
-			dz = 0
-		else:
-			dx = 0
-	return cur + Vector2i(dx, dz)
+## Random road node whose progress toward the enemy side is between f0 and f1
+## (edge = only nodes near the north/south flanks).
+func _node_in(b: Bot, f0: float, f1: float, edge: bool) -> int:
+	var net: RoadNet = city.net
+	var s: float = city.size
+	var n := net.pts.size()
+	for t: int in 60:
+		var i := rng.randi() % n
+		var p := net.pts[i]
+		var f := p.x / s
+		if b.team == 1:
+			f = 1.0 - f
+		if f < f0 or f > f1:
+			continue
+		if edge and t < 45:
+			var zf := p.z / s
+			if zf > 0.25 and zf < 0.75:
+				continue
+		return i
+	return rng.randi() % n
 
 
 func _bot_update(b: Bot, dt: float) -> void:
@@ -659,7 +685,7 @@ func _bot_update(b: Bot, dt: float) -> void:
 				var mult := 3.2 if b.role == Bot.RUSHER else 2.4
 				var side := Vector3(-to.z, 0.0, to.x).normalized() * b.strafe_dir * mult * dt
 				var keep_y := b.pos.y
-				b.pos = city.clamp_to_street(b.pos + side)
+				b.pos = city.net.clamp_lane(b.pos + side, b.cur_node, b.next_node)
 				b.pos.y = keep_y
 				b.moving = true
 	if b.on_roof:
@@ -669,10 +695,10 @@ func _bot_update(b: Bot, dt: float) -> void:
 	if b.role == Bot.RUSHER and not b.in_spawn:
 		if b.hop_t >= 0.0:
 			b.hop_t += dt
-			b.pos.y = sin(clampf(b.hop_t, 0.0, 1.0) * PI) * 3.6
+			b.pos.y = b.base_y + sin(clampf(b.hop_t, 0.0, 1.0) * PI) * 3.6
 			if b.hop_t >= 1.0:
 				b.hop_t = -1.0
-				b.pos.y = 0.0
+				b.pos.y = b.base_y
 				b.hop_cd = rng.randf_range(3.0, 7.0)
 		else:
 			b.hop_cd -= dt
@@ -707,6 +733,7 @@ func _bot_path(b: Bot, dt: float, spd: float) -> void:
 	var to := tgt - b.pos
 	to.y = 0.0
 	var d := to.length()
+	var dy := tgt.y - b.base_y
 	if d < 0.5:
 		b.in_spawn = false
 		b.cur_node = b.next_node
@@ -729,15 +756,16 @@ func _bot_path(b: Bot, dt: float, spd: float) -> void:
 			else:
 				b.hold_t = rng.randf_range(1.0, 3.0)
 			b.goal = _pick_goal(b)
-		b.next_node = _step_toward(b.cur_node, b.goal)
+		b.next_node = city.net.next_hop(b.cur_node, b.goal)
 		if b.next_node == b.cur_node:
 			b.hold_t = maxf(b.hold_t, 1.0)
 			b.goal = _pick_goal(b)
 		return
-	var step := minf(spd * dt, d)
+	var step := minf(spd * dt * clampf(1.0 - absf(dy) / maxf(d, 0.5) * 0.4, 0.55, 1.0), d)
+	b.base_y += dy * (step / d)
 	var y := b.pos.y
 	b.pos += to / d * step
-	b.pos.y = y
+	b.pos.y = b.base_y if b.hop_t < 0.0 else y + dy * (step / d)
 	b.moving = true
 	if b.target == null:
 		b.yaw = lerp_angle(b.yaw, atan2(-to.x, -to.z), clampf(dt * 7.0, 0.0, 1.0))
@@ -996,7 +1024,7 @@ func _track_challenges(gid: String, b: Bot, head: bool) -> void:
 		_last_kill_t = elapsed
 	if player.pos.y - b.pos.y >= 6.0:
 		_chal(gid, "above", "DEATH FROM ABOVE")
-	if b.flying or b.hop_t >= 0.0 or (b.pos.y > 0.6 and not b.on_roof):
+	if b.flying or b.hop_t >= 0.0 or (b.pos.y > b.base_y + 0.6 and not b.on_roof):
 		_chal(gid, "antiair", "ANTI-AIR")
 	if player.hp < 35.0:
 		_chal(gid, "clutch", "CLUTCH")
@@ -1019,8 +1047,8 @@ func _player_killed(killer, w: Dictionary, head: bool) -> void:
 
 func _bot_dead(b: Bot, dt: float) -> void:
 	b.death_t += dt
-	if not b.on_roof and b.pos.y > 0.0:
-		b.pos.y = maxf(0.0, b.pos.y - dt * 14.0)
+	if not b.on_roof and b.pos.y > b.base_y:
+		b.pos.y = maxf(b.base_y, b.pos.y - dt * 14.0)
 	if b.death_t < 0.8:
 		var k := clampf(b.death_t / 0.5, 0.0, 1.0)
 		b.fall = lerpf(0.0, PI * 0.5, k * k)
@@ -1031,7 +1059,7 @@ func _bot_dead(b: Bot, dt: float) -> void:
 		_hide_bot(b)
 		b.settled = true
 	else:
-		if b.pos.y > 0.0 and not b.on_roof:
+		if b.pos.y > b.base_y and not b.on_roof:
 			_render_bot(b)
 
 

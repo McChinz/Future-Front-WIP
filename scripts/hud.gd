@@ -97,6 +97,7 @@ func _ready() -> void:
 	minimap.size = Vector2(300, 300)
 	minimap.clip_contents = true
 	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap.clip_contents = true
 	minimap.draw.connect(_draw_minimap)
 	root.add_child(minimap)
 
@@ -465,16 +466,37 @@ func _draw_minimap() -> void:
 	var right := Vector2(cos(yaw), -sin(yaw))
 	var fwd := Vector2(-sin(yaw), -cos(yaw))
 	var city = m.city
-	var csize: float = city.size
-	# streets
-	for i: int in int(city.nodes_n):
-		var np: Vector3 = city.node_pos(i, i)
-		var a1 := _mm(Vector2(np.x, -20.0), origin, right, fwd, c, sc)
-		var a2 := _mm(Vector2(np.x, csize + 20.0), origin, right, fwd, c, sc)
-		minimap.draw_line(a1, a2, Color(0.35, 0.36, 0.38, 0.8), 14.0 * sc)
-		var b1 := _mm(Vector2(-40.0, np.z), origin, right, fwd, c, sc)
-		var b2 := _mm(Vector2(csize + 40.0, np.z), origin, right, fwd, c, sc)
-		minimap.draw_line(b1, b2, Color(0.25, 0.2, 0.45, 0.8), 14.0 * sc)
+	# map shapes (buildings, lots, the hub) then the road network, shaded by elevation
+	var view := sz.length() * 0.5 / sc + 20.0
+	var o2 := Vector2(origin.x, origin.z)
+	for fe: Array in city.foot:
+		var poly: PackedVector2Array = fe[0]
+		if poly[0].distance_to(o2) > view + 40.0:
+			continue
+		var pts2 := PackedVector2Array()
+		for q: Vector2 in poly:
+			pts2.append(_mm(q, origin, right, fwd, c, sc))
+		minimap.draw_colored_polygon(pts2, fe[1])
+	var net: RoadNet = city.net
+	var vr := Rect2(o2 - Vector2(view, view), Vector2(view, view) * 2.0)
+	for rd: Dictionary in net.roads:
+		if not (rd["bb"] as Rect2).intersects(vr):
+			continue
+		var kind := int(rd["kind"])
+		var rp: PackedVector3Array = rd["p"]
+		var w := float(rd["hw"]) * 2.0 * sc
+		for i in rp.size() - 1:
+			var q0 := rp[i]
+			if Vector2(q0.x, q0.z).distance_to(o2) > view:
+				continue
+			var q1 := rp[i + 1]
+			var hk := clampf((q0.y + q1.y) * 0.5 / 40.0, -0.2, 1.0)
+			var col := Color(0.3, 0.31, 0.36, 0.85).lerp(Color(0.75, 0.78, 0.85, 0.9), hk)
+			if kind == RoadNet.KIND_TUNNEL:
+				col = Color(0.95, 0.6, 0.2, 0.55)
+			elif kind == RoadNet.KIND_PATH:
+				col = col.lerp(Color(0.55, 0.5, 0.35, 0.85), 0.5)
+			minimap.draw_line(_mm(Vector2(q0.x, q0.z), origin, right, fwd, c, sc), _mm(Vector2(q1.x, q1.z), origin, right, fwd, c, sc), col, maxf(w, 2.0))
 	var now := float(m.elapsed)
 	for b: Bot in m.all_bots:
 		if not b.alive:
