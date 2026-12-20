@@ -283,7 +283,7 @@ func _process(dt: float) -> void:
 
 
 # ------------------------------------------------------------------ 3D previews (own worlds)
-func _preview(size: Vector2) -> Dictionary:
+func _make_preview(size: Vector2) -> Dictionary:
 	var c := SubViewportContainer.new()
 	c.stretch = true
 	c.custom_minimum_size = size
@@ -432,7 +432,7 @@ func show_loadout() -> void:
 	info_box.add_theme_constant_override("separation", 8)
 	h.add_child(info_box)
 	# soldier preview
-	var sp := _preview(Vector2(520, 760))
+	var sp := _make_preview(Vector2(520, 760))
 	h.add_child(sp["container"])
 	_build_soldier(sp)
 	var foot := HBoxContainer.new()
@@ -457,7 +457,7 @@ func _card(parent: Node, slot: String) -> Button:
 	card_buttons[slot] = b
 	var gid := Game.loadout_gun(slot) if slot != "equipment" else ""
 	if slot != "equipment":
-		var pv := _preview(Vector2(500, 200))
+		var pv := _make_preview(Vector2(500, 200))
 		var cont: Control = pv["container"]
 		cont.position = Vector2(10, 6)
 		cont.size = Vector2(500, 200)
@@ -605,7 +605,7 @@ func show_weapon_select(slot: String) -> void:
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 8)
 	h.add_child(right)
-	select_prev = _preview(Vector2(760, 300))
+	select_prev = _make_preview(Vector2(760, 300))
 	right.add_child(select_prev["container"])
 	select_info = VBoxContainer.new()
 	select_info.add_theme_constant_override("separation", 8)
@@ -690,7 +690,7 @@ func show_customize(gid: String) -> void:
 	outer.add_child(h)
 	var left := VBoxContainer.new()
 	h.add_child(left)
-	custom_prev = _preview(Vector2(620, 330))
+	custom_prev = _make_preview(Vector2(620, 330))
 	left.add_child(custom_prev["container"])
 	stats_box = VBoxContainer.new()
 	stats_box.custom_minimum_size = Vector2(620, 0)
