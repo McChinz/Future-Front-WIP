@@ -376,6 +376,8 @@ func build(parent: Node3D, seed_value: int) -> void:
 				t = 3     # plaza
 			elif r < 0.55:
 				t = 1     # 4 buildings w/ alleys
+			if ruin_blocks.has(Vector2i(bx, bz)) and t >= 2:
+				t = 1     # bombed blocks always have buildings to wreck
 			col.append(t)
 			var hscale := clampf(1.6 - centre_dist * 0.25, 0.6, 1.6)
 			if Vector2i(bx, bz) == FOUNTAIN_BLOCK or Vector2i(bx, bz) == SPIRE_BLOCK:

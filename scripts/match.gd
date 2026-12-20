@@ -150,12 +150,12 @@ func _environment() -> void:
 		psm.sky_top_color = Color(0.22, 0.42, 0.78) if not mountain else Color(0.25, 0.5, 0.9)
 		psm.sky_horizon_color = Color(0.68, 0.74, 0.82) if mood != 2 else Color(0.85, 0.7, 0.55)
 		sun.light_color = Color(1.0, 0.96, 0.88)
-		sun.light_energy = 1.45 if not mountain else 1.6
+		sun.light_energy = 1.45 if not mountain else 1.15
 		sun.rotation_degrees = Vector3(-52, 35 + mood * 40, 0)
 		env.fog_light_color = Color(0.62, 0.68, 0.76) if not mountain else Color(0.8, 0.85, 0.92)
 		env.ambient_light_color = Color(0.62, 0.66, 0.74)
 		env.ambient_light_energy = 0.75
-		env.tonemap_exposure = 1.0
+		env.tonemap_exposure = 1.0 if not mountain else 0.82
 		env.glow_intensity = 0.35
 		env.glow_hdr_threshold = 1.0
 		env.fog_density = 0.0028 if not mountain else 0.004
@@ -188,7 +188,7 @@ func _environment() -> void:
 			sun.light_energy = 0.55
 			env.fog_light_color = Color(0.12, 0.16, 0.26)
 		env.ambient_light_color = Color(0.34, 0.32, 0.48) if not mountain else Color(0.32, 0.38, 0.52)
-		env.ambient_light_energy = 0.75
+		env.ambient_light_energy = 0.75 if not mountain else 0.95
 		env.tonemap_exposure = 1.15
 		env.glow_intensity = 0.9
 		env.glow_hdr_threshold = 0.85

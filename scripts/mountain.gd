@@ -110,10 +110,10 @@ func build(parent: Node3D, seed_value: int) -> void:
 	root.name = "Mountain"
 	parent.add_child(root)
 	props = PropKit.new(root)
-	var floor_m := Game.mat("concrete", Color(0.4, 0.4, 0.42), 4.0, 0.8, Color(0.55, 0.56, 0.6))
+	var floor_m := Game.flat_mat(Color(0.34, 0.36, 0.4), 0.85)
 	var wall := Game.flat_mat(Color(0.16, 0.17, 0.19), 0.55, 0.45)
 	var trim := Game.flat_mat(Color(0.07, 0.07, 0.08), 0.5, 0.6)
-	var snow := Game.flat_mat(Color(0.86, 0.89, 0.94), 0.75)
+	var snow := Game.flat_mat(Color(0.76, 0.8, 0.86), 0.75)
 	# ground everywhere (tunnel floor, ring road and spawn plateaus)
 	box(Vector3(size * 0.5, -0.5, size * 0.5), Vector3(size + SPAWN_DEPTH * 2.0 + 60.0, 1.0, size + 60.0), floor_m)
 	_terrain()
@@ -187,7 +187,7 @@ func _terrain() -> void:
 			norms[i] = n
 			var steep := 1.0 - n.y
 			var v := 0.04 * _noise.get_noise_2d(ix * 7.0, iz * 7.0)
-			var snowc := Color(0.86 + v, 0.89 + v, 0.95 + v)
+			var snowc := Color(0.76 + v, 0.8 + v, 0.86 + v)
 			var rock := Color(0.24 + v, 0.24 + v, 0.26 + v)
 			cols[i] = snowc.lerp(rock, clampf((steep - 0.22) * 3.0, 0.0, 1.0))
 	var idx := PackedInt32Array()
@@ -326,6 +326,10 @@ func _facility(wall: Material, trim: Material) -> void:
 				var sz := Vector3(BLOCK, 1.0, STREET) if horizontal else Vector3(STREET, 1.0, BLOCK)
 				box(c, sz, rock_ceiling)
 				props.add_box(glow_w, Transform3D(Basis.from_scale(Vector3(BLOCK, 0.08, 0.5) if horizontal else Vector3(0.5, 0.08, BLOCK)), c - Vector3(0, 0.52, 0)), 160.0)
+				# LED guide strips along the floor edges
+				for fs: float in [-1.0, 1.0]:
+					var fp := Vector3(c.x, 0.03, line + fs * 4.85) if horizontal else Vector3(line + fs * 4.85, 0.03, c.z)
+					props.add_box(glow_c, Transform3D(Basis.from_scale(Vector3(BLOCK, 0.04, 0.18) if horizontal else Vector3(0.18, 0.04, BLOCK)), fp), 90.0)
 				for k: int in 2:
 					var along := a0 + 6.0 + k * 12.0
 					var lp := Vector3(along, CEIL - 0.6, line) if horizontal else Vector3(line, CEIL - 0.6, along)
