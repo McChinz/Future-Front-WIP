@@ -527,6 +527,8 @@ func _bot_update(b: Bot, dt: float) -> void:
 		_bot_think(b)
 	if b.flash_t > 0.0:
 		b.flash_t -= dt
+	if b.hp < 100.0 and elapsed - b.last_hit > 6.0:
+		b.hp = minf(100.0, b.hp + 12.0 * dt)
 	if b.flying:
 		_bot_fly(b, dt)
 		return
@@ -769,7 +771,7 @@ func _bot_fire(b: Bot) -> void:
 	if cls == "sniper" or cls == "dmr":
 		p *= 1.6
 	if not bool(t.is_player):
-		p *= 0.16   # bot-vs-bot fights are slower so 100v100 matches last ~8-12 minutes
+		p *= 0.08   # bot-vs-bot fights are slower so 100v100 matches last ~8-12 minutes
 		if t is Bot and ((t as Bot).hop_t >= 0.0 or (t as Bot).flying):
 			p *= 0.5
 	var pellets := int(w["pellets"])
@@ -812,6 +814,7 @@ func _damage(t, dmg: float, attacker, head: bool, w: Dictionary) -> void:
 	var b: Bot = t
 	var before := b.hp
 	b.hp -= dmg
+	b.last_hit = elapsed
 	if bool(attacker.is_player):
 		var dealt := minf(dmg, before)
 		stats["damage"] = float(stats["damage"]) + dealt

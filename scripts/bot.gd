@@ -8,6 +8,7 @@ var callsign: String = ""
 var is_player: bool = false
 var alive: bool = true
 var hp: float = 100.0
+var last_hit: float = -100.0
 var pos: Vector3 = Vector3.ZERO
 var yaw: float = 0.0
 var moving: bool = false
