@@ -1,21 +1,30 @@
 extends Node3D
-## One 50v50 match: city, 99 bots + the player, combat, grenades, effects, spectating, results.
+## One 100v100 match: city, 199 bots + the player, AI personalities, combat, grenades, effects, spectating.
 
 const CityGen = preload("res://scripts/city.gd")
 const HudScript = preload("res://scripts/hud.gd")
 
 signal finished(result: Dictionary)
 
-const TEAM_SIZE := 50
-const MATCH_TIME := 600.0
-const HUNT_TIME := 150.0
+const TEAM_SIZE := 100
+const MATCH_TIME := 900.0
+const HUNT_TIME := 200.0
 const DIFF_ACC := [0.16, 0.24, 0.32, 0.41]
 const DIFF_REACT := [0.9, 0.62, 0.45, 0.32]
 const DIFF_PDMG := [0.5, 0.72, 0.9, 1.0]
 const DIFF_THINK := [0.34, 0.28, 0.23, 0.19]
-const TEAM_COLORS := [Color(0.2, 0.3, 0.46), Color(0.52, 0.22, 0.16)]
+const TEAM_COLORS := [Color(0.24, 0.32, 0.44), Color(0.50, 0.25, 0.19)]
+const GEAR_COLORS := [Color(0.20, 0.23, 0.24), Color(0.36, 0.32, 0.24)]
 const TEAM_NAMES := ["BLUE", "RED"]
 const FRAG := {"id": "frag", "name": "Frag Grenade", "headshot": 1.0}
+const ROLE_WEAPONS := [
+	{"smg": 45.0, "shotgun": 25.0, "ar": 30.0},
+	{"ar": 55.0, "lmg": 12.0, "smg": 15.0, "dmr": 10.0, "shotgun": 8.0},
+	{"smg": 40.0, "ar": 50.0, "shotgun": 10.0},
+	{"lmg": 45.0, "ar": 40.0, "dmr": 15.0},
+	{"sniper": 60.0, "dmr": 40.0},
+]
+const ROLE_SHARE := [0.20, 0.38, 0.14, 0.12, 0.16]
 
 var main_ref = null
 var city
@@ -49,9 +58,19 @@ var fx: Array = []
 
 var stats := {"kills": 0, "headshots": 0, "assists": 0, "damage": 0.0, "shots": 0, "hits": 0,
 	"gun_kills": {}, "gun_heads": {}, "gun_damage": {}}
-var _bm: Dictionary = {}
-var _team_mats: Array = []
 var _autotest_t: float = 0.0
+
+# MultiMesh rendering of all soldiers
+var mm_upper: Array = []
+var mm_leg_l: Array = []
+var mm_leg_r: Array = []
+var mm_marker: MultiMesh
+var mm_flash: MultiMesh
+var mm_jet: MultiMesh
+var mm_guns: Array = [{}, {}]        # team -> gun_id -> MultiMesh
+var gun_offsets: Dictionary = {}     # gun_id -> Transform3D (gun in soldier space)
+var gun_muzzle: Dictionary = {}      # gun_id -> Vector3 (muzzle in soldier space)
+var hidden_tr := Transform3D(Basis.from_scale(Vector3(0.0001, 0.0001, 0.0001)), Vector3(0, -50, 0))
 
 
 func _ready() -> void:
@@ -60,13 +79,13 @@ func _ready() -> void:
 	_environment()
 	city = CityGen.new()
 	city.build(self, rng.randi())
-	Game.make_3d_pool(self, 16)
+	Game.make_3d_pool(self, 18)
 	_make_pools()
-	_bot_assets()
 	_spawn_player()
 	_spawn_bots()
+	_build_multimeshes()
 	spec_cam = Camera3D.new()
-	spec_cam.far = 600.0
+	spec_cam.far = 700.0
 	spec_cam.fov = 75.0
 	add_child(spec_cam)
 	player.cam.make_current()
@@ -84,7 +103,6 @@ func _exit_tree() -> void:
 	Engine.time_scale = 1.0
 
 
-# ------------------------------------------------------------------ world
 func _environment() -> void:
 	var mood := rng.randi() % 3
 	var env := Environment.new()
@@ -171,100 +189,121 @@ func _make_pools() -> void:
 		puff_t.append(0.0)
 
 
-func _bot_assets() -> void:
-	var torso := BoxMesh.new()
-	torso.size = Vector3(0.5, 0.62, 0.32)
-	var head := SphereMesh.new()
-	head.radius = 0.13
-	head.height = 0.26
-	head.radial_segments = 10
-	head.rings = 5
-	var helmet := SphereMesh.new()
-	helmet.radius = 0.16
-	helmet.height = 0.2
-	helmet.radial_segments = 10
-	helmet.rings = 5
-	var leg := BoxMesh.new()
-	leg.size = Vector3(0.18, 0.84, 0.21)
-	var arms := BoxMesh.new()
-	arms.size = Vector3(0.56, 0.13, 0.42)
-	var gun := BoxMesh.new()
-	gun.size = Vector3(0.07, 0.12, 0.78)
-	var pack := BoxMesh.new()
-	pack.size = Vector3(0.36, 0.42, 0.16)
-	var marker := PrismMesh.new()
-	marker.size = Vector3(0.28, 0.22, 0.05)
-	var fq := QuadMesh.new()
-	fq.size = Vector2(0.35, 0.35)
-	_bm = {"torso": torso, "head": head, "helmet": helmet, "leg": leg, "arms": arms, "gun": gun, "pack": pack,
-		"marker": marker, "flash": fq}
+# ------------------------------------------------------------------ soldier rendering (MultiMesh)
+func _mmi(mesh: Mesh, count: int, shadow: bool = false, mat: Material = null) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = maxi(count, 1)
+	for i: int in mm.instance_count:
+		mm.set_instance_transform(i, hidden_tr)
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.custom_aabb = AABB(Vector3(-200, -60, -200), Vector3(900, 300, 900))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if mat != null:
+		mi.material_override = mat
+	add_child(mi)
+	return mm
+
+
+func _build_multimeshes() -> void:
+	var hand := GunModel.soldier_hand()
 	for t: int in 2:
-		var c: Color = TEAM_COLORS[t]
-		var mm := StandardMaterial3D.new()
-		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mm.no_depth_test = true
-		mm.albedo_color = Color(0.35, 0.65, 1.0)
-		mm.render_priority = 10
-		var fm := StandardMaterial3D.new()
-		fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		fm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		fm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-		fm.albedo_color = Color(1.0, 0.75, 0.35, 0.95)
-		_team_mats.append({
-			"uni": Game.flat_mat(c, 0.95),
-			"vest": Game.flat_mat(c.darkened(0.45), 0.9),
-			"pants": Game.flat_mat(c.lerp(Color(0.25, 0.24, 0.2), 0.55), 0.95),
-			"skin": Game.flat_mat(Color(0.72, 0.55, 0.42), 0.8),
-			"gun": Game.flat_mat(Color(0.08, 0.08, 0.09), 0.5, 0.5),
-			"marker": mm,
-			"flash": fm,
-		})
+		var meshes := GunModel.soldier_meshes(TEAM_COLORS[t], GEAR_COLORS[t])
+		var n: int = teams[t].size()
+		var up: Mesh = meshes.get("upper", BoxMesh.new())
+		var ll: Mesh = meshes.get("leg_l", BoxMesh.new())
+		var lr: Mesh = meshes.get("leg_r", BoxMesh.new())
+		mm_upper.append(_mmi(up, n, true))
+		mm_leg_l.append(_mmi(ll, n))
+		mm_leg_r.append(_mmi(lr, n))
+		# one MultiMesh per gun type carried by this team
+		var counts := {}
+		for b: Bot in teams[t]:
+			b.gun_i = int(counts.get(b.gun_id, 0))
+			counts[b.gun_id] = b.gun_i + 1
+		var gun_mat := StandardMaterial3D.new()
+		gun_mat.albedo_color = Color(0.09, 0.09, 0.1)
+		gun_mat.metallic = 0.5
+		gun_mat.roughness = 0.5
+		for gid in counts.keys():
+			mm_guns[t][gid] = _mmi(GunModel.lod_mesh(str(gid)), int(counts[gid]), false, gun_mat)
+			if not gun_offsets.has(gid):
+				var gm := GunModel.gun_meta(str(gid))
+				var grip := GunModel._vec(gm.get("grip", [0, -0.08, 0.07]))
+				var off := hand - grip
+				gun_offsets[gid] = Transform3D(Basis(), off)
+				var mzd: Dictionary = gm.get("muzzle_z", {})
+				gun_muzzle[gid] = off + Vector3(0, 0, float(mzd.get("std", -0.5)) - 0.04)
+	var pm := PrismMesh.new()
+	pm.size = Vector3(0.28, 0.22, 0.05)
+	var mk := StandardMaterial3D.new()
+	mk.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mk.no_depth_test = true
+	mk.albedo_color = Color(0.35, 0.65, 1.0)
+	mk.render_priority = 10
+	mm_marker = _mmi(pm, teams[0].size(), false, mk)
+	var fs := SphereMesh.new()
+	fs.radius = 0.5
+	fs.height = 1.0
+	fs.radial_segments = 8
+	fs.rings = 4
+	mm_flash = _mmi(fs, all_bots.size(), false, Game.glow_mat(Color(1.0, 0.72, 0.3), 6.0))
+	var js := CylinderMesh.new()
+	js.top_radius = 0.09
+	js.bottom_radius = 0.01
+	js.height = 0.7
+	js.radial_segments = 8
+	mm_jet = _mmi(js, all_bots.size(), false, Game.glow_mat(Color(0.45, 0.75, 1.0), 5.0))
 
 
-func _mi(parent: Node3D, mesh: Mesh, m: Material, p: Vector3, shadow: bool = false) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = m
-	mi.position = p
-	mi.visibility_range_end = 240.0
-	if not shadow:
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
-	return mi
+func _bot_transform(b: Bot) -> Transform3D:
+	var bas := Basis(Vector3.UP, b.yaw)
+	if b.fall > 0.0:
+		bas = bas * Basis(Vector3.RIGHT, b.fall)
+	return Transform3D(bas, b.pos)
 
 
-func _make_bot_visual(b: Bot) -> void:
-	var m: Dictionary = _team_mats[b.team]
-	var n := Node3D.new()
-	add_child(n)
-	n.position = b.pos
-	var body := Node3D.new()
-	n.add_child(body)
-	b.node = n
-	b.body = body
-	b.leg_l = Node3D.new()
-	b.leg_l.position = Vector3(-0.12, 0.84, 0)
-	body.add_child(b.leg_l)
-	_mi(b.leg_l, _bm["leg"], m["pants"], Vector3(0, -0.42, 0))
-	b.leg_r = Node3D.new()
-	b.leg_r.position = Vector3(0.12, 0.84, 0)
-	body.add_child(b.leg_r)
-	_mi(b.leg_r, _bm["leg"], m["pants"], Vector3(0, -0.42, 0))
-	_mi(body, _bm["torso"], m["vest"], Vector3(0, 1.15, 0), true)
-	_mi(body, _bm["pack"], m["uni"], Vector3(0, 1.18, 0.22))
-	_mi(body, _bm["head"], m["skin"], Vector3(0, 1.6, 0))
-	_mi(body, _bm["helmet"], m["uni"], Vector3(0, 1.68, 0.01))
-	var arms := _mi(body, _bm["arms"], m["uni"], Vector3(0.02, 1.3, -0.2))
-	arms.rotation.y = 0.15
-	_mi(body, _bm["gun"], m["gun"], Vector3(0.12, 1.32, -0.42))
-	b.flash = _mi(body, _bm["flash"], m["flash"], Vector3(0.12, 1.33, -0.86))
-	b.flash.visible = false
-	if b.team == 0:
-		var mk := _mi(n, _bm["marker"], m["marker"], Vector3(0, 2.25, 0))
-		mk.rotation.z = PI
-		mk.visibility_range_end = 0.0
-		b.marker = mk
+func _render_bot(b: Bot) -> void:
+	var t := b.team
+	var tr := _bot_transform(b)
+	var up_mm: MultiMesh = mm_upper[t]
+	up_mm.set_instance_transform(b.mm_i, tr)
+	var hip := Vector3(0, 0.9, 0)
+	(mm_leg_l[t] as MultiMesh).set_instance_transform(b.mm_i, tr * Transform3D(Basis(Vector3.RIGHT, b.swing), hip))
+	(mm_leg_r[t] as MultiMesh).set_instance_transform(b.mm_i, tr * Transform3D(Basis(Vector3.RIGHT, -b.swing), hip))
+	var gmm: MultiMesh = mm_guns[t][b.gun_id]
+	var goff: Transform3D = gun_offsets[b.gun_id]
+	gmm.set_instance_transform(b.gun_i, tr * goff)
+	if t == 0:
+		mm_marker.set_instance_transform(b.mm_i, Transform3D(Basis(Vector3.FORWARD, PI), b.pos + Vector3(0, 2.25, 0)) if b.alive else hidden_tr)
+	var fl := b.flash_t > 0.0 and b.alive
+	if fl or b.flash_on:
+		b.flash_on = fl
+		if fl:
+			var gmo: Vector3 = gun_muzzle[b.gun_id]
+			var mp: Vector3 = tr * gmo
+			mm_flash.set_instance_transform(b.id, Transform3D(Basis().scaled(Vector3.ONE * rng.randf_range(0.14, 0.24)), mp))
+		else:
+			mm_flash.set_instance_transform(b.id, hidden_tr)
+	var jet := (b.flying or b.hop_t >= 0.0) and b.alive
+	if jet or b.jet_on:
+		b.jet_on = jet
+		if jet:
+			mm_jet.set_instance_transform(b.id, tr * Transform3D(Basis(), Vector3(0, 0.85, 0.26)))
+		else:
+			mm_jet.set_instance_transform(b.id, hidden_tr)
+
+
+func _hide_bot(b: Bot) -> void:
+	var t := b.team
+	(mm_upper[t] as MultiMesh).set_instance_transform(b.mm_i, hidden_tr)
+	(mm_leg_l[t] as MultiMesh).set_instance_transform(b.mm_i, hidden_tr)
+	(mm_leg_r[t] as MultiMesh).set_instance_transform(b.mm_i, hidden_tr)
+	(mm_guns[t][b.gun_id] as MultiMesh).set_instance_transform(b.gun_i, hidden_tr)
+	mm_flash.set_instance_transform(b.id, hidden_tr)
+	mm_jet.set_instance_transform(b.id, hidden_tr)
 
 
 # ------------------------------------------------------------------ spawning
@@ -281,25 +320,32 @@ func _spawn_player() -> void:
 	player.setup(self, Vector3(-CityGen.SPAWN_DEPTH * 0.5, 0.1, z), -PI * 0.5)
 
 
-func _random_bot_weapon(role: int) -> String:
-	var weights := {"ar": 40.0, "smg": 24.0, "lmg": 9.0, "shotgun": 8.0, "dmr": 10.0, "sniper": 6.0}
-	if role == 2:
-		weights = {"ar": 25.0, "lmg": 15.0, "dmr": 30.0, "sniper": 30.0}
-	elif role == 0:
-		weights = {"ar": 35.0, "smg": 45.0, "shotgun": 20.0}
+func _weapon_for(role: int) -> String:
+	var weights: Dictionary = ROLE_WEAPONS[role]
 	var pool: Array = []
 	var wsum := 0.0
 	for id in Game.weapons_for_slot("primary"):
 		var cls := str(Game.weapons[id]["cls"])
-		if weights.has(cls):
+		if weights.has(cls) and GunModel.has_model(str(id)):
 			pool.append(id)
 			wsum += float(weights[cls])
+	if pool.is_empty():
+		return "m4"
 	var r := rng.randf() * wsum
 	for id in pool:
 		r -= float(weights[str(Game.weapons[id]["cls"])])
 		if r <= 0.0:
 			return str(id)
 	return str(pool[0])
+
+
+func _pick_role() -> int:
+	var r := rng.randf()
+	for i: int in ROLE_SHARE.size():
+		r -= float(ROLE_SHARE[i])
+		if r <= 0.0:
+			return i
+	return Bot.RIFLEMAN
 
 
 func _spawn_bots() -> void:
@@ -311,11 +357,20 @@ func _spawn_bots() -> void:
 			var b := Bot.new()
 			b.id = all_bots.size()
 			b.team = team
+			b.mm_i = i
 			b.callsign = str(names[b.id % names.size()])
-			var r := rng.randf()
-			b.role = 0 if r < 0.35 else (1 if r < 0.82 else 2)
-			b.weapon = Game.compute_stats(_random_bot_weapon(b.role), [])
-			b.speed = rng.randf_range(4.5, 5.6)
+			if b.id >= names.size():
+				b.callsign += "-" + str(b.id / names.size() + 1)
+			b.role = _pick_role()
+			if b.role == Bot.ROOF:
+				b.perch = _claim_perch(team)
+				if b.perch < 0:
+					b.role = Bot.RIFLEMAN
+			b.gun_id = _weapon_for(b.role)
+			b.weapon = Game.compute_stats(b.gun_id, [])
+			b.speed = rng.randf_range(4.5, 5.5)
+			if b.role == Bot.RUSHER:
+				b.speed = rng.randf_range(6.0, 6.8)
 			b.offset = Vector2(rng.randf_range(-3.0, 3.0), rng.randf_range(-3.0, 3.0))
 			var row := rng.randi_range(0, CityGen.N)
 			var np: Vector3 = city.node_pos(0, row)
@@ -323,15 +378,35 @@ func _spawn_bots() -> void:
 			b.next_node = Vector2i(0 if team == 0 else CityGen.N, row)
 			b.cur_node = b.next_node
 			b.in_spawn = true
-			b.hold_t = rng.randf_range(0.0, 3.0)
+			b.hold_t = rng.randf_range(0.0, 3.0) if b.role != Bot.RUSHER else 0.0
 			b.goal = _pick_goal(b)
 			b.think_t = rng.randf() * 0.3
 			b.yaw = -PI * 0.5 if team == 0 else PI * 0.5
 			b.strafe_t = rng.randf()
-			_make_bot_visual(b)
+			b.hop_cd = rng.randf_range(2.0, 6.0)
 			teams[team].append(b)
 			all_bots.append(b)
 		alive_count[team] = TEAM_SIZE
+
+
+func _claim_perch(team: int) -> int:
+	var cands: Array = []
+	var perches: Array = city.perches
+	for i: int in perches.size():
+		var pr: Dictionary = perches[i]
+		if bool(pr["taken"]):
+			continue
+		var p: Vector3 = pr["pos"]
+		var frac := p.x / float(city.size)
+		if team == 1:
+			frac = 1.0 - frac
+		if frac > 0.08 and frac < 0.6:
+			cands.append(i)
+	if cands.is_empty():
+		return -1
+	var pick: int = cands[rng.randi() % cands.size()]
+	perches[pick]["taken"] = true
+	return pick
 
 
 # ------------------------------------------------------------------ main loop
@@ -341,7 +416,8 @@ func _physics_process(dt: float) -> void:
 	for b: Bot in all_bots:
 		if b.alive:
 			_bot_update(b, dt)
-		else:
+			_render_bot(b)
+		elif not b.settled:
 			_bot_dead(b, dt)
 	_update_fx(dt)
 	_update_grenades(dt)
@@ -368,6 +444,15 @@ func _autotest_step(dt: float) -> void:
 		var aq := aim_assist_query(player.cam.global_position, fwd, 30.0)
 		if not aq.is_empty():
 			print("autotest: assist ok ", aq["dyaw"])
+	if int(_autotest_t / 20.0) != int((_autotest_t - dt) / 20.0):
+		var roofs := 0
+		var flying := 0
+		for b: Bot in all_bots:
+			if b.alive and b.on_roof:
+				roofs += 1
+			if b.alive and b.flying:
+				flying += 1
+		print("autotest t=%.0f blue=%d red=%d on_roof=%d flying=%d" % [elapsed, int(alive_count[0]), int(alive_count[1]), roofs, flying])
 	if _autotest_t > 20.0 and player.alive:
 		player.alive = false
 		_player_killed(player, FRAG, false)
@@ -375,33 +460,50 @@ func _autotest_step(dt: float) -> void:
 		spawn_grenade(Vector3(10, 2, city.size * 0.5), Vector3(5, 3, 0), player)
 
 
-# ------------------------------------------------------------------ bots
+# ------------------------------------------------------------------ bot AI
 func _node_world(n: Vector2i, b: Bot) -> Vector3:
 	return city.node_pos(n.x, n.y) + Vector3(b.offset.x, 0.0, b.offset.y)
 
 
+func _nearest_enemy_pos(b: Bot) -> Vector3:
+	var best := Vector3.INF
+	var bd := INF
+	for e: Bot in teams[1 - b.team]:
+		if not e.alive:
+			continue
+		var d := e.pos.distance_squared_to(b.pos)
+		if d < bd:
+			bd = d
+			best = e.pos
+	if b.team == 1 and player.alive and player.pos.distance_squared_to(b.pos) < bd:
+		best = player.pos
+	return best
+
+
+func _col_for(b: Bot, c: int) -> int:
+	return c if b.team == 0 else CityGen.N - c
+
+
 func _pick_goal(b: Bot) -> Vector2i:
-	var hunt := elapsed > HUNT_TIME or (b.role == 0 and elapsed > 50.0 and rng.randf() < 0.45)
+	if b.role == Bot.ROOF and b.perch >= 0:
+		return city.perches[b.perch]["node"]
+	var hunt := elapsed > HUNT_TIME and rng.randf() < 0.7
+	if b.role == Bot.RUSHER and not b.in_spawn:
+		hunt = true
+	if b.role == Bot.FLANKER and b.flanked:
+		hunt = true
 	if hunt:
-		var enemies: Array = teams[1 - b.team]
-		for tries: int in 8:
-			if b.team == 1 and player.alive and rng.randf() < 0.04:
-				return city.nearest_node(player.pos)
-			var e: Bot = enemies[rng.randi() % enemies.size()]
-			if e.alive:
-				return city.nearest_node(e.pos)
-	var lo := 3
-	var hi := 7
-	if b.role == 1:
-		lo = 2
-		hi = 5
-	elif b.role == 2:
-		lo = 1
-		hi = 3
-	var col := rng.randi_range(lo, hi)
-	if b.team == 1:
-		col = CityGen.N - col
-	return Vector2i(col, rng.randi_range(0, CityGen.N))
+		var ep := _nearest_enemy_pos(b)
+		if ep != Vector3.INF:
+			return city.nearest_node(ep)
+	if b.role == Bot.RUSHER:
+		return Vector2i(_col_for(b, rng.randi_range(4, CityGen.N)), rng.randi_range(0, CityGen.N))
+	if b.role == Bot.FLANKER:
+		var edge := 0 if rng.randf() < 0.5 else CityGen.N
+		return Vector2i(_col_for(b, rng.randi_range(5, CityGen.N - 1)), edge)
+	if b.role == Bot.ANCHOR:
+		return Vector2i(_col_for(b, rng.randi_range(2, 3)), rng.randi_range(1, CityGen.N - 1))
+	return Vector2i(_col_for(b, rng.randi_range(2, 6)), rng.randi_range(0, CityGen.N))
 
 
 func _step_toward(cur: Vector2i, goal: Vector2i) -> Vector2i:
@@ -425,8 +527,9 @@ func _bot_update(b: Bot, dt: float) -> void:
 		_bot_think(b)
 	if b.flash_t > 0.0:
 		b.flash_t -= dt
-		if b.flash_t <= 0.0:
-			b.flash.visible = false
+	if b.flying:
+		_bot_fly(b, dt)
+		return
 	var spd := b.speed
 	if b.target != null:
 		var tp: Vector3 = b.target.pos
@@ -439,20 +542,62 @@ func _bot_update(b: Bot, dt: float) -> void:
 			b.fire_cd -= dt
 			if b.fire_cd <= 0.0:
 				_bot_fire(b)
-		spd *= 0.45 if b.role == 0 else 0.0
-		b.strafe_t -= dt
-		if b.strafe_t <= 0.0:
-			b.strafe_t = rng.randf_range(0.5, 1.5)
-			b.strafe_dir = float(rng.randi_range(-1, 1))
-		if b.strafe_dir != 0.0 and not b.in_spawn and b.target != null:
-			var side := Vector3(-to.z, 0.0, to.x).normalized() * b.strafe_dir * 2.4 * dt
-			b.pos = city.clamp_to_street(b.pos + side)
-			b.moving = true
+		if b.role == Bot.RUSHER:
+			spd *= 0.85
+		elif b.role == Bot.FLANKER:
+			spd *= 0.35
+		else:
+			spd = 0.0
+		if not b.on_roof and not b.in_spawn:
+			b.strafe_t -= dt
+			if b.strafe_t <= 0.0:
+				b.strafe_t = rng.randf_range(0.5, 1.5)
+				b.strafe_dir = float(rng.randi_range(-1, 1))
+			if b.strafe_dir != 0.0 and b.target != null:
+				var mult := 3.2 if b.role == Bot.RUSHER else 2.4
+				var side := Vector3(-to.z, 0.0, to.x).normalized() * b.strafe_dir * mult * dt
+				var keep_y := b.pos.y
+				b.pos = city.clamp_to_street(b.pos + side)
+				b.pos.y = keep_y
+				b.moving = true
+	if b.on_roof:
+		b.swing = lerpf(b.swing, 0.0, clampf(dt * 10.0, 0.0, 1.0))
+		return
+	# rusher jet hops
+	if b.role == Bot.RUSHER and not b.in_spawn:
+		if b.hop_t >= 0.0:
+			b.hop_t += dt
+			b.pos.y = sin(clampf(b.hop_t, 0.0, 1.0) * PI) * 3.6
+			if b.hop_t >= 1.0:
+				b.hop_t = -1.0
+				b.pos.y = 0.0
+				b.hop_cd = rng.randf_range(3.0, 7.0)
+		else:
+			b.hop_cd -= dt
+			if b.hop_cd <= 0.0 and b.moving == false and spd > 0.0:
+				b.hop_t = 0.0
 	if b.hold_t > 0.0:
 		b.hold_t -= dt
 	elif spd > 0.0:
-		_bot_path(b, dt, spd)
-	_bot_visual(b, dt)
+		_bot_path(b, dt, spd * (1.35 if b.hop_t >= 0.0 else 1.0))
+	if b.moving:
+		b.walk_phase += dt * 9.5 * (b.speed / 5.0)
+		b.swing = sin(b.walk_phase) * 0.6
+	else:
+		b.swing = lerpf(b.swing, 0.0, clampf(dt * 10.0, 0.0, 1.0))
+
+
+func _bot_fly(b: Bot, dt: float) -> void:
+	b.fly_t += dt / 2.4
+	var k := clampf(b.fly_t, 0.0, 1.0)
+	var e := k * k * (3.0 - 2.0 * k)
+	b.pos = b.fly_from.lerp(b.fly_to, e) + Vector3(0, sin(k * PI) * 5.0, 0)
+	b.swing = 0.3
+	if k >= 1.0:
+		b.flying = false
+		b.on_roof = true
+		b.pos = b.fly_to
+		b.yaw = float(city.perches[b.perch]["yaw"])
 
 
 func _bot_path(b: Bot, dt: float, spd: float) -> void:
@@ -464,12 +609,23 @@ func _bot_path(b: Bot, dt: float, spd: float) -> void:
 		b.in_spawn = false
 		b.cur_node = b.next_node
 		if b.cur_node == b.goal:
-			if b.role == 0:
-				b.hold_t = rng.randf_range(0.0, 1.5)
-			elif b.role == 1:
+			if b.role == Bot.ROOF and b.perch >= 0:
+				b.flying = true
+				b.fly_t = 0.0
+				b.fly_from = b.pos
+				b.fly_to = city.perches[b.perch]["pos"]
+				Game.sfx3d("jet", b.pos, 0.0, 0.9)
+				return
+			if b.role == Bot.FLANKER:
+				b.flanked = true
+			if b.role == Bot.RUSHER:
+				b.hold_t = 0.0
+			elif b.role == Bot.RIFLEMAN:
 				b.hold_t = rng.randf_range(2.0, 8.0)
+			elif b.role == Bot.ANCHOR:
+				b.hold_t = rng.randf_range(18.0, 40.0)
 			else:
-				b.hold_t = rng.randf_range(6.0, 16.0)
+				b.hold_t = rng.randf_range(1.0, 3.0)
 			b.goal = _pick_goal(b)
 		b.next_node = _step_toward(b.cur_node, b.goal)
 		if b.next_node == b.cur_node:
@@ -477,7 +633,9 @@ func _bot_path(b: Bot, dt: float, spd: float) -> void:
 			b.goal = _pick_goal(b)
 		return
 	var step := minf(spd * dt, d)
+	var y := b.pos.y
 	b.pos += to / d * step
+	b.pos.y = y
 	b.moving = true
 	if b.target == null:
 		b.yaw = lerp_angle(b.yaw, atan2(-to.x, -to.z), clampf(dt * 7.0, 0.0, 1.0))
@@ -506,17 +664,22 @@ func _bot_think(b: Bot) -> void:
 			b.lost_t += float(DIFF_THINK[difficulty])
 			if b.lost_t > 1.4:
 				b.target = null
-				if not b.in_spawn:
+				if not b.in_spawn and not b.on_roof and b.role != Bot.ANCHOR:
 					b.goal = city.nearest_node(b.last_seen)
 					b.hold_t = 0.0
-	if b.target == null:
+	if b.target == null and not b.flying:
 		var t = _find_target(b, eye)
 		if t != null:
 			b.target = t
 			b.engage_t = 0.0
 			var tp: Vector3 = t.pos
 			var d := b.pos.distance_to(tp)
-			b.react_t = float(DIFF_REACT[difficulty]) * rng.randf_range(0.8, 1.3) + d * 0.004
+			var react := float(DIFF_REACT[difficulty]) * rng.randf_range(0.8, 1.3) + d * 0.004
+			if b.role == Bot.RUSHER:
+				react *= 0.75
+			elif b.role == Bot.ROOF:
+				react += 0.3
+			b.react_t = react
 			b.burst_left = 0
 			b.fire_cd = 0.0
 			b.lost_t = 0.0
@@ -527,6 +690,8 @@ func _find_target(b: Bot, eye: Vector3):
 	var fwd := Vector3(-sin(b.yaw), 0.0, -cos(b.yaw))
 	var cls := str(b.weapon["cls"])
 	var max_r := 160.0 if (cls == "sniper" or cls == "dmr") else 100.0
+	if b.on_roof:
+		max_r = 230.0
 	var cand: Array = []
 	var cd: Array = []
 	var enemies: Array = teams[1 - b.team]
@@ -545,11 +710,10 @@ func _find_target(b: Bot, eye: Vector3):
 			continue
 		var since := elapsed - float(e.last_fired)
 		var heard := since < 1.5 and d2 < 4900.0 and (not bool(e.suppressed) or d2 < 225.0)
-		if d2 > 144.0 and not heard:
+		if d2 > 144.0 and not heard and not b.on_roof:
 			var flat := Vector3(rel.x, 0.0, rel.z).normalized()
 			if fwd.dot(flat) < 0.2:
 				continue
-		# keep the 3 nearest
 		var k := cand.size()
 		while k > 0 and float(cd[k - 1]) > d2:
 			k -= 1
@@ -577,8 +741,9 @@ func _bot_fire(b: Bot) -> void:
 	var w: Dictionary = b.weapon
 	var cls := str(w["cls"])
 	var tp := _chest(t)
-	var fwd := Vector3(-sin(b.yaw), 0.0, -cos(b.yaw))
-	var muzzle := b.pos + Vector3(0.0, 1.33, 0.0) + fwd * 0.8
+	var tr := _bot_transform(b)
+	var mo: Vector3 = gun_muzzle.get(b.gun_id, Vector3(0.12, 1.3, -0.8))
+	var muzzle: Vector3 = tr * mo
 	var d := muzzle.distance_to(tp)
 	var auto := bool(w["auto"])
 	if b.burst_left <= 0:
@@ -599,10 +764,14 @@ func _bot_fire(b: Bot) -> void:
 		p *= 0.85
 	if b.moving:
 		p *= 0.75
+	if b.hop_t >= 0.0:
+		p *= 0.6
 	if cls == "sniper" or cls == "dmr":
 		p *= 1.6
 	if not bool(t.is_player):
 		p *= 0.4   # bot-vs-bot fights are slower so matches last several minutes
+		if t is Bot and ((t as Bot).hop_t >= 0.0 or (t as Bot).flying):
+			p *= 0.5
 	var pellets := int(w["pellets"])
 	if pellets > 1:
 		p *= 1.4 if d < float(w["range"]) else 0.6
@@ -612,7 +781,6 @@ func _bot_fire(b: Bot) -> void:
 	if head:
 		dmg *= float(w["headshot"])
 	b.flash_t = 0.05
-	b.flash.visible = true
 	b.last_fired = elapsed
 	b.suppressed = false
 	var endp := tp
@@ -651,8 +819,7 @@ func _damage(t, dmg: float, attacker, head: bool, w: Dictionary) -> void:
 		var gid := str(w.get("id", ""))
 		if Game.weapons.has(gid):
 			stats["gun_damage"][gid] = float(stats["gun_damage"].get(gid, 0.0)) + dealt
-	# getting shot makes a bot turn and fight back
-	if b.target == null and bool(attacker.alive) and b.hp > 0.0:
+	if b.target == null and bool(attacker.alive) and b.hp > 0.0 and not b.flying:
 		b.target = attacker
 		b.engage_t = 0.0
 		b.react_t = float(DIFF_REACT[difficulty]) * 1.3
@@ -666,9 +833,8 @@ func _bot_killed(b: Bot, killer, w: Dictionary, head: bool) -> void:
 	b.death_t = 0.0
 	b.target = null
 	b.moving = false
-	b.flash.visible = false
-	if b.marker != null:
-		b.marker.visible = false
+	b.flying = false
+	b.hop_t = -1.0
 	alive_count[b.team] = int(alive_count[b.team]) - 1
 	var ktm := int(killer.team)
 	if bool(killer.is_player):
@@ -708,27 +874,22 @@ func _player_killed(killer, w: Dictionary, head: bool) -> void:
 	_check_end()
 
 
-func _bot_visual(b: Bot, dt: float) -> void:
-	b.node.position = b.pos
-	b.node.rotation.y = b.yaw
-	var swing := 0.0
-	if b.moving:
-		b.walk_phase += dt * 9.5
-		swing = sin(b.walk_phase) * 0.6
-	b.leg_l.rotation.x = lerpf(b.leg_l.rotation.x, swing, clampf(dt * 12.0, 0.0, 1.0))
-	b.leg_r.rotation.x = lerpf(b.leg_r.rotation.x, -swing, clampf(dt * 12.0, 0.0, 1.0))
-
-
 func _bot_dead(b: Bot, dt: float) -> void:
-	if not b.node.visible:
-		return
 	b.death_t += dt
-	if b.death_t < 0.6:
+	if not b.on_roof and b.pos.y > 0.0:
+		b.pos.y = maxf(0.0, b.pos.y - dt * 14.0)
+	if b.death_t < 0.8:
 		var k := clampf(b.death_t / 0.5, 0.0, 1.0)
-		b.body.rotation.x = lerpf(0.0, PI * 0.5, k * k)
-		b.body.position.y = -k * 0.1
+		b.fall = lerpf(0.0, PI * 0.5, k * k)
+		b.swing = 0.0
+		b.flash_t = 0.0
+		_render_bot(b)
 	elif b.death_t > 40.0:
-		b.node.visible = false
+		_hide_bot(b)
+		b.settled = true
+	else:
+		if b.pos.y > 0.0 and not b.on_roof:
+			_render_bot(b)
 
 
 # ------------------------------------------------------------------ player combat
@@ -1047,7 +1208,7 @@ func _spectate(dt: float) -> void:
 	var look := headp - back * 8.0
 	if spec_cam.global_position.distance_to(look) > 0.1:
 		spec_cam.look_at(look, Vector3.UP)
-	hud.spectating = "%s  (%s)  -  %d kills" % [b.callsign, b.weapon["name"], b.kills]
+	hud.spectating = "%s  (%s, %s)  -  %d kills" % [b.callsign, Bot.ROLE_NAMES[b.role], b.weapon["name"], b.kills]
 
 
 func _check_end() -> void:

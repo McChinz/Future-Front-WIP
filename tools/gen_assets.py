@@ -234,7 +234,10 @@ xf = int(SR * 1.0); fade = np.linspace(0, 1, xf)
 amb[:xf] = amb[:xf] * fade + amb[-xf:] * (1 - fade); amb = amb[:-xf]
 write_wav("ambience", norm(amb, 0.5))
 
+t = t_(0.6); n = noise(len(t))
+jet = lp(n, 0.35) * env(t, 0.02, 0.25) * 2 + lp(n, 0.05) * env(t, 0.01, 0.3) * 4 + np.sin(2 * np.pi * 70 * t) * env(t, 0.01, 0.2) * 0.4
+write_wav("jet", norm(jet, 0.8))
 with open(os.path.join(PACK, "datapack.json"), "w") as f:
-    json.dump({"name": "Concrete Front Base Pack", "version": 1}, f, indent=1)
+    json.dump({"name": "Future Front Base Pack", "version": 2}, f, indent=1)
 print("textures:", sorted(os.listdir(TEX)))
 print("sounds:", sorted(os.listdir(SND)))

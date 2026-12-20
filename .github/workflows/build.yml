@@ -1,4 +1,4 @@
-name: Build Concrete Front APK
+name: Build Future Front APK
 
 on:
   push:
@@ -87,32 +87,32 @@ jobs:
         working-directory: ${{ env.PROJ }}
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug "Android" build/ConcreteFront.apk 2>&1 | tail -n 40
+          godot --headless --path . --export-debug "Android" build/FutureFront.apk 2>&1 | tail -n 40
           ls -la build
-          test -f build/ConcreteFront.apk
+          test -f build/FutureFront.apk
 
       - name: Package data pack
         run: |
-          if [ -d "$PROJ/.datapack/ConcreteFront" ]; then
-            (cd "$PROJ/.datapack" && zip -qr "$PROJ/build/ConcreteFront_DataPack.zip" ConcreteFront)
+          if [ -d "$PROJ/.datapack/FutureFront" ]; then
+            (cd "$PROJ/.datapack" && zip -qr "$PROJ/build/FutureFront_DataPack.zip" FutureFront)
           fi
           ls -la "$PROJ/build"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ConcreteFront-apk
-          path: ${{ env.PROJ }}/build/ConcreteFront.apk
+          name: FutureFront-apk
+          path: ${{ env.PROJ }}/build/FutureFront.apk
 
       - name: Publish release (direct APK download)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Concrete Front build ${{ github.run_number }}
-          body: Install ConcreteFront.apk on the Retroid. Unzip ConcreteFront_DataPack.zip so /storage/emulated/0/ConcreteFront/datapack.json exists.
+          name: Future Front build ${{ github.run_number }}
+          body: Install FutureFront.apk on the Retroid. Unzip FutureFront_DataPack.zip so /storage/emulated/0/FutureFront/datapack.json exists.
           files: |
-            ${{ env.PROJ }}/build/ConcreteFront.apk
-            ${{ env.PROJ }}/build/ConcreteFront_DataPack.zip
+            ${{ env.PROJ }}/build/FutureFront.apk
+            ${{ env.PROJ }}/build/FutureFront_DataPack.zip
           make_latest: true
 
       - name: Smoke test (plays a headless bot match for ~45 seconds)
@@ -152,7 +152,7 @@ jobs:
       - name: Capture screenshots
         run: |
           godot --headless --import --path . > /dev/null 2>&1 || true
-          rm -rf ../ConcreteFront && cp -r .datapack/ConcreteFront ../ConcreteFront
+          rm -rf ../FutureFront && cp -r .datapack/FutureFront ../FutureFront
           mkdir -p screenshots
           export SHOT_DIR="$PWD/screenshots"
           export LIBGL_ALWAYS_SOFTWARE=1

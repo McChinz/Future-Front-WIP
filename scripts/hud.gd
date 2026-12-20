@@ -18,6 +18,8 @@ var weapon_lbl: Label
 var nade_lbl: Label
 var hp_bar: ColorRect
 var hp_back: ColorRect
+var fuel_bar: ColorRect
+var fuel_back: ColorRect
 var vignette: ColorRect
 var killfeed: VBoxContainer
 var popups: VBoxContainer
@@ -110,6 +112,15 @@ func _ready() -> void:
 	hp_back.add_child(hp_bar)
 	var hp_t := _label(hp_back, "HEALTH", 20, HORIZONTAL_ALIGNMENT_LEFT)
 	hp_t.position = Vector2(0, -30)
+	fuel_back = ColorRect.new()
+	fuel_back.color = Color(0, 0, 0, 0.5)
+	_place(fuel_back, Control.PRESET_BOTTOM_LEFT, Vector2(30, -40), Vector2(380, 12))
+	root.add_child(fuel_back)
+	fuel_bar = ColorRect.new()
+	fuel_bar.color = Color(0.45, 0.78, 1.0)
+	fuel_bar.position = Vector2(2, 2)
+	fuel_bar.size = Vector2(376, 8)
+	fuel_back.add_child(fuel_bar)
 
 	# --- bottom right weapon
 	var wbox := Control.new()
@@ -149,7 +160,8 @@ func _ready() -> void:
 	_place(spec_lbl, Control.PRESET_CENTER_BOTTOM, Vector2(-700, -150), Vector2(1400, 40))
 	hint_lbl = _label(root, "", 24, HORIZONTAL_ALIGNMENT_CENTER)
 	_place(hint_lbl, Control.PRESET_CENTER_BOTTOM, Vector2(-800, -100), Vector2(1600, 40))
-	hint_lbl.text = "50 v 50  -  ONE LIFE.  Wipe out the red team.     R2 fire   L2 aim   R1 frag   X reload   Y swap   L3 sprint   B crouch"
+	hint_lbl.add_theme_font_size_override("font_size", 22)
+	hint_lbl.text = "100 v 100  -  ONE LIFE.   R2 fire  L2 aim  R1 frag  X reload  Y swap  L3 sprint  B crouch  A+A jetpack (hold to fly)  run along walls to wall-run"
 
 	# --- scoreboard
 	score_panel = PanelContainer.new()
@@ -311,8 +323,9 @@ func _process(dt: float) -> void:
 	var a := int(m.alive_count[0])
 	var r := int(m.alive_count[1])
 	team_lbl.text = "BLUE  %d          %d  RED" % [a, r]
-	blue_bar.size.x = 250.0 * a / 50.0
-	red_bar.size.x = 250.0 * r / 50.0
+	var ts := float(m.TEAM_SIZE)
+	blue_bar.size.x = 250.0 * a / ts
+	red_bar.size.x = 250.0 * r / ts
 	red_bar.position.x = 400.0 + 250.0 - red_bar.size.x
 	var tl := maxf(0.0, float(m.time_left))
 	timer_lbl.text = "%d:%02d" % [int(tl) / 60, int(tl) % 60]
@@ -327,6 +340,8 @@ func _process(dt: float) -> void:
 		hp_bar.size.x = 374.0 * p.hp / 100.0
 		hp_bar.color = Color(0.9, 0.92, 0.95) if p.hp > 35.0 else Color(1.0, 0.3, 0.25)
 		vignette.color.a = clampf((60.0 - p.hp) / 60.0, 0.0, 1.0) * 0.35
+		fuel_bar.size.x = 376.0 * p.fuel / 100.0
+		fuel_bar.color = Color(0.45, 0.78, 1.0) if p.fuel >= 20.0 else Color(0.5, 0.5, 0.55)
 	else:
 		weapon_lbl.text = ""
 		ammo_lbl.text = ""

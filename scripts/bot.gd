@@ -13,7 +13,29 @@ var yaw: float = 0.0
 var moving: bool = false
 var crouching: bool = false
 var weapon: Dictionary = {}
-var role: int = 0            # 0 rusher, 1 rifleman, 2 overwatch
+const RUSHER := 0
+const RIFLEMAN := 1
+const FLANKER := 2
+const ANCHOR := 3
+const ROOF := 4
+const ROLE_NAMES := ["Rusher", "Rifleman", "Flanker", "Anchor", "Roof sniper"]
+
+var role: int = 1
+var gun_id: String = "m4"
+var on_roof: bool = false
+var flying: bool = false
+var fly_t: float = 0.0
+var fly_from: Vector3 = Vector3.ZERO
+var fly_to: Vector3 = Vector3.ZERO
+var perch: int = -1
+var hop_t: float = -1.0
+var hop_cd: float = 3.0
+var flanked: bool = false
+var mm_i: int = 0
+var gun_i: int = 0
+var flash_on: bool = false
+var jet_on: bool = false
+var settled: bool = false
 var offset: Vector2 = Vector2.ZERO
 var cur_node: Vector2i = Vector2i.ZERO
 var next_node: Vector2i = Vector2i.ZERO
@@ -42,9 +64,5 @@ var death_t: float = 0.0
 var flash_t: float = 0.0
 var walk_phase: float = 0.0
 
-var node: Node3D
-var body: Node3D
-var leg_l: Node3D
-var leg_r: Node3D
-var flash: Node3D
-var marker: Node3D
+var swing: float = 0.0
+var fall: float = 0.0

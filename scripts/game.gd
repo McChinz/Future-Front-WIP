@@ -3,7 +3,7 @@ extends Node
 
 const GameData = preload("res://scripts/game_data.gd")
 const SAVE_PATH := "user://save.json"
-const PACK_DIR_NAME := "ConcreteFront"
+const PACK_DIR_NAME := "FutureFront"
 const MAX_PLAYER_LEVEL := 30
 const MAX_GUN_LEVEL := 15
 const SLOT_ORDER := ["optic", "muzzle", "barrel", "underbarrel", "magazine", "stock", "finish"]
@@ -86,21 +86,29 @@ func weapons_for_slot(slot: String) -> Array:
 # ------------------------------------------------------------------ data pack
 func pack_candidates() -> Array:
 	var c: Array = []
+	for nm: String in [PACK_DIR_NAME, "ConcreteFront"]:
+		c.append_array(_candidates_for(nm))
+	return c
+
+
+func _candidates_for(dir_name: String) -> Array:
+	var c: Array = []
 	if OS.get_name() == "Android":
-		c.append("/storage/emulated/0/" + PACK_DIR_NAME)
-		c.append("/sdcard/" + PACK_DIR_NAME)
-		c.append("/storage/emulated/0/Download/" + PACK_DIR_NAME)
-		c.append("/storage/emulated/0/Documents/" + PACK_DIR_NAME)
+		c.append("/storage/emulated/0/" + dir_name)
+		c.append("/sdcard/" + dir_name)
+		c.append("/storage/emulated/0/Download/" + dir_name)
+		c.append("/storage/emulated/0/Documents/" + dir_name)
 		for base: String in ["/storage/emulated/0/", "/storage/emulated/0/Download/"]:
-			c.append(base + "ConcreteFront_DataPack/" + PACK_DIR_NAME)
-			c.append(base + "ConcreteFront_DataPack")
+			for zipname: String in ["FutureFront_DataPack", "ConcreteFront_DataPack"]:
+				c.append(base + zipname + "/" + dir_name)
+				c.append(base + zipname)
 		var vols := DirAccess.get_directories_at("/storage")
 		for v: String in vols:
 			if v != "emulated" and v != "self":
-				c.append("/storage/" + v + "/" + PACK_DIR_NAME)
-	c.append(OS.get_user_data_dir() + "/" + PACK_DIR_NAME)
-	c.append(OS.get_executable_path().get_base_dir() + "/" + PACK_DIR_NAME)
-	c.append(ProjectSettings.globalize_path("res://").path_join("..").path_join(PACK_DIR_NAME))
+				c.append("/storage/" + v + "/" + dir_name)
+	c.append(OS.get_user_data_dir() + "/" + dir_name)
+	c.append(OS.get_executable_path().get_base_dir() + "/" + dir_name)
+	c.append(ProjectSettings.globalize_path("res://").path_join("..").path_join(dir_name))
 	return c
 
 

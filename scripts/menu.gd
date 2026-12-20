@@ -17,7 +17,7 @@ const BAD := Color(1.0, 0.45, 0.4)
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = _make_theme()
 	var bgc := ColorRect.new()
 	bgc.color = Color(0.06, 0.065, 0.075)
@@ -158,8 +158,8 @@ func show_main() -> void:
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 14)
 	h.add_child(left)
-	_lbl(left, "CONCRETE FRONT", 92, Color(1, 1, 1))
-	_lbl(left, "50 v 50   |   ONE LIFE   |   CITY WARFARE", 28, ACCENT)
+	_lbl(left, "FUTURE FRONT", 92, Color(1, 1, 1))
+	_lbl(left, "100 v 100   |   ONE LIFE   |   JETPACKS   |   CITY WARFARE", 28, ACCENT)
 	var sp := Control.new()
 	sp.custom_minimum_size = Vector2(0, 16)
 	left.add_child(sp)
@@ -592,7 +592,7 @@ func show_pack() -> void:
 	var st := _lbl(v, Game.pack_info, 26, GOOD if Game.pack_path != "" else BAD)
 	st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	st.custom_minimum_size = Vector2(1500, 0)
-	var how := _lbl(v, "Copy the ConcreteFront folder from the data pack zip to the root of your internal storage, so this file exists:\n   /storage/emulated/0/ConcreteFront/datapack.json\nThen press GRANT FILE ACCESS, turn on 'Allow access to manage all files' for Concrete Front, come back and press RESCAN.\nYou can replace any texture or sound in the pack with your own file of the same name (PNG / WAV 16-bit / OGG), and edit data/game_data.json to tune guns and attachments.", 22, Color(0.8, 0.82, 0.86))
+	var how := _lbl(v, "Copy the FutureFront folder from the data pack zip to the root of your internal storage, so this file exists:\n   /storage/emulated/0/FutureFront/datapack.json\nThen press GRANT FILE ACCESS, turn on 'Allow access to manage all files' for Future Front, come back and press RESCAN.\nYou can replace any texture or sound in the pack with your own file of the same name (PNG / WAV 16-bit / OGG), and edit data/game_data.json to tune guns and attachments.", 22, Color(0.8, 0.82, 0.86))
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	how.custom_minimum_size = Vector2(1500, 0)
 	var r := _btn(outer, "RESCAN", _rescan)

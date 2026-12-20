@@ -48,6 +48,7 @@ func run() -> void:
 	Game.set_att("m4", "underbarrel", "vgrip")
 	Game.set_att("m4", "magazine", "extmag")
 	Game.set_att("m4", "finish", "fin_tan")
+	await _gun_range()
 	main_ref.show_menu(null)
 	await _wait(2.0)
 	await _snap("01_main_menu")
@@ -92,6 +93,35 @@ func run() -> void:
 	await _wait(1.0)
 	await _snap("06_aim_down_sights")
 	p.force_ads = false
+	# jetpack view: hovering above the street
+	var keep := p.global_position
+	p.global_position = keep + Vector3(0, 9.0, 0)
+	p.velocity = Vector3.ZERO
+	p.boosted_air = true
+	p.pitch = -0.35
+	await _wait(0.4)
+	await _snap("10_jetpack")
+	p.global_position = keep
+	p.pitch = 0.0
+	# rooftop sniper
+	var roof_bot: Bot = null
+	for b: Bot in m.teams[0]:
+		if b.alive and b.on_roof:
+			roof_bot = b
+			break
+	if roof_bot != null:
+		var c2 := Camera3D.new()
+		c2.far = 700.0
+		m.add_child(c2)
+		var bk := Vector3(sin(roof_bot.yaw), 0, cos(roof_bot.yaw))
+		c2.global_position = roof_bot.pos + bk * 3.0 + Vector3(0.8, 2.0, 0)
+		c2.look_at(roof_bot.pos + Vector3(0, 1.2, 0) - bk * 10.0, Vector3.UP)
+		c2.make_current()
+		await _wait(0.6)
+		await _snap("11_roof_sniper")
+		c2.queue_free()
+		p.cam.make_current()
+	print("SHOT roof bots: ", 0 if roof_bot == null else 1)
 	# overview of the city from above
 	var cam := Camera3D.new()
 	cam.far = 900.0
@@ -121,3 +151,66 @@ func run() -> void:
 	await _snap("09_results")
 	print("SHOTS DONE")
 	get_tree().quit()
+
+
+func _gun_range() -> void:
+	var studio := Node3D.new()
+	main_ref.add_child(studio)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.16, 0.17, 0.19)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.55, 0.57, 0.6)
+	env.ambient_light_energy = 0.6
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var we := WorldEnvironment.new()
+	we.environment = env
+	studio.add_child(we)
+	var key := DirectionalLight3D.new()
+	key.rotation_degrees = Vector3(-35, 40, 0)
+	key.light_energy = 1.6
+	studio.add_child(key)
+	var rim := DirectionalLight3D.new()
+	rim.rotation_degrees = Vector3(-20, -140, 0)
+	rim.light_energy = 0.9
+	studio.add_child(rim)
+	var cam := Camera3D.new()
+	cam.fov = 32.0
+	studio.add_child(cam)
+	cam.make_current()
+	var setups := [
+		["m4", {"optic": "holo", "muzzle": "comp", "barrel": "longbarrel", "underbarrel": "vgrip", "magazine": "extmag", "stock": "lightstock"}, Color("#8a7550")],
+		["m4", {"optic": "acog", "muzzle": "suppressor", "underbarrel": "laser", "magazine": "drum", "stock": "heavystock"}, Color("#232427")],
+		["ak74", {}, Color("#232427")],
+		["rpk", {}, Color("#232427")],
+		["scarh", {"optic": "acog", "muzzle": "brake", "underbarrel": "agrip"}, Color("#8a7550")],
+		["m14", {"optic": "scope4", "underbarrel": "bipod"}, Color("#4c5a3a")],
+		["l115", {"optic": "scope8", "underbarrel": "bipod"}, Color("#4c5a3a")],
+		["mp5", {"optic": "reddot", "muzzle": "suppressor"}, Color("#232427")],
+		["vector", {"optic": "holo", "muzzle": "suppressor", "underbarrel": "agrip"}, Color("#6f747a")],
+		["p90", {}, Color("#232427")],
+		["m870", {"optic": "reddot"}, Color("#232427")],
+		["aa12", {"magazine": "drum"}, Color("#232427")],
+		["m1911", {}, Color("#6f747a")],
+		["glock18", {"optic": "reddot", "muzzle": "suppressor", "magazine": "extmag"}, Color("#232427")],
+		["deagle", {}, Color("#d4ab4a")],
+	]
+	var idx := 0
+	for su in setups:
+		var gid := str(su[0])
+		if not GunModel.has_model(gid):
+			continue
+		var d := GunModel.build(gid, su[1], su[2], Color.WHITE, false)
+		var g: Node3D = d["node"]
+		studio.add_child(g)
+		var pistol := str(Game.weapons[gid]["cls"]) == "pistol"
+		var span := 0.55 if pistol else 1.25
+		var cz := -0.02 if pistol else -0.12
+		cam.global_position = Vector3(span * 0.95, span * 0.22, cz + span * 0.42)
+		cam.look_at(Vector3(0, -0.03, cz), Vector3.UP)
+		await _wait(0.5)
+		idx += 1
+		await _snap("gun_%02d_%s" % [idx, gid])
+		g.queue_free()
+	studio.queue_free()
+	await _wait(0.2)

@@ -49,11 +49,26 @@ var mouse_delta: Vector2 = Vector2.ZERO
 var cam_h: float = 1.62
 var empty_clicked: bool = false
 var time_alive: float = 0.0
+var fuel: float = 100.0
+var fuel_delay: float = 0.0
+var boosted_air: bool = false
+var thrusting: bool = false
+var wallrunning: bool = false
+var wall_n: Vector3 = Vector3.ZERO
+var wallrun_t: float = 0.0
+var wall_cd: float = 0.0
+var roll: float = 0.0
+var slide_kick: float = 0.0
+var jet_snd_t: float = 0.0
 var force_ads: bool = false
 
-const HIP_POS := Vector3(0.15, -0.16, -0.34)
-const ADS_Z := -0.22
-const VM_SCALE := 0.62
+const HIP_POS := Vector3(0.115, -0.118, -0.24)
+const PISTOL_HIP := Vector3(0.12, -0.12, -0.36)
+const ADS_Z := -0.17
+const VM_SCALE := 1.0
+const JET_BOOST := 10.5
+const JET_THRUST := 31.0
+const WALLRUN_TIME := 1.8
 
 
 func setup(m: Node, spawn: Vector3, face_yaw: float) -> void:
@@ -93,9 +108,16 @@ func setup(m: Node, spawn: Vector3, face_yaw: float) -> void:
 		var gid := Game.loadout_gun(slot)
 		var st := Game.compute_stats(gid)
 		weapons_st.append(st)
-		var built := _build_gun(st)
-		guns.append(built[0])
-		gun_meta.append(built[1])
+		if GunModel.has_model(gid):
+			var d := GunModel.build(gid, st["atts"], st["finish"], Color(0.34, 0.36, 0.29))
+			var mz: Node3D = d["muzzle"]
+			flashes.append(_make_flash(mz, bool(st["suppressed"])))
+			guns.append(d["node"])
+			gun_meta.append(d)
+		else:
+			var built := _build_gun(st)
+			guns.append(built[0])
+			gun_meta.append(built[1])
 	for i: int in 2:
 		var st: Dictionary = weapons_st[i]
 		ammo[i] = int(st["mag"])
@@ -103,6 +125,12 @@ func setup(m: Node, spawn: Vector3, face_yaw: float) -> void:
 		vm_root.add_child(guns[i])
 		guns[i].visible = i == 0
 	vm_root.position = HIP_POS
+	var fill := OmniLight3D.new()
+	fill.position = Vector3(0.25, 0.3, 0.15)
+	fill.omni_range = 1.4
+	fill.light_energy = 0.8
+	fill.light_specular = 1.2
+	cam.add_child(fill)
 	pos = global_position
 	if OS.get_name() != "Android" and not Game.autotest and not Game.shots:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -173,6 +201,7 @@ func _look(dt: float, st: Dictionary) -> void:
 	kick = move_toward(kick, 0.0, dt * (0.6 + kick * 7.0))
 	rotation.y = yaw
 	head.rotation.x = pitch + kick
+	head.rotation.z = roll
 	var target_fov := base_fov / zoom
 	if sprinting:
 		target_fov += 6.0
@@ -181,14 +210,25 @@ func _look(dt: float, st: Dictionary) -> void:
 
 func _move(dt: float, st: Dictionary) -> void:
 	var iv := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var on_floor := is_on_floor()
 	if Input.is_action_just_pressed("sprint") and iv.y < -0.3:
 		sprinting = not sprinting
 		crouching = false
 	if iv.y > -0.3 or ads:
 		sprinting = false
-	if Input.is_action_just_pressed("crouch") and is_on_floor():
+	if Input.is_action_just_pressed("crouch") and on_floor:
 		crouching = not crouching
 		sprinting = false
+	wall_cd -= dt
+	thrusting = false
+	if on_floor:
+		boosted_air = false
+		if wallrunning:
+			_end_wallrun()
+		if fuel_delay > 0.0:
+			fuel_delay -= dt
+		else:
+			fuel = minf(100.0, fuel + 24.0 * dt)
 	var spd := 5.2 * float(st["move"])
 	if sprinting:
 		spd *= 1.45
@@ -198,27 +238,108 @@ func _move(dt: float, st: Dictionary) -> void:
 	var dir := transform.basis * Vector3(iv.x, 0.0, iv.y)
 	dir.y = 0.0
 	var hv := Vector3(velocity.x, 0.0, velocity.z)
-	var want := dir * spd
-	var accel := 14.0 if is_on_floor() else 3.0
-	hv = hv.lerp(want, clampf(accel * dt, 0.0, 1.0))
-	velocity.x = hv.x
-	velocity.z = hv.z
-	if not is_on_floor():
-		velocity.y -= 22.0 * dt
-	elif Input.is_action_just_pressed("jump"):
-		velocity.y = 6.8
-		crouching = false
+	if wallrunning:
+		_wallrun(dt, iv)
+	else:
+		if not on_floor and wall_cd <= 0.0 and iv.y < -0.5 and hv.length() > 3.5:
+			var n := _find_wall()
+			if n != Vector3.ZERO:
+				wallrunning = true
+				wall_n = n
+				wallrun_t = 0.0
+				velocity.y = maxf(velocity.y, 1.5)
+				sprinting = true
+		if not wallrunning:
+			var want := dir * spd
+			var accel := 14.0 if on_floor else 3.5
+			hv = hv.lerp(want, clampf(accel * dt, 0.0, 1.0))
+			velocity.x = hv.x
+			velocity.z = hv.z
+			if not on_floor:
+				velocity.y -= 22.0 * dt
+			if Input.is_action_just_pressed("jump"):
+				if on_floor:
+					velocity.y = 6.8
+					crouching = false
+				elif fuel >= 20.0:
+					# jetpack boost on the second jump
+					velocity.y = minf(maxf(velocity.y, 0.0) + JET_BOOST, 12.0)
+					var push := dir * 2.5
+					velocity.x += push.x
+					velocity.z += push.z
+					fuel -= 22.0
+					fuel_delay = 1.2
+					boosted_air = true
+					Game.sfx("jet", -4.0, randf_range(0.95, 1.05))
+					if match_ref.hud != null:
+						match_ref.hud.shake = maxf(match_ref.hud.shake, 0.15)
+			if not on_floor and boosted_air and Input.is_action_pressed("jump") and fuel > 0.0 and velocity.y < 8.5:
+				velocity.y = minf(velocity.y + JET_THRUST * dt, 8.5)
+				fuel = maxf(0.0, fuel - 30.0 * dt)
+				fuel_delay = 1.2
+				thrusting = true
+				jet_snd_t -= dt
+				if jet_snd_t <= 0.0:
+					jet_snd_t = 0.28
+					Game.sfx("jet", -9.0, randf_range(1.05, 1.15))
 	move_and_slide()
+	hv = Vector3(velocity.x, 0.0, velocity.z)
 	moving = hv.length() > 1.0
+	var target_roll := 0.0
+	if wallrunning:
+		var side := signf(wall_n.dot(transform.basis.x))
+		target_roll = side * 0.16
+	roll = lerpf(roll, target_roll, clampf(dt * 8.0, 0.0, 1.0))
 	var h := 1.0 if crouching else 1.62
 	cam_h = lerpf(cam_h, h, clampf(dt * 12.0, 0.0, 1.0))
 	head.position.y = cam_h
-	if moving and is_on_floor():
+	if moving and (is_on_floor() or wallrunning):
 		bob_t += dt * hv.length() * 1.6
 		step_t += dt * hv.length()
 		if step_t > 2.3:
 			step_t = 0.0
 			Game.sfx("footstep", -14.0 if crouching else -8.0, randf_range(0.85, 1.15))
+
+
+func _find_wall() -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var o := global_position + Vector3(0, 1.0, 0)
+	for side: float in [1.0, -1.0]:
+		var to := o + transform.basis.x * side * 0.95
+		var q := PhysicsRayQueryParameters3D.create(o, to, 1)
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty():
+			var n: Vector3 = hit["normal"]
+			if absf(n.y) < 0.3:
+				return Vector3(n.x, 0.0, n.z).normalized()
+	return Vector3.ZERO
+
+
+func _wallrun(dt: float, iv: Vector2) -> void:
+	wallrun_t += dt
+	var n := _find_wall()
+	if n == Vector3.ZERO or wallrun_t > WALLRUN_TIME or iv.y > -0.2:
+		_end_wallrun()
+		return
+	wall_n = n
+	var fwd := -transform.basis.z
+	fwd.y = 0.0
+	var along := (fwd - n * fwd.dot(n)).normalized()
+	var sp := maxf(Vector3(velocity.x, 0.0, velocity.z).length(), 7.2)
+	velocity.x = along.x * sp - n.x * 0.8
+	velocity.z = along.z * sp - n.z * 0.8
+	velocity.y = move_toward(velocity.y, -1.2, 5.0 * dt)
+	if Input.is_action_just_pressed("jump"):
+		var kick := n * 6.5 + along * 3.5
+		velocity = Vector3(kick.x, 7.2, kick.z)
+		_end_wallrun()
+		wall_cd = 0.3
+		Game.sfx("footstep", -4.0, 0.8)
+
+
+func _end_wallrun() -> void:
+	wallrunning = false
+	wall_cd = maxf(wall_cd, 0.2)
 
 
 func _weapon(dt: float, st: Dictionary) -> void:
@@ -303,6 +424,7 @@ func _fire(st: Dictionary) -> void:
 	bloom = minf(bloom + rec * 0.45, 5.0)
 	vm_kick = minf(vm_kick + 0.03 + rec * 0.012, 0.12)
 	flash_t = 0.045
+	slide_kick = 1.0
 	last_fired = float(match_ref.elapsed)
 	suppressed = bool(st["suppressed"])
 	var snd: String = "suppressed" if suppressed else str(st["sound"])
@@ -320,8 +442,13 @@ func _spread_dir(deg: float) -> Vector3:
 func _viewmodel(dt: float, st: Dictionary) -> void:
 	var meta: Dictionary = gun_meta[cur]
 	var sight_h: float = meta["sight_h"]
-	var ads_pos := Vector3(0.0, -sight_h * VM_SCALE, ADS_Z)
-	var p := HIP_POS.lerp(ads_pos, ads_amt)
+	var ads_pos := Vector3(0.0, -sight_h * VM_SCALE, float(meta.get("ads_z", ADS_Z)))
+	var hip := PISTOL_HIP if str(st["cls"]) == "pistol" else HIP_POS
+	var p := hip.lerp(ads_pos, ads_amt)
+	var sl = meta.get("slide", null)
+	if sl != null:
+		slide_kick = move_toward(slide_kick, 0.0, dt * 12.0)
+		(sl as Node3D).position.z = slide_kick * 0.03
 	var bob_amt := (0.012 if not sprinting else 0.03) * (1.0 - ads_amt * 0.85)
 	if moving:
 		p.x += sin(bob_t) * bob_amt
@@ -347,6 +474,26 @@ func _viewmodel(dt: float, st: Dictionary) -> void:
 		fl.rotation.z = randf() * TAU
 	# hide the gun while looking through a magnified scope
 	guns[cur].visible = not (float(st["zoom"]) >= 2.4 and ads_amt > 0.85)
+
+
+func _make_flash(muzzle: Node3D, suppressed_gun: bool) -> MeshInstance3D:
+	var fl := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.14, 0.14)
+	fl.mesh = q
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	fm.albedo_color = Color(1.0, 0.75, 0.35, 0.9)
+	fm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	fl.material_override = fm
+	fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fl.visible = false
+	if suppressed_gun:
+		fl.scale = Vector3.ONE * 0.35
+	muzzle.add_child(fl)
+	return fl
 
 
 func take_damage(dmg: float, from_pos: Vector3) -> void:

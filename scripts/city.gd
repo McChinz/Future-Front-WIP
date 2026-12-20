@@ -2,7 +2,7 @@ extends RefCounted
 ## Builds the city map: a grid of streets with buildings, parks, plazas, cars and cover.
 ## Bots walk the street grid; intersections are the path nodes.
 
-const N := 7                 # blocks per side
+const N := 8                 # blocks per side
 const BLOCK := 36.0
 const STREET := 14.0
 const PITCH := BLOCK + STREET
@@ -14,6 +14,7 @@ var nodes_n: int = N + 1
 var root: Node3D
 var rng := RandomNumberGenerator.new()
 var block_type: Array = []
+var perches: Array = []      # rooftop sniper spots: {pos, node, yaw, taken}
 var _box_meshes: Dictionary = {}
 
 
@@ -195,7 +196,31 @@ func _building(cx: float, cz: float, w: float, d: float, hscale: float, facades:
 	h = clampf(h, 8.5, 48.5)
 	var fm: Material = facades[rng.randi() % facades.size()]
 	box(Vector3(cx, 0.08 + h * 0.5, cz), Vector3(w, h, d), fm, true)
-	box(Vector3(cx, 0.08 + h + 0.2, cz), Vector3(w + 0.4, 0.4, d + 0.4), roof, false)
+	box(Vector3(cx, 0.08 + h + 0.2, cz), Vector3(w + 0.4, 0.4, d + 0.4), roof, true)
+	if h <= 30.0:
+		var top := 0.08 + h + 0.4
+		for k: int in 2:
+			var ax := rng.randi() % 4
+			var p := Vector3(cx, top, cz)
+			var face := Vector3.ZERO
+			if ax == 0:
+				p.x += w * 0.5 - 1.3
+				face = Vector3(1, 0, 0)
+			elif ax == 1:
+				p.x -= w * 0.5 - 1.3
+				face = Vector3(-1, 0, 0)
+			elif ax == 2:
+				p.z += d * 0.5 - 1.3
+				face = Vector3(0, 0, 1)
+			else:
+				p.z -= d * 0.5 - 1.3
+				face = Vector3(0, 0, -1)
+			if ax < 2:
+				p.z += rng.randf_range(-d * 0.3, d * 0.3)
+			else:
+				p.x += rng.randf_range(-w * 0.3, w * 0.3)
+			var street := p + face * (w * 0.5 if ax < 2 else d * 0.5)
+			perches.append({"pos": p, "node": nearest_node(street), "yaw": atan2(-face.x, -face.z), "taken": false})
 	# ground floor awning / ledge for detail
 	if rng.randf() < 0.6:
 		var dark := Game.flat_mat(Color(0.12, 0.13, 0.14), 0.6)
@@ -203,7 +228,7 @@ func _building(cx: float, cz: float, w: float, d: float, hscale: float, facades:
 	# rooftop clutter
 	if rng.randf() < 0.7:
 		var ac := Game.flat_mat(Color(0.55, 0.56, 0.57), 0.5, 0.3)
-		box(Vector3(cx + rng.randf_range(-w * 0.3, w * 0.3), 0.08 + h + 1.0, cz + rng.randf_range(-d * 0.3, d * 0.3)), Vector3(3.0, 1.6, 2.0), ac, false)
+		box(Vector3(cx + rng.randf_range(-w * 0.2, w * 0.2), 0.08 + h + 1.2, cz + rng.randf_range(-d * 0.2, d * 0.2)), Vector3(3.0, 1.6, 2.0), ac, true)
 
 
 func _park(cx: float, cz: float) -> void:

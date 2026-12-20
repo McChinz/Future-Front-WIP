@@ -1,0 +1,292 @@
+class_name GunModel
+extends RefCounted
+## Builds realistic gun models (imported .glb) with the selected attachments, plus first-person arms.
+
+const BARREL_KEYS := {"stockbarrel": "std", "longbarrel": "long", "shortbarrel": "short", "heavybarrel": "heavy"}
+const MAG_KEYS := {"stdmag": "mag_std", "extmag": "mag_ext", "fastmag": "mag_fast", "drum": "mag_drum"}
+const STOCK_KEYS := {"stdstock": "stock_std", "lightstock": "stock_light", "heavystock": "stock_heavy"}
+const MUZZLE_LEN := {"comp": 0.052, "suppressor": 0.185, "suppressor_pistol": 0.13, "brake": 0.066, "choke": 0.045}
+const DEFAULT_DEV_LEN := {"m4": 0.055, "scarh": 0.055, "m14": 0.055, "ak74": 0.085, "rpk": 0.085, "l115": 0.075, "mp5": 0.025}
+const OPTIC_REAR := {"reddot": 0.022, "holo": 0.05, "acog": 0.078, "scope4": 0.137, "scope8": 0.164, "rmr": 0.02}
+
+static var _meta: Dictionary = {}
+static var _att_scene: Node3D = null
+static var _lod_cache: Dictionary = {}
+static var _soldier: Dictionary = {}
+
+
+static func meta() -> Dictionary:
+	if _meta.is_empty():
+		var txt := FileAccess.get_file_as_string("res://models/guns/guns.json")
+		var p = JSON.parse_string(txt)
+		if p is Dictionary:
+			_meta = p
+	return _meta
+
+
+static func gun_meta(gid: String) -> Dictionary:
+	var m := meta()
+	if m.has("guns") and m["guns"].has(gid):
+		return m["guns"][gid]
+	return {}
+
+
+static func has_model(gid: String) -> bool:
+	return ResourceLoader.exists("res://models/guns/%s.glb" % gid)
+
+
+static func _vec(a) -> Vector3:
+	if a is Array and a.size() >= 3:
+		return Vector3(float(a[0]), float(a[1]), float(a[2]))
+	return Vector3.ZERO
+
+
+static func _attachment(aname: String) -> Node3D:
+	if _att_scene == null:
+		var scn: PackedScene = load("res://models/attachments/attachments.glb")
+		if scn == null:
+			return null
+		_att_scene = scn.instantiate() as Node3D
+	var n := _att_scene.find_child(aname, true, false)
+	if n == null:
+		return null
+	var d := n.duplicate() as Node3D
+	if d == null:
+		return null
+	d.transform = Transform3D.IDENTITY
+	return d
+
+
+static func _walk_meshes(n: Node, out: Array) -> void:
+	if n is MeshInstance3D:
+		out.append(n)
+	for c in n.get_children():
+		_walk_meshes(c, out)
+
+
+static func finish_material(col: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.metallic = 0.35
+	m.roughness = 0.48
+	if Game.textures.has("metal"):
+		m.albedo_texture = Game.textures["metal"]
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3.ONE * 12.0
+	return m
+
+
+## Returns {node, sight_h, muzzle (Node3D), slide (Node3D or null), ads_z, cheek}
+static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, with_arms: bool = true) -> Dictionary:
+	var gm := gun_meta(gid)
+	var scn: PackedScene = load("res://models/guns/%s.glb" % gid)
+	var root := Node3D.new()
+	var model: Node3D = null
+	if scn != null:
+		model = scn.instantiate() as Node3D
+	if model == null:
+		model = Node3D.new()
+	root.add_child(model)
+	var pistol := bool(gm.get("pistol", false))
+	var opt := str(atts.get("optic", "iron"))
+	var optic_model := ""
+	if opt != "iron":
+		optic_model = opt
+	elif str(gm.get("factory_optic", "")) != "":
+		optic_model = str(gm["factory_optic"])
+	if pistol and optic_model == "reddot":
+		optic_model = "rmr"
+	var bar_key: String = BARREL_KEYS.get(str(atts.get("barrel", "stockbarrel")), "std")
+	if model.find_child("barrel_" + bar_key, false, false) == null:
+		bar_key = "std"
+	var mag_key: String = MAG_KEYS.get(str(atts.get("magazine", "stdmag")), "mag_std")
+	if model.find_child(mag_key, false, false) == null:
+		mag_key = "mag_std"
+	var stock_key: String = STOCK_KEYS.get(str(atts.get("stock", "stdstock")), "stock_std")
+	var muz := str(atts.get("muzzle", "nomuzzle"))
+	var slide: Node3D = null
+	for c in model.get_children():
+		var n := str(c.name)
+		var vis := true
+		if n.begins_with("barrel_"):
+			vis = n == "barrel_" + bar_key
+		elif n.begins_with("muzzledev_"):
+			vis = n == "muzzledev_" + bar_key and muz == "nomuzzle"
+		elif n.begins_with("mag_"):
+			vis = n == mag_key
+		elif n.begins_with("stock_"):
+			vis = n == stock_key
+		elif n == "irons":
+			vis = optic_model == ""
+		elif n == "optic_rail":
+			vis = optic_model != ""
+		elif n == "lod":
+			vis = false
+		elif n == "slide":
+			slide = c as Node3D
+		if c is Node3D:
+			(c as Node3D).visible = vis
+	var mz_dict: Dictionary = gm.get("muzzle_z", {})
+	var mz := float(mz_dict.get(bar_key, -0.5))
+	var flash_z := mz - float(DEFAULT_DEV_LEN.get(gid, 0.0))
+	# attachments
+	if optic_model != "":
+		var o := _attachment(optic_model)
+		if o != null:
+			o.position = _vec(gm.get("mount_optic", [0, 0.04, 0]))
+			(slide if slide != null else root).add_child(o)
+	if muz != "nomuzzle":
+		var mname := muz
+		if muz == "suppressor" and pistol:
+			mname = "suppressor_pistol"
+		var md := _attachment(mname)
+		if md != null:
+			md.position = Vector3(0, 0, mz)
+			root.add_child(md)
+			flash_z = mz - float(MUZZLE_LEN.get(mname, 0.05))
+	var ub := str(atts.get("underbarrel", "nounder"))
+	if ub != "nounder" and ub != "":
+		var u := _attachment(ub)
+		if u != null:
+			u.position = _vec(gm.get("mount_laser" if ub == "laser" else "mount_under", [0, -0.03, -0.3]))
+			root.add_child(u)
+	# finish + no shadows from the viewmodel
+	var fm := finish_material(finish)
+	var meshes: Array = []
+	_walk_meshes(root, meshes)
+	for mi: MeshInstance3D in meshes:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if mi.mesh == null:
+			continue
+		for i: int in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(i)
+			if mat != null and mat.resource_name == "finish":
+				mi.set_surface_override_material(i, fm)
+	var muzzle := Node3D.new()
+	muzzle.position = Vector3(0, 0, flash_z)
+	root.add_child(muzzle)
+	var sight_h := float(gm.get("irons_h", 0.06))
+	var cheek := 0.30 if pistol else 0.17
+	if optic_model != "":
+		var mo := _vec(gm.get("mount_optic", [0, 0.04, 0]))
+		sight_h = mo.y + float(meta().get("optics", {}).get(optic_model, 0.04))
+		var rear := mo.z + float(OPTIC_REAR.get(optic_model, 0.03))
+		if optic_model.begins_with("scope") or optic_model == "acog":
+			cheek = maxf(cheek, rear + 0.075)
+	if with_arms:
+		_add_arms(root, gm, sleeve, pistol)
+	return {"node": root, "sight_h": sight_h, "muzzle": muzzle, "slide": slide, "ads_z": -cheek, "optic": optic_model}
+
+
+static func _limb(parent: Node3D, a: Vector3, b: Vector3, r0: float, r1: float, m: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	var d := b - a
+	cm.height = d.length()
+	cm.top_radius = r1
+	cm.bottom_radius = r0
+	cm.radial_segments = 14
+	mi.mesh = cm
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var up := Vector3.UP if absf(d.normalized().y) < 0.95 else Vector3.RIGHT
+	var bas := Basis.looking_at(d.normalized(), up) * Basis(Vector3.RIGHT, -PI * 0.5)
+	mi.transform = Transform3D(bas, (a + b) * 0.5)
+	parent.add_child(mi)
+
+
+static func _fist(parent: Node3D, p: Vector3, m: Material, sc: Vector3) -> void:
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = 14
+	sm.rings = 8
+	mi.mesh = sm
+	mi.material_override = m
+	mi.scale = sc
+	mi.position = p
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+
+
+static func _add_arms(root: Node3D, gm: Dictionary, sleeve: Color, pistol: bool) -> void:
+	var sm := StandardMaterial3D.new()
+	sm.albedo_color = sleeve
+	sm.roughness = 1.0
+	var gl := StandardMaterial3D.new()
+	gl.albedo_color = Color(0.09, 0.085, 0.08)
+	gl.roughness = 0.85
+	var grip := _vec(gm.get("grip", [0, -0.08, 0.07]))
+	var hand := _vec(gm.get("hand", [0, -0.02, -0.3]))
+	var r_el := Vector3(0.17, -0.25, grip.z + 0.30)
+	_fist(root, grip + Vector3(0.008, 0.01, 0.0), gl, Vector3(0.05, 0.075, 0.06))
+	_limb(root, grip + Vector3(0.01, -0.01, 0.02), r_el, 0.034, 0.045, sm)
+	_limb(root, r_el, r_el + Vector3(0.06, -0.08, 0.25), 0.05, 0.055, sm)
+	if pistol:
+		var l := grip + Vector3(-0.03, -0.01, -0.005)
+		_fist(root, l, gl, Vector3(0.05, 0.07, 0.06))
+		var l_el := Vector3(-0.16, -0.24, l.z + 0.30)
+		_limb(root, l + Vector3(-0.01, -0.01, 0.02), l_el, 0.034, 0.045, sm)
+	else:
+		_fist(root, hand + Vector3(-0.004, -0.012, 0.0), gl, Vector3(0.06, 0.05, 0.085))
+		var l_el := Vector3(-0.19, -0.26, hand.z + 0.30)
+		_limb(root, hand + Vector3(-0.012, -0.02, 0.02), l_el, 0.034, 0.045, sm)
+		_limb(root, l_el, l_el + Vector3(-0.05, -0.08, 0.25), 0.05, 0.055, sm)
+
+
+## Single-surface low detail mesh used for bots' guns.
+static func lod_mesh(gid: String) -> Mesh:
+	if _lod_cache.has(gid):
+		return _lod_cache[gid]
+	var mesh: Mesh = null
+	var scn: PackedScene = load("res://models/guns/%s.glb" % gid)
+	if scn != null:
+		var inst := scn.instantiate()
+		var n := inst.find_child("lod", true, false)
+		if n is MeshInstance3D:
+			mesh = (n as MeshInstance3D).mesh
+		inst.free()
+	if mesh == null:
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.06, 0.1, 0.75)
+		mesh = bm
+	_lod_cache[gid] = mesh
+	return mesh
+
+
+## Soldier meshes for a team: {"upper": Mesh, "leg_l": Mesh, "leg_r": Mesh}
+static func soldier_meshes(team_color: Color, gear_color: Color) -> Dictionary:
+	if _soldier.is_empty():
+		var scn: PackedScene = load("res://models/soldier/soldier.glb")
+		if scn != null:
+			var inst := scn.instantiate()
+			for k: String in ["upper", "leg_l", "leg_r"]:
+				var n := inst.find_child(k, true, false)
+				if n is MeshInstance3D:
+					_soldier[k] = (n as MeshInstance3D).mesh
+			inst.free()
+	var out := {}
+	var um := StandardMaterial3D.new()
+	um.albedo_color = team_color
+	um.roughness = 0.95
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = gear_color
+	gm.roughness = 0.9
+	for k in _soldier.keys():
+		var src: Mesh = _soldier[k]
+		var dup := src.duplicate() as Mesh
+		for i: int in dup.get_surface_count():
+			var mat := dup.surface_get_material(i)
+			if mat == null:
+				continue
+			if mat.resource_name == "uniform":
+				dup.surface_set_material(i, um)
+			elif mat.resource_name == "gear":
+				dup.surface_set_material(i, gm)
+		out[k] = dup
+	return out
+
+
+static func soldier_hand() -> Vector3:
+	return _vec(meta().get("soldier_hand", [0.12, 1.24, -0.30]))

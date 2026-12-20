@@ -1,0 +1,270 @@
+"""Builds every gun and attachment for Future Front from real-world dimensions.
+Run: python3 tools/gunsmith.py [out_dir] [--preview dir]
+Writes models/guns/<id>.glb, models/attachments/<id>.glb and models/guns/guns.json (mount points / sight heights)."""
+import sys, os, json, math
+import numpy as np
+sys.path.insert(0, os.path.dirname(__file__))
+from meshkit import *
+
+# ===================================================================== helpers
+def extrude_z(P_xy, z0, z1, mat="finish", bevel=0.0012, smooth_deg=28.0, mesh=None):
+    """Extrude a cross-section [(x,y)] along Z from z0 to z1."""
+    tmp = extrude([(p[0], p[1]) for p in P_xy], z0, z1, mat, bevel, smooth_deg)
+    out = mesh or Mesh()
+    for m, chunks in tmp.parts.items():
+        for V, N, I in chunks:
+            V2 = V[:, [2, 1, 0]].copy(); N2 = N[:, [2, 1, 0]].copy()
+            out.add(m, V2, N2, fix_winding(V2, N2, I))
+    return out
+
+def octagon(w, top, bot, c):
+    h = w / 2
+    return [(-h + c, bot), (h - c, bot), (h, bot + c), (h, top - c), (h - c, top), (-h + c, top), (-h, top - c), (-h, bot + c)]
+
+def side_x(m, P, half, mat="finish", bevel=0.0012, smooth=28.0, x0=None):
+    """Extrude profile P [(z,y)] symmetric about x=0 with given half width."""
+    return extrude(P, -half if x0 is None else x0, half if x0 is None else x0 + 2 * half, mat, bevel, smooth, mesh=m)
+
+def rounded(P, r, segs=3):
+    return round_corners(P, r, segs)
+
+RAIL_H = 0.0110   # rail top above rail base
+
+# ===================================================================== shared AR / modern parts
+def flip_sight_front(m, z, y):
+    box(0, y + 0.004, z, 0.018, 0.008, 0.03, "polymer", 0.0015, m)
+    P = [(z - 0.010, y + 0.006), (z + 0.010, y + 0.006), (z + 0.004, y + 0.030), (z - 0.004, y + 0.030)]
+    extrude(rounded(P, 0.002), -0.0085, -0.0055, "polymer", 0.0005, mesh=m)
+    extrude(rounded(P, 0.002), 0.0055, 0.0085, "polymer", 0.0005, mesh=m)
+    box(0, y + 0.020, z, 0.0022, 0.016, 0.0022, "steel", 0.0003, m)          # post
+
+def flip_sight_rear(m, z, y):
+    box(0, y + 0.004, z, 0.020, 0.008, 0.028, "polymer", 0.0015, m)
+    P = [(z - 0.006, y + 0.006), (z + 0.008, y + 0.006), (z + 0.004, y + 0.032), (z - 0.004, y + 0.032)]
+    extrude(rounded(P, 0.002), -0.008, 0.008, "polymer", 0.001, mesh=m)
+    lathe([(z - 0.0035, 0.0045), (z + 0.0035, 0.0045)], "steel", 16, 0, y + 0.0255, m)  # aperture ring
+    lathe([(z - 0.0036, 0.0016), (z + 0.0036, 0.0016)], "dark", 12, 0, y + 0.0255, m)
+
+def a2_flash_hider(m, z, r=0.0112):
+    lathe([(z - 0.055, r * 0.95), (z - 0.052, r), (z - 0.008, r), (z - 0.004, r * 0.85), (z, r * 0.85)], "steel", 20, 0, 0, m)
+    for i in range(5):
+        a = math.pi / 2 + (i - 2) * 0.55
+        box(math.cos(a) * r, math.sin(a) * r, z - 0.030, 0.003, 0.003, 0.03, "dark", 0.0, m)
+
+def curve_mag(mesh, z_front, z_back, y_top, drop, fwd, width, xoff=0.0, mat="polymer", segs=8, base=True):
+    """Curved box magazine: top opening between z_front..z_back at y_top, bottom moved forward by fwd."""
+    front, back = [], []
+    depth = z_back - z_front
+    for i in range(segs + 1):
+        t = i / segs
+        y = y_top - t * (drop + 0.07)
+        shift = -fwd * t ** 1.6
+        front.append((z_front + shift, y)); back.append((z_back + shift + depth * 0.05 * t, y))
+    P = front + back[::-1]
+    extrude(P, xoff - width / 2, xoff + width / 2, mat, 0.0018, 40, mesh)
+    if base:
+        zf, yb = front[-1]; zb, _ = back[-1]
+        extrude([(zf - 0.004, yb + 0.004), (zb + 0.004, yb + 0.004), (zb + 0.005, yb - 0.006), (zf - 0.005, yb - 0.006)],
+                xoff - width / 2 - 0.0015, xoff + width / 2 + 0.0015, mat, 0.0015, 20, mesh)
+
+
+# ===================================================================== GUN: M4
+def build_m4():
+    g = {}
+    body = Mesh()
+    # upper receiver
+    P = [(0.085, -0.012), (0.085, 0.022), (0.078, 0.030), (-0.088, 0.030), (-0.088, -0.012)]
+    side_x(body, P, 0.0115, "finish", 0.0014)
+    box(0.0128, 0.012, 0.050, 0.004, 0.012, 0.018, "finish", 0.001, body)        # brass deflector
+    box(0.0118, 0.012, -0.010, 0.0012, 0.016, 0.062, "dark", 0.0, body)         # ejection port
+    box(0.0123, 0.012, -0.012, 0.0008, 0.015, 0.052, "finish", 0.0003, body)    # dust cover
+    cyl_axis((0.0145, 0.016, 0.075), (0.0145, 0.016, 0.040), 0.0055, "finish", 16, body)  # forward assist
+    lathe([(0.030, 0.0072), (0.040, 0.0072)], "steel", 16, 0.0145, 0.016, body)
+    box(0, 0.026, 0.095, 0.020, 0.006, 0.024, "finish", 0.001, body)             # charging handle
+    box(0.012, 0.026, 0.104, 0.010, 0.006, 0.006, "finish", 0.001, body)
+    # lower receiver
+    P = [(0.088, -0.012), (-0.092, -0.012), (-0.095, -0.074), (-0.028, -0.074), (-0.024, -0.050), (0.040, -0.050),
+         (0.060, -0.044), (0.080, -0.038), (0.088, -0.026)]
+    side_x(body, rounded(P, 0.003, 2), 0.0112, "finish", 0.0014)
+    for z in (-0.075, 0.075):
+        cyl_axis((-0.0125, -0.020, z), (0.0125, -0.020, z), 0.0025, "steel", 10, body)   # takedown pins
+    box(-0.0118, -0.030, 0.048, 0.003, 0.004, 0.016, "steel", 0.0005, body)            # selector
+    box(0.0118, -0.032, -0.022, 0.0025, 0.007, 0.007, "steel", 0.0005, body)           # mag release
+    box(-0.0118, -0.022, -0.040, 0.0025, 0.012, 0.016, "steel", 0.0005, body)          # bolt catch
+    # trigger guard + trigger
+    box(0, -0.068, 0.005, 0.008, 0.004, 0.058, "finish", 0.001, body)
+    box(0, -0.060, -0.022, 0.008, 0.018, 0.004, "finish", 0.001, body)
+    extrude([(0.002, -0.050), (0.008, -0.050), (0.007, -0.058), (0.010, -0.064), (0.007, -0.066), (0.002, -0.058)],
+            -0.002, 0.002, "steel", 0.0004, mesh=body)
+    # pistol grip (MOE style)
+    P = [(0.032, -0.046), (0.072, -0.044), (0.106, -0.128), (0.104, -0.143), (0.072, -0.143), (0.064, -0.13), (0.036, -0.064)]
+    side_x(body, rounded(P, 0.008, 3), 0.0135, "polymer", 0.003, 35)
+    # buffer tube + castle nut
+    lathe([(0.088, 0.0145), (0.27, 0.0145), (0.272, 0.012)], "finish", 20, 0, -0.003, body)
+    lathe([(0.088, 0.018), (0.098, 0.018)], "steel", 12, 0, -0.003, body)
+    # free-float M-LOK handguard
+    oct_ = octagon(0.050, 0.030, -0.021, 0.011)
+    extrude_z(oct_, -0.42, -0.088, "finish", 0.002, 30, body)
+    for sx in (1, -1):
+        mlok_slots(-0.41, -0.10, 0.004, sx * 0.025, 6, mesh=body)
+    for z in np.linspace(-0.40, -0.12, 6):
+        box(0, -0.0212, z, 0.007, 0.0012, 0.032, "dark", 0.0, body)
+    # continuous top rail
+    picatinny(-0.42, 0.078, 0.030, 0, "finish", body)
+    g["body"] = body
+    # barrels: exposed section length varies
+    for name, muzzle, r in [("barrel_std", -0.505, 0.0095), ("barrel_long", -0.585, 0.0095), ("barrel_short", -0.46, 0.0095), ("barrel_heavy", -0.505, 0.0125)]:
+        b = Mesh()
+        lathe([(muzzle, r * 0.8), (muzzle + 0.003, r), (-0.09, r)], "steel", 24, 0, 0, b)
+        if name == "barrel_heavy":
+            for k in range(6):
+                a = k * math.pi / 3
+                box(math.cos(a) * r, math.sin(a) * r, (muzzle - 0.42) / 2, 0.003, 0.003, abs(muzzle + 0.43) * 0.8, "dark", 0.0, b)
+        g[name] = (b, muzzle)
+    # stocks
+    s = Mesh()
+    P = [(0.175, 0.018), (0.280, 0.026), (0.292, 0.018), (0.292, -0.094), (0.284, -0.100), (0.262, -0.096), (0.205, -0.036), (0.175, -0.030)]
+    side_x(s, rounded(P, 0.006, 3), 0.019, "polymer", 0.003, 35)
+    box(0, -0.038, 0.296, 0.036, 0.120, 0.009, "rubber", 0.002, s)
+    box(0, -0.040, 0.250, 0.006, 0.020, 0.020, "steel", 0.001, s)
+    g["stock_std"] = s
+    s = Mesh()
+    P = [(0.165, 0.016), (0.285, 0.022), (0.292, 0.014), (0.292, -0.088), (0.284, -0.094), (0.270, -0.090), (0.205, -0.024), (0.165, -0.022)]
+    side_x(s, rounded(P, 0.005, 3), 0.013, "polymer", 0.0025, 35)
+    side_x(s, rounded([(0.215, -0.020), (0.265, -0.010), (0.268, -0.070), (0.250, -0.072)], 0.006, 3), 0.0135, "dark", 0.0)
+    box(0, -0.036, 0.296, 0.026, 0.110, 0.008, "rubber", 0.002, s)
+    g["stock_light"] = s
+    s = Mesh()
+    P = [(0.09, 0.020), (0.33, 0.030), (0.34, 0.020), (0.34, -0.108), (0.33, -0.115), (0.30, -0.112), (0.12, -0.040), (0.09, -0.034)]
+    side_x(s, rounded(P, 0.008, 3), 0.021, "polymer", 0.003, 35)
+    box(0, -0.042, 0.345, 0.044, 0.140, 0.010, "rubber", 0.002, s)
+    g["stock_heavy"] = s
+    # magazines (curved STANAG)
+    def stanag(drop, mesh, xoff=0.0):
+        curve_mag(mesh, -0.091, -0.030, -0.030, drop, 0.030 + drop * 0.25, 0.0225, xoff, "polymer")
+    mg = Mesh(); stanag(0.085, mg); g["mag_std"] = mg
+    mg = Mesh(); stanag(0.14, mg); g["mag_ext"] = mg
+    mg = Mesh(); stanag(0.085, mg); stanag(0.085, mg, 0.025); box(0.0125, -0.14, -0.072, 0.006, 0.03, 0.05, "steel", 0.001, mg); g["mag_fast"] = mg
+    mg = Mesh()
+    box(0, -0.05, -0.062, 0.022, 0.05, 0.058, "polymer", 0.002, mg)
+    for sx in (-1, 1):
+        cyl_axis((sx * 0.003, -0.125, -0.065), (sx * 0.036, -0.125, -0.065), 0.052, "polymer", 32, mg)
+        cyl_axis((sx * 0.036, -0.125, -0.065), (sx * 0.039, -0.125, -0.065), 0.042, "dark", 32, mg)
+    g["mag_drum"] = mg
+    # iron sights (flip-up)
+    irons = Mesh()
+    flip_sight_front(irons, -0.405, 0.030 + RAIL_H)
+    flip_sight_rear(irons, 0.060, 0.030 + RAIL_H)
+    g["irons"] = irons
+    g["muzzle_default"] = "a2"
+    meta = dict(irons_h=0.030 + RAIL_H + 0.0255, mount_optic=[0, 0.030 + RAIL_H, -0.03], mount_under=[0, -0.021, -0.33],
+                mount_laser=[0.025, 0.004, -0.36], grip=[0.0, -0.08, 0.075], hand=[0.0, -0.02, -0.30], rail=True)
+    return g, meta
+
+
+# ===================================================================== driver
+def finalize(gid, g, meta, out_dir, preview_dir=None):
+    nodes = []
+    meta = dict(meta)
+    muzzles = {}
+    for key, val in g.items():
+        if isinstance(val, tuple):
+            mesh, mz = val
+            nodes.append(dict(name=key, mesh=mesh)); muzzles[key.replace("barrel_", "")] = mz
+            # default muzzle device on each barrel when no attachment
+            dev = Mesh()
+            md = g.get("muzzle_default")
+            if md == "a2":
+                a2_flash_hider(dev, mz)
+            elif md == "ak":
+                lathe([(mz - 0.085, 0.0115), (mz - 0.08, 0.0125), (mz - 0.006, 0.0125), (mz, 0.0105)], "steel", 20, 0, 0, dev)
+                for sx in (-1, 1):
+                    box(sx * 0.0125, 0.0, mz - 0.03, 0.002, 0.007, 0.012, "dark", 0.0, dev)
+                box(0, 0.0125, mz - 0.06, 0.004, 0.002, 0.004, "dark", 0.0, dev)
+            elif md == "brake":
+                lathe([(mz - 0.075, 0.016), (mz, 0.016)], "steel", 20, 0, 0, dev)
+                for sx in (-1, 1):
+                    for k in range(3):
+                        box(sx * 0.0162, 0.0, mz - 0.015 - k * 0.02, 0.002, 0.012, 0.010, "dark", 0.0, dev)
+            elif md == "lugs":
+                lathe([(mz - 0.025, 0.0105), (mz, 0.0105)], "steel", 16, 0, 0, dev)
+                for k in range(3):
+                    a = math.pi / 2 + k * 2 * math.pi / 3
+                    box(math.cos(a) * 0.012, math.sin(a) * 0.012, mz - 0.012, 0.004, 0.004, 0.02, "steel", 0.0005, dev)
+            if dev.parts:
+                nodes.append(dict(name="muzzledev_" + key.replace("barrel_", ""), mesh=dev))
+        elif isinstance(val, Mesh) and not key.startswith("_"):
+            nodes.append(dict(name=key, mesh=val))
+    meta["muzzle_z"] = muzzles
+    # LOD for bots: body + std barrel + std mag + std stock + irons, single material
+    lod = Mesh()
+    for key in ["body", "slide", "stock_std", "mag_std", "irons", "muzzledev_std"]:
+        src = g.get(key) if key in g else next((n["mesh"] for n in nodes if n["name"] == key), None)
+        if isinstance(src, Mesh): lod.extend(src)
+    if "barrel_std" in g: lod.extend(g["barrel_std"][0])
+    single = Mesh()
+    for mat, chunks in lod.parts.items():
+        for V, N, I in chunks: single.add("polymer", V, N, I)
+    nodes.append(dict(name="lod", mesh=single))
+    os.makedirs(out_dir, exist_ok=True)
+    write_glb(os.path.join(out_dir, gid + ".glb"), nodes)
+    if preview_dir:
+        full = Mesh()
+        for key in ["body", "slide", "stock_std", "mag_std", "irons", "muzzledev_std"]:
+            src = next((n["mesh"] for n in nodes if n["name"] == key), None)
+            if src: full.extend(src)
+        if "barrel_std" in g: full.extend(g["barrel_std"][0])
+        render(full, os.path.join(preview_dir, gid + "_side.png"), yaw=-90, pitch=4)
+        render(full, os.path.join(preview_dir, gid + "_34.png"), yaw=-125, pitch=14)
+        print(gid, "tris", full.tri_count())
+    return meta
+
+
+GUNS = {"m4": build_m4}
+if __name__ == "__main__":
+    import guns_more
+    GUNS.update(guns_more.MORE)
+
+if __name__ == "__main__":
+    out = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else "models"
+    prev = None
+    only = None
+    if "--preview" in sys.argv: prev = sys.argv[sys.argv.index("--preview") + 1]; os.makedirs(prev, exist_ok=True)
+    if "--only" in sys.argv: only = sys.argv[sys.argv.index("--only") + 1].split(",")
+    metas = {}
+    for gid, fn in GUNS.items():
+        if only and gid not in only: continue
+        g, meta = fn()
+        metas[gid] = finalize(gid, g, meta, os.path.join(out, "guns"), prev)
+    import attachments, soldier
+    atts, optics = attachments.build_all()
+    up, legs, rhand = soldier.build()
+    os.makedirs(os.path.join(out, "soldier"), exist_ok=True)
+    write_glb(os.path.join(out, "soldier", "soldier.glb"), [dict(name="upper", mesh=up), dict(name="leg_l", mesh=legs["leg_l"]), dict(name="leg_r", mesh=legs["leg_r"])])
+    os.makedirs(os.path.join(out, "attachments"), exist_ok=True)
+    write_glb(os.path.join(out, "attachments", "attachments.glb"), [dict(name=k, mesh=v) for k, v in atts.items()])
+    if not only:
+        with open(os.path.join(out, "guns", "guns.json"), "w") as f: json.dump({"guns": metas, "optics": optics, "soldier_hand": list(rhand)}, f, indent=1)
+    if prev:
+        for k, v in atts.items():
+            render(v, os.path.join(prev, "att_" + k + ".png"), W=600, H=400, yaw=-120, pitch=15)
+        # kitted M4 check
+        if "m4" in metas:
+            import gunsmith as gs
+            g, meta = build_m4()
+            kit = Mesh()
+            for key in ["body", "stock_std", "mag_ext"]: kit.extend(g[key])
+            kit.extend(g["barrel_std"][0])
+            T = lambda p: T_translate(*p)
+            kit.extend(atts["holo"], T(meta["mount_optic"]))
+            kit.extend(atts["suppressor"], T((0, 0, g["barrel_std"][1])))
+            kit.extend(atts["vgrip"], T(meta["mount_under"]))
+            kit.extend(atts["laser"], T(meta["mount_laser"]))
+            render(kit, os.path.join(prev, "kit_m4_side.png"), yaw=-90, pitch=3)
+            render(kit, os.path.join(prev, "kit_m4_34.png"), yaw=-128, pitch=14)
+            k2 = Mesh()
+            for key in ["body", "stock_heavy", "mag_drum"]: k2.extend(g[key])
+            k2.extend(g["barrel_long"][0])
+            k2.extend(atts["acog"], T(meta["mount_optic"])); k2.extend(atts["brake"], T((0, 0, g["barrel_long"][1])))
+            k2.extend(atts["bipod"], T(meta["mount_under"]))
+            render(k2, os.path.join(prev, "kit_m4b_34.png"), yaw=-128, pitch=14)
