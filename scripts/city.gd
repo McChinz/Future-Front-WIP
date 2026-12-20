@@ -10,6 +10,17 @@ const SPAWN_DEPTH := 36.0
 const LANE := 3.6            # how far bots may stray from a street centreline
 
 var size: float = N * PITCH + STREET
+# map interface shared with the mountain map
+var grid_n: int = N
+var spawn_depth: float = SPAWN_DEPTH
+var team_size: int = 100
+var match_time: float = 900.0
+var map_name := "Neon District"
+var jump_pads: Array = []      # [position, radius, launch speed]
+var ruin_blocks: Dictionary = {}
+var landmark_pts: Dictionary = {}
+const FOUNTAIN_BLOCK := Vector2i(4, 3)
+const SPIRE_BLOCK := Vector2i(3, 4)
 var nodes_n: int = N + 1
 var root: Node3D
 var rng := RandomNumberGenerator.new()
@@ -341,8 +352,14 @@ func build(parent: Node3D, seed_value: int) -> void:
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mmi)
 
-	# Blocks
+	# Blocks: two landmark blocks near the centre, a handful of bombed-out blocks
 	block_type.clear()
+	ruin_blocks.clear()
+	landmark_pts.clear()
+	while ruin_blocks.size() < 5:
+		var rb := Vector2i(rng.randi_range(0, N - 1), rng.randi_range(0, N - 1))
+		if rb != FOUNTAIN_BLOCK and rb != SPIRE_BLOCK:
+			ruin_blocks[rb] = true
 	for bx: int in N:
 		var col: Array = []
 		for bz: int in N:
@@ -361,7 +378,15 @@ func build(parent: Node3D, seed_value: int) -> void:
 				t = 1     # 4 buildings w/ alleys
 			col.append(t)
 			var hscale := clampf(1.6 - centre_dist * 0.25, 0.6, 1.6)
-			if t == 2:
+			if Vector2i(bx, bz) == FOUNTAIN_BLOCK or Vector2i(bx, bz) == SPIRE_BLOCK:
+				col[col.size() - 1] = 3
+			if Vector2i(bx, bz) == FOUNTAIN_BLOCK:
+				box(Vector3(cx, 0.04, cz), Vector3(BLOCK, 0.08, BLOCK), sidewalk, true, 0.0, false)
+				_grand_fountain(cx, cz, concrete)
+			elif Vector2i(bx, bz) == SPIRE_BLOCK:
+				box(Vector3(cx, 0.04, cz), Vector3(BLOCK, 0.08, BLOCK), sidewalk, true, 0.0, false)
+				_mega_spire(cx, cz, facades)
+			elif t == 2:
 				box(Vector3(cx, 0.04, cz), Vector3(BLOCK, 0.08, BLOCK), grass, true, 0.0, false)
 				_park(cx, cz, grass)
 			elif t == 3:
@@ -382,6 +407,7 @@ func build(parent: Node3D, seed_value: int) -> void:
 		block_type.append(col)
 
 	_street_props(concrete)
+	_craters()
 	_skybridges()
 	_maglev(concrete)
 	_spawn_areas(concrete, facades, roof)
@@ -398,39 +424,275 @@ func _building(cx: float, cz: float, w: float, d: float, hscale: float, facades:
 	var h := roundf(rng.randf_range(10.0, 30.0) * hscale / 4.0) * 4.0 + 0.5
 	h = clampf(h, 8.5, 48.5)
 	var fm: Material = facades[rng.randi() % facades.size()]
+	var r := rng.randf()
+	if ruin_blocks.has(Vector2i(bx, bz)) and r < 0.8:
+		_ruin(cx, cz, w, d, h, fm)
+		return
+	r = rng.randf()
+	if r < 0.13 and minf(w, d) >= 12.0:
+		_round_tower(cx, cz, minf(w, d) * 0.5, h + 8.0, fm, roof)
+		return
+	if r < 0.30:
+		# rotated block: shrink the footprint so the turned building still fits its lot
+		var yaw := rng.randf_range(0.18, 0.45) * (1.0 if rng.randf() < 0.5 else -1.0)
+		var k := 1.0 / (cos(absf(yaw)) + sin(absf(yaw)))
+		var w2 := w * k * 1.08
+		var d2 := d * k * 1.08
+		box(Vector3(cx, 0.08 + h * 0.5, cz), Vector3(w2, h, d2), fm, true, yaw)
+		box(Vector3(cx, 0.08 + h + 0.2, cz), Vector3(w2 + 0.4, 0.4, d2 + 0.4), roof, true, yaw)
+		_perches(cx, cz, w2, d2, 0.08 + h + 0.4, yaw, h)
+		_building_detail(cx, cz, w2, d2, h, yaw)
+		return
+	if r < 0.52 and h > 16.0:
+		# stepped tower: a podium with one or two setback tiers
+		var h1 := roundf(h * rng.randf_range(0.4, 0.6) / 4.0) * 4.0 + 0.5
+		box(Vector3(cx, 0.08 + h1 * 0.5, cz), Vector3(w, h1, d), fm, true)
+		box(Vector3(cx, 0.08 + h1 + 0.2, cz), Vector3(w + 0.4, 0.4, d + 0.4), roof, true)
+		_building_detail(cx, cz, w, d, h1)
+		_building_neon(cx, cz, w, d, h1)
+		bldgs.append({"cx": cx, "cz": cz, "w": w, "d": d, "h": h1, "bx": bx, "bz": bz})
+		var base := 0.08 + h1 + 0.4
+		var tw := w * rng.randf_range(0.55, 0.72)
+		var td := d * rng.randf_range(0.55, 0.72)
+		var ox := rng.randf_range(-1.0, 1.0) * (w - tw) * 0.3
+		var oz := rng.randf_range(-1.0, 1.0) * (d - td) * 0.3
+		var h2 := h * rng.randf_range(0.6, 1.0) + 4.0
+		var fm2: Material = facades[rng.randi() % facades.size()]
+		box(Vector3(cx + ox, base + h2 * 0.5, cz + oz), Vector3(tw, h2, td), fm2, true)
+		box(Vector3(cx + ox, base + h2 + 0.2, cz + oz), Vector3(tw + 0.4, 0.4, td + 0.4), roof, true)
+		_building_detail(cx + ox, cz + oz, tw, td, h2, 0.0, base, false)
+		_perches(cx + ox, cz + oz, tw, td, base + h2 + 0.4, 0.0, base + h2)
+		if rng.randf() < 0.5:
+			var h3 := rng.randf_range(6.0, 14.0)
+			var sw := tw * 0.5
+			box(Vector3(cx + ox, base + h2 + 0.4 + h3 * 0.5, cz + oz), Vector3(sw, h3, sw), fm, true)
+			_building_detail(cx + ox, cz + oz, sw, sw, h3, 0.0, base + h2 + 0.4, false, false)
+			_neon_box(Vector3(cx + ox, base + h2 + 0.45 + h3, cz + oz), Vector3(sw + 0.2, 0.15, sw + 0.2), rng.randi() % NEON.size())
+		return
 	box(Vector3(cx, 0.08 + h * 0.5, cz), Vector3(w, h, d), fm, true)
 	box(Vector3(cx, 0.08 + h + 0.2, cz), Vector3(w + 0.4, 0.4, d + 0.4), roof, true)
-	if h <= 40.0:
-		var top := 0.08 + h + 0.4
-		for k: int in 2:
-			var ax := rng.randi() % 4
-			var p := Vector3(cx, top, cz)
-			var face := Vector3.ZERO
-			if ax == 0:
-				p.x += w * 0.5 - 1.3
-				face = Vector3(1, 0, 0)
-			elif ax == 1:
-				p.x -= w * 0.5 - 1.3
-				face = Vector3(-1, 0, 0)
-			elif ax == 2:
-				p.z += d * 0.5 - 1.3
-				face = Vector3(0, 0, 1)
-			else:
-				p.z -= d * 0.5 - 1.3
-				face = Vector3(0, 0, -1)
-			if ax < 2:
-				p.z += rng.randf_range(-d * 0.3, d * 0.3)
-			else:
-				p.x += rng.randf_range(-w * 0.3, w * 0.3)
-			var street := p + face * (w * 0.5 if ax < 2 else d * 0.5)
-			perches.append({"pos": p, "node": nearest_node(street), "yaw": atan2(-face.x, -face.z), "taken": false})
+	_perches(cx, cz, w, d, 0.08 + h + 0.4, 0.0, h)
 	_building_neon(cx, cz, w, d, h)
-	# ground floor awning / ledge for detail
 	if rng.randf() < 0.6:
 		var dark := Game.flat_mat(Color(0.12, 0.13, 0.14), 0.6)
 		box(Vector3(cx, 3.9, cz), Vector3(w + 0.8, 0.25, d + 0.8), dark, false, 0.0, true)
 	bldgs.append({"cx": cx, "cz": cz, "w": w, "d": d, "h": h, "bx": bx, "bz": bz})
 	_building_detail(cx, cz, w, d, h)
+
+
+## Two rooftop sniper perches near random edges (rotated with the building).
+func _perches(cx: float, cz: float, w: float, d: float, top: float, yaw: float, h: float) -> void:
+	if h > 40.0:
+		return
+	var B := Basis(Vector3.UP, yaw)
+	for k: int in 2:
+		var ax := rng.randi() % 4
+		var lp := Vector3.ZERO
+		var face := Vector3.ZERO
+		if ax == 0:
+			lp = Vector3(w * 0.5 - 1.3, 0, rng.randf_range(-d * 0.3, d * 0.3))
+			face = Vector3(1, 0, 0)
+		elif ax == 1:
+			lp = Vector3(-w * 0.5 + 1.3, 0, rng.randf_range(-d * 0.3, d * 0.3))
+			face = Vector3(-1, 0, 0)
+		elif ax == 2:
+			lp = Vector3(rng.randf_range(-w * 0.3, w * 0.3), 0, d * 0.5 - 1.3)
+			face = Vector3(0, 0, 1)
+		else:
+			lp = Vector3(rng.randf_range(-w * 0.3, w * 0.3), 0, -d * 0.5 + 1.3)
+			face = Vector3(0, 0, -1)
+		var p := Vector3(cx, top, cz) + B * lp
+		var fw := B * face
+		var street := p + fw * (w * 0.5 if ax < 2 else d * 0.5)
+		perches.append({"pos": p, "node": nearest_node(street), "yaw": atan2(-fw.x, -fw.z), "taken": false})
+
+
+func _round_tower(cx: float, cz: float, r: float, h: float, fm: Material, roof: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = h
+	cm.radial_segments = 24
+	mi.mesh = cm
+	mi.material_override = fm
+	mi.position = Vector3(cx, 0.08 + h * 0.5, cz)
+	root.add_child(mi)
+	var sb := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var sh := CylinderShape3D.new()
+	sh.radius = r
+	sh.height = h
+	cs.shape = sh
+	sb.add_child(cs)
+	mi.add_child(sb)
+	cyl(Vector3(cx, 0.08 + h + 0.2, cz), r + 0.3, 0.4, roof, true)
+	var trim := Game.flat_mat(Color(0.09, 0.09, 0.11), 0.55, 0.4)
+	var ring := CylinderMesh.new()
+	ring.top_radius = r + 0.25
+	ring.bottom_radius = r + 0.25
+	ring.height = 0.22
+	ring.radial_segments = 24
+	var y := 4.0
+	while y < h - 1.0:
+		var rm := MeshInstance3D.new()
+		rm.mesh = ring
+		rm.material_override = trim
+		rm.position = Vector3(cx, 0.08 + y, cz)
+		root.add_child(rm)
+		y += 4.0
+	var ci := rng.randi() % NEON.size()
+	_neon_ring(Vector3(cx, 0.08 + h + 0.45, cz), r + 0.2, ci)
+	_neon_ring(Vector3(cx, 0.08 + h * 0.5, cz), r + 0.3, (ci + 2) % NEON.size())
+	# lit lobby ring and shop glow around the base
+	var lobby := CylinderMesh.new()
+	lobby.top_radius = r + 0.06
+	lobby.bottom_radius = r + 0.06
+	lobby.height = 2.6
+	lobby.radial_segments = 24
+	var lm := MeshInstance3D.new()
+	lm.mesh = lobby
+	lm.material_override = Game.glow_mat(SHOP_COLS[rng.randi() % SHOP_COLS.size()], 1.2)
+	lm.position = Vector3(cx, 1.5, cz)
+	root.add_child(lm)
+	var top := 0.08 + h + 0.4
+	props.add("antenna", Transform3D(Basis(), Vector3(cx, top, cz)))
+	for k: int in 2:
+		var a := rng.randf() * TAU
+		var p := Vector3(cx + cos(a) * (r - 1.3), top, cz + sin(a) * (r - 1.3))
+		var fw := Vector3(cos(a), 0, sin(a))
+		if h <= 44.0:
+			perches.append({"pos": p, "node": nearest_node(p + fw * r), "yaw": atan2(-fw.x, -fw.z), "taken": false})
+
+
+func _ruin(cx: float, cz: float, w: float, d: float, h: float, fm: Material) -> void:
+	# bombed-out shell: a broken lower section, tilted chunks, slabs hanging out, rebar, rubble and fires
+	var hb := roundf(h * rng.randf_range(0.3, 0.55) / 4.0) * 4.0 + 0.5
+	box(Vector3(cx, 0.08 + hb * 0.5, cz), Vector3(w, hb, d), fm, true)
+	var burnt := Game.flat_mat(Color(0.06, 0.055, 0.05), 0.95)
+	var conc := Game.flat_mat(Color(0.32, 0.31, 0.3), 0.95)
+	var top := 0.08 + hb
+	# charred top
+	box(Vector3(cx, top + 0.05, cz), Vector3(w + 0.1, 0.1, d + 0.1), burnt, false, 0.0, false)
+	for k: int in rng.randi_range(3, 5):
+		var sz := Vector3(w * rng.randf_range(0.25, 0.5), rng.randf_range(3.0, 8.0), d * rng.randf_range(0.25, 0.5))
+		var p := Vector3(cx + rng.randf_range(-w, w) * 0.28, top + sz.y * 0.45, cz + rng.randf_range(-d, d) * 0.28)
+		var b := Basis.from_euler(Vector3(rng.randf_range(-0.25, 0.25), rng.randf() * TAU, rng.randf_range(-0.25, 0.25)))
+		slab(Transform3D(b, p), sz, fm if rng.randf() < 0.6 else burnt)
+	for k2: int in rng.randi_range(2, 4):   # floor slabs snapped and hanging over the edge
+		var ax := rng.randi() % 4
+		var n := [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)][ax] as Vector3
+		var y := top - 4.0 * rng.randi_range(0, 2) + 0.2
+		var p2 := Vector3(cx, y, cz) + n * ((w if ax < 2 else d) * 0.5 + 1.2)
+		var b2 := Basis(Vector3.UP, _yaw_to(n)) * Basis(Vector3.RIGHT, rng.randf_range(0.2, 0.6))
+		slab(Transform3D(b2, p2), Vector3(rng.randf_range(4.0, 8.0), 0.35, 3.0), conc, false)
+	var rebar := Game.flat_mat(Color(0.25, 0.14, 0.1), 0.7, 0.6)
+	for k3: int in 14:
+		var p3 := Vector3(cx + rng.randf_range(-w, w) * 0.45, top, cz + rng.randf_range(-d, d) * 0.45)
+		var len3 := rng.randf_range(1.5, 4.0)
+		var b3 := Basis.from_euler(Vector3(rng.randf_range(-0.6, 0.6), 0, rng.randf_range(-0.6, 0.6)))
+		props.add_box(rebar, Transform3D(b3 * Basis.from_scale(Vector3(0.06, len3, 0.06)), p3 + b3 * Vector3(0, len3 * 0.5, 0)), 160.0)
+	# rubble spilling onto the sidewalk (big pieces are solid cover)
+	for k4: int in 40:
+		var a := rng.randf() * TAU
+		var dist := rng.randf_range(0.5, 4.5)
+		var edge := Vector3(cos(a) * (w * 0.5 + dist), 0, sin(a) * (d * 0.5 + dist))
+		edge.x = clampf(edge.x, -BLOCK * 0.5 + 0.5, BLOCK * 0.5 - 0.5)
+		edge.z = clampf(edge.z, -BLOCK * 0.5 + 0.5, BLOCK * 0.5 - 0.5)
+		var s3 := rng.randf_range(0.3, 1.6)
+		var rb := Basis.from_euler(Vector3(rng.randf() * 0.8, rng.randf() * TAU, rng.randf() * 0.8))
+		var rp := Vector3(cx, s3 * 0.3, cz) + edge
+		props.add_box(conc if rng.randf() < 0.7 else burnt, Transform3D(rb * Basis.from_scale(Vector3(s3, s3 * 0.6, s3 * 0.9)), rp), 150.0)
+		if s3 > 1.1:
+			props.collider(Transform3D(rb, rp), Vector3(s3, s3 * 0.6, s3 * 0.9))
+	for k5: int in rng.randi_range(1, 3):
+		_fire(Vector3(cx + rng.randf_range(-w, w) * 0.3, top + 0.2, cz + rng.randf_range(-d, d) * 0.3), rng.randf_range(0.8, 1.4))
+	_smoke(Vector3(cx, top + 2.0, cz), 1.3)
+	landmark_pts["ruin_%d" % landmark_pts.size()] = Vector3(cx, top, cz)
+
+
+func _fire(p: Vector3, k: float) -> void:
+	var f := CPUParticles3D.new()
+	f.amount = 26
+	f.lifetime = 1.1
+	var q := QuadMesh.new()
+	q.size = Vector2(1.6, 1.6) * k
+	q.material = _fx_mat(true)
+	f.mesh = q
+	f.direction = Vector3.UP
+	f.spread = 18.0
+	f.initial_velocity_min = 1.5
+	f.initial_velocity_max = 3.5
+	f.gravity = Vector3(0, 2.0, 0)
+	f.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	f.emission_sphere_radius = 1.0 * k
+	f.scale_amount_min = 0.6
+	f.scale_amount_max = 1.3
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.85, 0.4, 1.0))
+	g.set_color(1, Color(0.9, 0.2, 0.05, 0.0))
+	f.color_ramp = g
+	f.position = p
+	f.visibility_range_end = 220.0
+	root.add_child(f)
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.5, 0.2)
+	l.light_energy = 2.5 if not Game.is_day else 0.8
+	l.omni_range = 9.0 * k
+	l.position = p + Vector3(0, 1.0, 0)
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 60.0
+	l.distance_fade_length = 20.0
+	root.add_child(l)
+
+
+func _smoke(p: Vector3, k: float) -> void:
+	var sm := CPUParticles3D.new()
+	sm.amount = 24
+	sm.lifetime = 9.0
+	var q := QuadMesh.new()
+	q.size = Vector2(9.0, 9.0) * k
+	q.material = _fx_mat(false)
+	sm.mesh = q
+	sm.direction = Vector3.UP
+	sm.spread = 10.0
+	sm.initial_velocity_min = 2.5
+	sm.initial_velocity_max = 4.5
+	sm.gravity = Vector3(0.8, 0.3, 0.2)
+	sm.scale_amount_min = 0.7
+	sm.scale_amount_max = 1.8
+	var g := Gradient.new()
+	var c := Color(0.12, 0.11, 0.12, 0.7) if not Game.is_day else Color(0.22, 0.21, 0.22, 0.65)
+	g.set_color(0, c)
+	g.set_color(1, Color(c.r, c.g, c.b, 0.0))
+	sm.color_ramp = g
+	sm.preprocess = 8.0
+	sm.position = p
+	root.add_child(sm)
+
+
+var _fx_cache: Dictionary = {}
+
+
+func _fx_mat(fire: bool) -> StandardMaterial3D:
+	if _fx_cache.has(fire):
+		return _fx_cache[fire]
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	var img := Image.create(48, 48, false, Image.FORMAT_RGBA8)
+	for y: int in 48:
+		for x: int in 48:
+			var dd := Vector2(x - 23.5, y - 23.5).length() / 23.5
+			var a := clampf(1.0 - dd, 0.0, 1.0)
+			img.set_pixel(x, y, Color(1, 1, 1, a * a))
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	if fire:
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_fx_cache[fire] = m
+	return m
 
 
 func _park(cx: float, cz: float, grass: Material) -> void:
@@ -460,6 +722,8 @@ func _park(cx: float, cz: float, grass: Material) -> void:
 		var sgn := 1.0 if k % 2 == 0 else -1.0
 		var pos := Vector3(cx, top + 0.03, cz + sgn * 5.0) if along_x else Vector3(cx + sgn * 5.0, top + 0.03, cz)
 		_neon_box(pos, Vector3(10.0, 0.06, 0.12) if along_x else Vector3(0.12, 0.06, 10.0), ci)
+	if park_pts.size() == 1:
+		_monument(Vector3(cx, top, cz))
 	props.add("bench", Transform3D(Basis(Vector3.UP, 0.0), Vector3(cx, top, cz + 3.0)))
 	props.add("bench", Transform3D(Basis(Vector3.UP, PI), Vector3(cx, top, cz - 3.0)))
 	props.add("kiosk", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(cx + 3.6, top, cz)))
@@ -844,7 +1108,7 @@ func _finish_neon() -> void:
 		mmi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mmi2)
 	# light pools on the wet street
-	if not pool_xf.is_empty():
+	if not pool_xf.is_empty() and not Game.is_day:
 		var ps := Shader.new()
 		ps.code = POOL_SHADER
 		var pm := ShaderMaterial.new()
@@ -968,55 +1232,61 @@ func _yaw_to(dir: Vector3) -> float:
 	return atan2(-dir.x, -dir.z)
 
 
-func _building_detail(cx: float, cz: float, w: float, d: float, h: float) -> void:
+func _building_detail(cx: float, cz: float, w: float, d: float, h: float, yaw: float = 0.0, base: float = 0.08, shops: bool = true, roofgear: bool = true) -> void:
 	var trim := Game.flat_mat(Color(0.09, 0.09, 0.11), 0.55, 0.4)
-	var base := 0.08
+	var B := Basis(Vector3.UP, yaw)
+	var o := Vector3(cx, 0.0, cz)
 	# floor ledges and corner pilasters
 	var y := 4.0
 	while y < h - 0.5:
-		props.add_box(trim, PropKit.box_xf(Vector3(cx, base + y, cz), Vector3(w + 0.36, 0.16, d + 0.36)), 180.0)
+		props.add_box(trim, Transform3D(B * Basis.from_scale(Vector3(w + 0.36, 0.16, d + 0.36)), o + Vector3(0, base + y, 0)), 180.0)
 		y += 4.0
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
-			props.add_box(trim, PropKit.box_xf(Vector3(cx + sx * w * 0.5, base + h * 0.5, cz + sz * d * 0.5), Vector3(0.7, h, 0.7)))
+			props.add_box(trim, Transform3D(B * Basis.from_scale(Vector3(0.7, h, 0.7)), o + B * Vector3(sx * w * 0.5, base + h * 0.5, sz * d * 0.5)))
 	# roof parapet (solid, you can take cover behind it)
 	var top := base + h + 0.4
 	for k: int in 4:
 		var along_x := k < 2
 		var sgn := 1.0 if k % 2 == 0 else -1.0
-		var pos := Vector3(cx, top + 0.3, cz + sgn * (d * 0.5 + 0.05)) if along_x else Vector3(cx + sgn * (w * 0.5 + 0.05), top + 0.3, cz)
+		var lp := Vector3(0, top + 0.3, sgn * (d * 0.5 + 0.05)) if along_x else Vector3(sgn * (w * 0.5 + 0.05), top + 0.3, 0)
 		var sz3 := Vector3(w + 0.4, 0.6, 0.3) if along_x else Vector3(0.3, 0.6, d + 0.4)
-		props.add_box(trim, PropKit.box_xf(pos, sz3), 220.0)
-		props.collider(Transform3D(Basis(), pos), sz3)
-	# lit ground-floor shopfronts with canopies on every side
-	for f: int in 4:
-		var n := [Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)][f] as Vector3
-		var face_len := w if f % 2 == 0 else d
-		var off := (d if f % 2 == 0 else w) * 0.5
-		var c: Color = SHOP_COLS[rng.randi() % SHOP_COLS.size()]
-		var gm := Game.glow_mat(c, 1.3)
-		var segs := maxi(1, int(face_len / 7.0))
-		for k: int in segs:
-			if rng.randf() < 0.25:
-				continue
-			var t := (k + 0.5) / segs - 0.5
-			var lateral := Vector3(n.z, 0, -n.x) * (t * face_len)
-			var p := Vector3(cx, base + 1.6, cz) + n * (off + 0.06) + lateral
+		props.add_box(trim, Transform3D(B * Basis.from_scale(sz3), o + B * lp), 220.0)
+		props.collider(Transform3D(B, o + B * lp), sz3)
+	var normals := [Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)]
+	if shops:
+		# lit ground-floor shopfronts with canopies on every side
+		for f: int in 4:
+			var n := B * (normals[f] as Vector3)
+			var nl := normals[f] as Vector3
+			var face_len := w if f % 2 == 0 else d
+			var off := (d if f % 2 == 0 else w) * 0.5
+			var c: Color = SHOP_COLS[rng.randi() % SHOP_COLS.size()]
+			var gm := Game.glow_mat(c, 1.3)
+			var segs := maxi(1, int(face_len / 7.0))
 			var fb := Basis(Vector3.UP, _yaw_to(-n))
-			props.add_box(gm, Transform3D(fb * Basis.from_scale(Vector3(face_len / segs * 0.78, 2.4, 0.06)), p), 140.0)
-			props.add_box(trim, Transform3D(fb * Basis.from_scale(Vector3(face_len / segs * 0.84, 0.18, 0.5)), p + Vector3(0, 1.3, 0) + n * 0.2), 140.0)
+			for k: int in segs:
+				if rng.randf() < 0.25:
+					continue
+				var t := (k + 0.5) / segs - 0.5
+				var lat := Vector3(nl.z, 0, -nl.x) * (t * face_len)
+				var p := o + B * (nl * (off + 0.06) + lat) + Vector3(0, base + 1.6, 0)
+				props.add_box(gm, Transform3D(fb * Basis.from_scale(Vector3(face_len / segs * 0.78, 2.4, 0.06)), p), 140.0)
+				props.add_box(trim, Transform3D(fb * Basis.from_scale(Vector3(face_len / segs * 0.84, 0.18, 0.5)), p + Vector3(0, 1.3, 0) + n * 0.2), 140.0)
 	# wall AC units
 	for k: int in rng.randi_range(2, 6):
 		var f2 := rng.randi() % 4
-		var n2 := [Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)][f2] as Vector3
+		var nl2 := normals[f2] as Vector3
 		var len2 := w if f2 % 2 == 0 else d
 		var off2 := (d if f2 % 2 == 0 else w) * 0.5
-		var lat2 := Vector3(n2.z, 0, -n2.x) * rng.randf_range(-len2 * 0.4, len2 * 0.4)
-		var py := base + 4.0 * rng.randi_range(1, maxi(1, int((h - 2.0) / 4.0))) - 1.2
+		var lat2 := Vector3(nl2.z, 0, -nl2.x) * rng.randf_range(-len2 * 0.4, len2 * 0.4)
+		var py := 4.0 * rng.randi_range(1, maxi(1, int((h - 2.0) / 4.0))) - 1.2
 		if py > h - 1.0 or py < 4.5:
 			continue
-		var p2 := Vector3(cx, py, cz) + n2 * (off2 + 0.25) + lat2
-		props.add("ac_unit", Transform3D(Basis(Vector3.UP, _yaw_to(n2)) * Basis.from_scale(Vector3(0.5, 0.5, 0.5)), p2))
+		var p2 := o + B * (nl2 * (off2 + 0.25) + lat2) + Vector3(0, base + py, 0)
+		props.add("ac_unit", Transform3D(Basis(Vector3.UP, _yaw_to(B * nl2)) * Basis.from_scale(Vector3(0.5, 0.5, 0.5)), p2))
+	if not roofgear:
+		return
 	# rooftop equipment inside the perch ring
 	var kinds := ["water_tank", "antenna", "dish", "vent", "ac_unit", "ac_unit", "vent"]
 	var placed: Array = []
@@ -1024,7 +1294,7 @@ func _building_detail(cx: float, cz: float, w: float, d: float, h: float) -> voi
 		var kind: String = kinds[rng.randi() % kinds.size()]
 		var rx := maxf(0.0, w * 0.5 - 3.6)
 		var rz := maxf(0.0, d * 0.5 - 3.6)
-		var p3 := Vector3(cx + rng.randf_range(-rx, rx), top, cz + rng.randf_range(-rz, rz))
+		var p3 := o + B * Vector3(rng.randf_range(-rx, rx), 0, rng.randf_range(-rz, rz)) + Vector3(0, top, 0)
 		var clash := false
 		for q: Vector3 in placed:
 			if q.distance_to(p3) < 3.4:
@@ -1283,3 +1553,276 @@ func _maglev(concrete: Material) -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.custom_aabb = AABB(Vector3(-200, 0, -200), Vector3(size + 400, 60, size + 400))
 	root.add_child(mi)
+
+
+# ------------------------------------------------------------------ landmarks
+const WATER_SHADER := """
+shader_type spatial;
+render_mode cull_back;
+uniform float night = 1.0;
+void fragment() {
+	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float r = length(wp.xz - vec2(0.0));
+	float w1 = sin(wp.x * 2.3 + TIME * 2.1) * cos(wp.z * 1.9 - TIME * 1.7);
+	float w2 = sin((wp.x + wp.z) * 4.1 - TIME * 3.3) * 0.5;
+	NORMAL = normalize(NORMAL + vec3(w1 * 0.08, 0.0, w2 * 0.08));
+	ALBEDO = vec3(0.02, 0.12, 0.16);
+	METALLIC = 0.2;
+	ROUGHNESS = 0.04;
+	SPECULAR = 0.9;
+	EMISSION = vec3(0.0, 0.32, 0.42) * (0.55 + 0.45 * w1) * night;
+}
+"""
+const JET_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, blend_add;
+uniform float night = 1.0;
+float h(vec2 p) { return fract(sin(dot(p, vec2(12.9, 78.2))) * 43758.5); }
+void fragment() {
+	float flow = fract(UV.y * 3.0 + TIME * 1.8 + h(vec2(floor(UV.x * 24.0), 0.0)));
+	float streak = smoothstep(0.0, 0.5, flow) * (1.0 - smoothstep(0.5, 1.0, flow));
+	float col = 0.35 + 0.65 * h(vec2(floor(UV.x * 40.0), floor(UV.y * 6.0 - TIME * 4.0)));
+	vec3 tint = mix(vec3(0.55, 0.75, 0.85), vec3(0.3, 0.9, 1.0), night);
+	ALBEDO = tint * (0.18 + streak * 0.5 * col);
+}
+"""
+
+
+func _water_mat() -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = WATER_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("night", 0.0 if Game.is_day else 1.0)
+	return m
+
+
+func _jet_mat() -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = JET_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("night", 0.0 if Game.is_day else 1.0)
+	return m
+
+
+func _cylmesh(r_top: float, r_bot: float, hh: float, segs: int = 32, caps: bool = true) -> CylinderMesh:
+	var cm := CylinderMesh.new()
+	cm.top_radius = r_top
+	cm.bottom_radius = r_bot
+	cm.height = hh
+	cm.radial_segments = segs
+	cm.cap_top = caps
+	cm.cap_bottom = caps
+	return cm
+
+
+func _mi(m: Mesh, mat: Material, pos: Vector3, collide: bool = false) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.material_override = mat
+	mi.position = pos
+	root.add_child(mi)
+	if collide:
+		var sb := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		cs.shape = m.create_convex_shape()
+		sb.add_child(cs)
+		mi.add_child(sb)
+	return mi
+
+
+func _grand_fountain(cx: float, cz: float, concrete: Material) -> void:
+	landmark_pts["fountain"] = Vector3(cx, 0, cz)
+	var stone := Game.flat_mat(Color(0.62, 0.6, 0.58), 0.45, 0.1)
+	var dark := Game.flat_mat(Color(0.1, 0.1, 0.12), 0.5, 0.3)
+	var water := _water_mat()
+	var jet := _jet_mat()
+	var base := 0.08
+	# paved circle and basin floor (shallow: you can wade in)
+	_mi(_cylmesh(15.5, 15.5, 0.1, 48), concrete, Vector3(cx, base + 0.05, cz))
+	_mi(_cylmesh(13.0, 13.0, 0.3, 48), dark, Vector3(cx, base + 0.15, cz), true)
+	_mi(_cylmesh(12.9, 12.9, 0.04, 48), water, Vector3(cx, base + 0.52, cz))
+	# rim: 32 stone segments (solid, waist high cover)
+	for k: int in 32:
+		var a := k * TAU / 32.0
+		var p := Vector3(cx + cos(a) * 13.3, base + 0.42, cz + sin(a) * 13.3)
+		box(p, Vector3(0.7, 0.85, 2.7), stone, true, -a)
+	var ci := 0
+	_neon_ring(Vector3(cx, base + 0.88, cz), 13.3, ci)
+	_neon_ring(Vector3(cx, base + 0.55, cz), 12.6, 2)
+	# three tiers of bowls on a central column with water sheets pouring over each lip
+	_mi(_cylmesh(1.2, 1.6, 6.0, 20), stone, Vector3(cx, base + 3.0, cz), true)
+	var tiers := [[6.0, 2.2], [3.6, 4.4], [1.8, 6.3]]
+	for tr: Array in tiers:
+		var r: float = tr[0]
+		var y: float = tr[1]
+		_mi(_cylmesh(r, r * 0.55, 0.7, 36), stone, Vector3(cx, base + y, cz), true)
+		_mi(_cylmesh(r - 0.15, r - 0.15, 0.03, 36), water, Vector3(cx, base + y + 0.36, cz))
+		var sheet := _mi(_cylmesh(r + 0.02, r + 0.35, y + 0.2, 36, false), jet, Vector3(cx, base + (y + 0.3) * 0.5, cz))
+		sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# central jet and a ring of arcing jets (spray particles)
+	var cj := _mi(_cylmesh(0.12, 0.35, 7.0, 12, false), jet, Vector3(cx, base + 6.6 + 3.5, cz))
+	cj.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var spray := CPUParticles3D.new()
+	spray.amount = 160
+	spray.lifetime = 1.8
+	var q := QuadMesh.new()
+	q.size = Vector2(0.35, 0.35)
+	var sm := _fx_mat(true).duplicate() as StandardMaterial3D
+	sm.albedo_color = Color(0.6, 0.85, 1.0) if not Game.is_day else Color(0.85, 0.92, 1.0)
+	q.material = sm
+	spray.mesh = q
+	spray.direction = Vector3.UP
+	spray.spread = 14.0
+	spray.initial_velocity_min = 6.0
+	spray.initial_velocity_max = 8.0
+	spray.gravity = Vector3(0, -9.8, 0)
+	spray.position = Vector3(cx, base + 13.8, cz)
+	var g := Gradient.new()
+	g.set_color(0, Color(0.7, 0.9, 1.0, 0.9))
+	g.set_color(1, Color(0.7, 0.9, 1.0, 0.0))
+	spray.color_ramp = g
+	root.add_child(spray)
+	for k2: int in 12:
+		var a2 := k2 * TAU / 12.0
+		var arc := CPUParticles3D.new()
+		arc.amount = 40
+		arc.lifetime = 1.3
+		arc.mesh = q
+		arc.direction = Vector3(-cos(a2) * 0.55, 1.0, -sin(a2) * 0.55)
+		arc.spread = 3.0
+		arc.initial_velocity_min = 7.5
+		arc.initial_velocity_max = 8.0
+		arc.gravity = Vector3(0, -9.8, 0)
+		arc.color_ramp = g
+		arc.position = Vector3(cx + cos(a2) * 12.2, base + 0.7, cz + sin(a2) * 12.2)
+		root.add_child(arc)
+		var nozzle := _mi(_cylmesh(0.18, 0.25, 0.5, 10), dark, arc.position)
+		nozzle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# underwater lights + a soft glow at night
+	if not Game.is_day:
+		var l := OmniLight3D.new()
+		l.light_color = Color(0.3, 0.85, 1.0)
+		l.light_energy = 3.0
+		l.omni_range = 18.0
+		l.position = Vector3(cx, base + 3.0, cz)
+		root.add_child(l)
+	# benches and lamps around the paved circle
+	for k3: int in 8:
+		var a3 := k3 * TAU / 8.0 + 0.2
+		var p3 := Vector3(cx + cos(a3) * 15.0, base, cz + sin(a3) * 15.0)
+		var toward := Vector3(-cos(a3), 0, -sin(a3))
+		if k3 % 2 == 0:
+			props.add("bench", Transform3D(Basis(Vector3.UP, _yaw_to(-toward)), p3))
+			props.collider(Transform3D(Basis(Vector3.UP, _yaw_to(-toward)), p3 + Vector3(0, 0.4, 0)), Vector3(1.9, 0.8, 0.5))
+		else:
+			props.add("planter", Transform3D(Basis(), p3))
+			props.collider(Transform3D(Basis(), p3 + Vector3(0, 0.35, 0)), Vector3(1.6, 0.7, 1.6))
+	plaza_pts.append(Vector3(cx, 0, cz))
+
+
+func _mega_spire(cx: float, cz: float, facades: Array) -> void:
+	landmark_pts["spire"] = Vector3(cx, 0, cz)
+	var hh := 150.0
+	var glass: Material = facades[2]
+	var cm := _cylmesh(6.0, 12.5, hh, 40, true)
+	_mi(cm, glass, Vector3(cx, 0.08 + hh * 0.5, cz), true)
+	# glowing edges running up the eight corners
+	var edge_mat := Game.glow_mat(Color(0.25, 0.9, 1.0), 3.0)
+	for k: int in 8:
+		var a := k * TAU / 8.0
+		var b0 := Vector3(cx + cos(a) * 12.62, 0.08, cz + sin(a) * 12.62)
+		var b1 := Vector3(cx + cos(a) * 6.12, 0.08 + hh, cz + sin(a) * 6.12)
+		var dir := b1 - b0
+		var up := dir.normalized()
+		var side := up.cross(Vector3(cos(a), 0, sin(a))).normalized()
+		var fwd := side.cross(up).normalized()
+		var bas := Basis(side * 0.3, up * dir.length(), fwd * 0.3)
+		props.add_box(edge_mat if k % 2 == 0 else Game.glow_mat(Color(1.0, 0.25, 0.65), 3.0), Transform3D(bas, (b0 + b1) * 0.5))
+	# light bands every 12 m
+	var y := 12.0
+	while y < hh:
+		var t := y / hh
+		var r := lerpf(12.5, 6.0, t) + 0.08
+		var band := _mi(_cylmesh(r, r + 0.02, 0.5, 40, false), Game.glow_mat(Color(1.0, 0.85, 0.55), 1.6), Vector3(cx, 0.08 + y, cz))
+		band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		y += 12.0
+	# holo crown: three tilted spinning rings and a beacon mast
+	var hs := Shader.new()
+	hs.code = HOLO3D_SHADER
+	for k2: int in 3:
+		var tm := TorusMesh.new()
+		tm.inner_radius = 11.0 + k2 * 2.5
+		tm.outer_radius = 11.6 + k2 * 2.5
+		tm.rings = 48
+		tm.ring_segments = 8
+		var m := ShaderMaterial.new()
+		m.shader = hs
+		m.set_shader_parameter("col", [Color(0.2, 0.9, 1.0), Color(1.0, 0.2, 0.65), Color(0.7, 0.35, 1.0)][k2])
+		m.set_shader_parameter("spin", 0.3 + k2 * 0.25)
+		var ring := _mi(tm, m, Vector3(cx, 0.08 + hh + 6.0 + k2 * 4.0, cz))
+		ring.rotation = Vector3(0.25 * (k2 - 1), 0, 0.2 * k2)
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.extra_cull_margin = 20.0
+	props.add("antenna", Transform3D(Basis.from_scale(Vector3(3, 3, 3)), Vector3(cx, 0.08 + hh, cz)))
+	# lit atrium entrance canopies on the four sides
+	for f: int in 4:
+		var n := [Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)][f] as Vector3
+		var p := Vector3(cx, 3.2, cz) + n * 12.8
+		props.add_box(Game.glow_mat(Color(1.0, 0.85, 0.6), 1.6), Transform3D(Basis(Vector3.UP, _yaw_to(n)) * Basis.from_scale(Vector3(7.0, 5.0, 0.1)), p + Vector3(0, -0.6, 0)), 260.0)
+		props.add_box(Game.flat_mat(Color(0.08, 0.08, 0.1), 0.4, 0.6), Transform3D(Basis(Vector3.UP, _yaw_to(n)) * Basis.from_scale(Vector3(9.0, 0.35, 3.0)), p + Vector3(0, 2.3, 0) + n * 1.4), 260.0)
+
+
+func _monument(p: Vector3) -> void:
+	landmark_pts["monument"] = p
+	var stone := Game.flat_mat(Color(0.08, 0.08, 0.1), 0.15, 0.7)
+	var ob := _mi(_cylmesh(0.35, 1.3, 18.0, 4), stone, p + Vector3(0, 9.0, 0), true)
+	ob.rotation.y = PI * 0.25
+	var plinth := _mi(_cylmesh(2.2, 2.6, 0.6, 4), stone, p + Vector3(0, 0.3, 0), true)
+	plinth.rotation.y = PI * 0.25
+	var hs := Shader.new()
+	hs.code = HOLO3D_SHADER
+	for k: int in 2:
+		var tm := TorusMesh.new()
+		tm.inner_radius = 2.6 + k
+		tm.outer_radius = 2.9 + k
+		tm.rings = 32
+		tm.ring_segments = 6
+		var m := ShaderMaterial.new()
+		m.shader = hs
+		m.set_shader_parameter("col", Color(1.0, 0.75, 0.3) if k == 0 else Color(0.3, 0.9, 1.0))
+		m.set_shader_parameter("spin", 0.6 - k * 0.9)
+		var ring := _mi(tm, m, p + Vector3(0, 7.0 + k * 4.0, 0))
+		ring.rotation = Vector3(0.3, 0, 0.15 * k)
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	props.add_box(Game.glow_mat(Color(1.0, 0.8, 0.4), 4.0), Transform3D(Basis.from_scale(Vector3(0.3, 0.3, 0.3)), p + Vector3(0, 18.1, 0)))
+
+
+## Shell craters and scorch marks on the roads (visual), more of them near ruins.
+func _craters() -> void:
+	var scorch := Game.flat_mat(Color(0.03, 0.03, 0.03), 1.0)
+	var rim := Game.flat_mat(Color(0.18, 0.17, 0.16), 1.0)
+	var spots: Array = []
+	for key: String in landmark_pts.keys():
+		if key.begins_with("ruin"):
+			var rp: Vector3 = landmark_pts[key]
+			var nn := nearest_node(rp)
+			spots.append(node_pos(nn.x, nn.y))
+	for i: int in 10:
+		spots.append(node_pos(rng.randi_range(0, N), rng.randi_range(0, N)))
+	for sp: Vector3 in spots:
+		var along_x := rng.randf() < 0.5
+		var off := rng.randf_range(10.0, 30.0)
+		var p := sp + (Vector3(off, 0, rng.randf_range(-3.0, 3.0)) if along_x else Vector3(rng.randf_range(-3.0, 3.0), 0, off))
+		if p.x < 2.0 or p.z < 2.0 or p.x > size - 2.0 or p.z > size - 2.0:
+			continue
+		var r := rng.randf_range(1.6, 3.2)
+		var sc := _mi(_cylmesh(r * 1.6, r * 1.6, 0.012, 20), scorch, p + Vector3(0, 0.012, 0))
+		sc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for k: int in 9:
+			var a := k * TAU / 9.0 + rng.randf() * 0.4
+			var s3 := rng.randf_range(0.25, 0.6)
+			props.add_box(rim, Transform3D(Basis.from_euler(Vector3(rng.randf(), rng.randf() * TAU, rng.randf())) * Basis.from_scale(Vector3(s3 * 1.6, s3 * 0.5, s3)), p + Vector3(cos(a) * r, s3 * 0.15, sin(a) * r)), 120.0)
+		if rng.randf() < 0.4:
+			_fire(p + Vector3(0, 0.1, 0), 0.5)

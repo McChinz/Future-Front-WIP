@@ -328,6 +328,18 @@ func _look(dt: float, st: Dictionary) -> void:
 func _move(dt: float, st: Dictionary) -> void:
 	var iv := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var on_floor := is_on_floor()
+	if on_floor and match_ref != null:
+		var pads: Array = match_ref.city.jump_pads
+		for pad: Array in pads:
+			var pp: Vector3 = pad[0]
+			if Vector2(global_position.x - pp.x, global_position.z - pp.z).length() < float(pad[1]) and absf(global_position.y - pp.y) < 1.5:
+				velocity.y = float(pad[2])
+				if pad.size() > 3:
+					var push: Vector3 = pad[3]
+					velocity.x = push.x
+					velocity.z = push.z
+				on_floor = false
+				break
 	if Input.is_action_just_pressed("sprint") and iv.y < -0.3:
 		sprinting = not sprinting
 		crouching = false

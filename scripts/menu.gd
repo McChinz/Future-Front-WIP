@@ -206,7 +206,7 @@ func _rank_card(parent: Node) -> void:
 
 
 # ------------------------------------------------------------------ main
-func show_main() -> void:
+func show_main(focus: String = "") -> void:
 	current = "main"
 	_clear()
 	var h := HBoxContainer.new()
@@ -216,19 +216,21 @@ func show_main() -> void:
 	left.add_theme_constant_override("separation", 14)
 	h.add_child(left)
 	_lbl(left, "FUTURE FRONT", 92, Color(1, 1, 1))
-	_lbl(left, "100 v 100   |   ONE LIFE   |   JETPACKS   |   CITY WARFARE", 28, ACCENT)
+	_lbl(left, "ONE LIFE   |   JETPACKS   |   100v100 CITY  /  50v50 MOUNTAIN", 28, ACCENT)
 	var sp := Control.new()
 	sp.custom_minimum_size = Vector2(0, 16)
 	left.add_child(sp)
 	_rank_card(left)
 	var diff := int(Game.setting("difficulty"))
 	var deploy := _btn(left, "DEPLOY   (%s)" % Game.DIFF_NAMES[diff], _deploy)
+	var map_b := _btn(left, "MAP:  %s" % Game.MAP_NAMES[int(Game.setting("map"))], _cycle_map)
+	var time_b := _btn(left, "TIME:  %s" % Game.TIME_NAMES[int(Game.setting("time"))], _cycle_time)
 	_btn(left, "LOADOUT", show_loadout)
 	_btn(left, "ARMORY  &  PROGRESS", show_armory)
 	_btn(left, "SETTINGS", show_settings)
 	_btn(left, "DATA PACK", show_pack)
 	_btn(left, "QUIT", func() -> void: get_tree().quit())
-	_focus_first(deploy)
+	_focus_first(map_b if focus == "map" else (time_b if focus == "time" else deploy))
 
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -256,6 +258,18 @@ func show_main() -> void:
 	_lbl(v2, "Matches %d    Wins %d    Kills %d    K/D %.2f" % [int(stt["matches"]), int(stt["wins"]), int(stt["kills"]), float(stt["kills"]) / float(deaths)], 24)
 	if Game.pack_path == "":
 		_lbl(v2, "No data pack found - see DATA PACK for setup.", 22, BAD)
+
+
+func _cycle_map() -> void:
+	Game.sfx("ui_select")
+	Game.set_setting("map", (int(Game.setting("map")) + 1) % Game.MAP_NAMES.size())
+	show_main("map")
+
+
+func _cycle_time() -> void:
+	Game.sfx("ui_select")
+	Game.set_setting("time", (int(Game.setting("time")) + 1) % Game.TIME_NAMES.size())
+	show_main("time")
 
 
 func _deploy() -> void:

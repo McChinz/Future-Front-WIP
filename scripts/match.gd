@@ -2,13 +2,19 @@ extends Node3D
 ## One 100v100 match: city, 199 bots + the player, AI personalities, combat, grenades, effects, spectating.
 
 const CityGen = preload("res://scripts/city.gd")
+const MountainGen = preload("res://scripts/mountain.gd")
+const SkyFX = preload("res://scripts/skyfx.gd")
 const HudScript = preload("res://scripts/hud.gd")
 
 signal finished(result: Dictionary)
 
-const TEAM_SIZE := 100
-const MATCH_TIME := 900.0
-const HUNT_TIME := 200.0
+var TEAM_SIZE := 100          # set per map (100v100 city, 50v50 mountain)
+var MATCH_TIME := 900.0
+var HUNT_TIME := 200.0
+var map_id := 0               # 0 Neon District (city), 1 Summit Vault (mountain)
+var is_day := false
+var force_map := -1           # screenshot tool overrides
+var force_day := -1
 const DIFF_ACC := [0.16, 0.24, 0.32, 0.41]
 const DIFF_REACT := [0.9, 0.62, 0.45, 0.32]
 const DIFF_PDMG := [0.5, 0.72, 0.9, 1.0]
@@ -38,7 +44,7 @@ var alive_count: Array = [0, 0]
 var rng := RandomNumberGenerator.new()
 var difficulty: int = 1
 var elapsed: float = 0.0
-var time_left: float = MATCH_TIME
+var time_left: float = 900.0
 var ended: bool = false
 var end_timer: float = 0.0
 var outcome: String = ""
@@ -79,9 +85,25 @@ var hidden_tr := Transform3D(Basis.from_scale(Vector3(0.0001, 0.0001, 0.0001)), 
 func _ready() -> void:
 	rng.randomize()
 	difficulty = clampi(int(Game.setting("difficulty")), 0, 3)
+	var ms := int(Game.setting("map"))
+	map_id = ms if ms < 2 else rng.randi() % 2
+	var ts := int(Game.setting("time"))
+	is_day = ts == 1 or (ts == 2 and rng.randf() < 0.5)
+	if force_map >= 0:
+		map_id = force_map
+	if force_day >= 0:
+		is_day = force_day == 1
+	Game.is_day = is_day
+	city = MountainGen.new() if map_id == 1 else CityGen.new()
+	TEAM_SIZE = int(city.team_size)
+	MATCH_TIME = float(city.match_time)
+	HUNT_TIME = MATCH_TIME * 0.22
+	time_left = MATCH_TIME
 	_environment()
-	city = CityGen.new()
 	city.build(self, rng.randi())
+	var fx := SkyFX.new()
+	fx.match_ref = self
+	add_child(fx)
 	for i: int in 8:
 		var ol := OmniLight3D.new()
 		ol.omni_range = 16.0
@@ -123,50 +145,71 @@ func _environment() -> void:
 	var sky := Sky.new()
 	var psm := ProceduralSkyMaterial.new()
 	var sun := DirectionalLight3D.new()
-	if mood == 0:      # neon night
-		psm.sky_top_color = Color(0.02, 0.015, 0.05)
-		psm.sky_horizon_color = Color(0.38, 0.07, 0.32)
-		sun.light_color = Color(0.55, 0.6, 1.0)
-		sun.light_energy = 0.38
-		sun.rotation_degrees = Vector3(-48, 35, 0)
-		env.fog_light_color = Color(0.22, 0.07, 0.24)
-	elif mood == 1:    # acid haze
-		psm.sky_top_color = Color(0.015, 0.04, 0.05)
-		psm.sky_horizon_color = Color(0.06, 0.32, 0.30)
-		sun.light_color = Color(0.55, 0.95, 0.9)
-		sun.light_energy = 0.34
-		sun.rotation_degrees = Vector3(-60, 60, 0)
-		env.fog_light_color = Color(0.05, 0.20, 0.20)
-	else:              # smog dusk
-		psm.sky_top_color = Color(0.05, 0.03, 0.10)
-		psm.sky_horizon_color = Color(0.70, 0.25, 0.18)
-		sun.light_color = Color(1.0, 0.5, 0.4)
-		sun.light_energy = 0.5
-		sun.rotation_degrees = Vector3(-16, 110, 0)
-		env.fog_light_color = Color(0.32, 0.12, 0.16)
+	var mountain := map_id == 1
+	if is_day:
+		psm.sky_top_color = Color(0.22, 0.42, 0.78) if not mountain else Color(0.25, 0.5, 0.9)
+		psm.sky_horizon_color = Color(0.68, 0.74, 0.82) if mood != 2 else Color(0.85, 0.7, 0.55)
+		sun.light_color = Color(1.0, 0.96, 0.88)
+		sun.light_energy = 1.45 if not mountain else 1.6
+		sun.rotation_degrees = Vector3(-52, 35 + mood * 40, 0)
+		env.fog_light_color = Color(0.62, 0.68, 0.76) if not mountain else Color(0.8, 0.85, 0.92)
+		env.ambient_light_color = Color(0.62, 0.66, 0.74)
+		env.ambient_light_energy = 0.75
+		env.tonemap_exposure = 1.0
+		env.glow_intensity = 0.35
+		env.glow_hdr_threshold = 1.0
+		env.fog_density = 0.0028 if not mountain else 0.004
+	else:
+		if mood == 0:      # neon night
+			psm.sky_top_color = Color(0.02, 0.015, 0.05)
+			psm.sky_horizon_color = Color(0.38, 0.07, 0.32)
+			sun.light_color = Color(0.55, 0.6, 1.0)
+			sun.light_energy = 0.38
+			sun.rotation_degrees = Vector3(-48, 35, 0)
+			env.fog_light_color = Color(0.22, 0.07, 0.24)
+		elif mood == 1:    # acid haze
+			psm.sky_top_color = Color(0.015, 0.04, 0.05)
+			psm.sky_horizon_color = Color(0.06, 0.32, 0.30)
+			sun.light_color = Color(0.55, 0.95, 0.9)
+			sun.light_energy = 0.34
+			sun.rotation_degrees = Vector3(-60, 60, 0)
+			env.fog_light_color = Color(0.05, 0.20, 0.20)
+		else:              # smog dusk
+			psm.sky_top_color = Color(0.05, 0.03, 0.10)
+			psm.sky_horizon_color = Color(0.70, 0.25, 0.18)
+			sun.light_color = Color(1.0, 0.5, 0.4)
+			sun.light_energy = 0.5
+			sun.rotation_degrees = Vector3(-16, 110, 0)
+			env.fog_light_color = Color(0.32, 0.12, 0.16)
+		if mountain:       # cold moonlit snow
+			psm.sky_top_color = Color(0.01, 0.02, 0.05)
+			psm.sky_horizon_color = Color(0.10, 0.16, 0.30)
+			sun.light_color = Color(0.6, 0.72, 1.0)
+			sun.light_energy = 0.55
+			env.fog_light_color = Color(0.12, 0.16, 0.26)
+		env.ambient_light_color = Color(0.34, 0.32, 0.48) if not mountain else Color(0.32, 0.38, 0.52)
+		env.ambient_light_energy = 0.75
+		env.tonemap_exposure = 1.15
+		env.glow_intensity = 0.9
+		env.glow_hdr_threshold = 0.85
+		env.fog_density = 0.0045 if not mountain else 0.006
 	psm.ground_horizon_color = psm.sky_horizon_color
-	psm.ground_bottom_color = Color(0.02, 0.02, 0.03)
-	psm.sun_angle_max = 2.0
+	psm.ground_bottom_color = Color(0.02, 0.02, 0.03) if not is_day else Color(0.3, 0.3, 0.32)
+	psm.sun_angle_max = 2.0 if not is_day else 20.0
 	psm.sky_energy_multiplier = 1.0
 	sky.sky_material = psm
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.34, 0.32, 0.48)
-	env.ambient_light_energy = 0.75
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.15
 	env.fog_enabled = true
-	env.fog_density = 0.0045
 	env.fog_sky_affect = 0.25
 	env.glow_enabled = true
-	env.glow_intensity = 0.9
 	env.glow_strength = 1.1
 	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 0.85
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.1
-	env.adjustment_saturation = 1.15
+	env.adjustment_contrast = 1.1 if not is_day else 1.05
+	env.adjustment_saturation = 1.15 if not is_day else 1.05
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -329,15 +372,15 @@ func _hide_bot(b: Bot) -> void:
 # ------------------------------------------------------------------ spawning
 func _spawn_x(team: int) -> float:
 	if team == 0:
-		return rng.randf_range(-CityGen.SPAWN_DEPTH + 5.0, -6.0)
-	return rng.randf_range(city.size + 6.0, city.size + CityGen.SPAWN_DEPTH - 5.0)
+		return rng.randf_range(-city.spawn_depth + 5.0, -6.0)
+	return rng.randf_range(city.size + 6.0, city.size + city.spawn_depth - 5.0)
 
 
 func _spawn_player() -> void:
 	player = PlayerController.new()
 	add_child(player)
-	var z: float = city.size * 0.5 + rng.randf_range(-40.0, 40.0)
-	player.setup(self, Vector3(-CityGen.SPAWN_DEPTH * 0.5, 0.1, z), -PI * 0.5)
+	var z: float = city.size * 0.5 + rng.randf_range(-city.size * 0.22, city.size * 0.22)
+	player.setup(self, Vector3(-city.spawn_depth * 0.5, 0.1, z), -PI * 0.5)
 
 
 func _weapon_for(role: int) -> String:
@@ -392,10 +435,10 @@ func _spawn_bots() -> void:
 			if b.role == Bot.RUSHER:
 				b.speed = rng.randf_range(6.0, 6.8)
 			b.offset = Vector2(rng.randf_range(-3.0, 3.0), rng.randf_range(-3.0, 3.0))
-			var row := rng.randi_range(0, CityGen.N)
+			var row := rng.randi_range(0, city.grid_n)
 			var np: Vector3 = city.node_pos(0, row)
 			b.pos = Vector3(_spawn_x(team), 0.0, clampf(np.z + rng.randf_range(-6.0, 6.0), 3.0, city.size - 3.0))
-			b.next_node = Vector2i(0 if team == 0 else CityGen.N, row)
+			b.next_node = Vector2i(0 if team == 0 else city.grid_n, row)
 			b.cur_node = b.next_node
 			b.in_spawn = true
 			b.hold_t = rng.randf_range(0.0, 3.0) if b.role != Bot.RUSHER else 0.0
@@ -432,9 +475,12 @@ func _claim_perch(team: int) -> int:
 # ------------------------------------------------------------------ main loop
 ## Real light only from the 8 lamp heads closest to the camera (the rest glow + light pools).
 func _place_street_lights() -> void:
-	if city == null or city.lamp_lights.is_empty() or player == null:
+	if city == null or city.lamp_lights.is_empty() or player == null or (is_day and map_id == 0):
 		return
 	var eye := player.cam.global_position
+	var vc := get_viewport().get_camera_3d()
+	if vc != null:
+		eye = vc.global_position
 	var best: Array = []
 	for e: Array in city.lamp_lights:
 		var d2 := eye.distance_squared_to(e[0])
@@ -528,7 +574,7 @@ func _nearest_enemy_pos(b: Bot) -> Vector3:
 
 
 func _col_for(b: Bot, c: int) -> int:
-	return c if b.team == 0 else CityGen.N - c
+	return c if b.team == 0 else city.grid_n - c
 
 
 func _pick_goal(b: Bot) -> Vector2i:
@@ -543,14 +589,21 @@ func _pick_goal(b: Bot) -> Vector2i:
 		var ep := _nearest_enemy_pos(b)
 		if ep != Vector3.INF:
 			return city.nearest_node(ep)
+	var n: int = city.grid_n
 	if b.role == Bot.RUSHER:
-		return Vector2i(_col_for(b, rng.randi_range(4, CityGen.N)), rng.randi_range(0, CityGen.N))
+		return Vector2i(_col_for(b, _frac_col(0.5, 1.0)), rng.randi_range(0, n))
 	if b.role == Bot.FLANKER:
-		var edge := 0 if rng.randf() < 0.5 else CityGen.N
-		return Vector2i(_col_for(b, rng.randi_range(5, CityGen.N - 1)), edge)
+		var edge := 0 if rng.randf() < 0.5 else n
+		return Vector2i(_col_for(b, _frac_col(0.62, 0.88)), edge)
 	if b.role == Bot.ANCHOR:
-		return Vector2i(_col_for(b, rng.randi_range(2, 3)), rng.randi_range(1, CityGen.N - 1))
-	return Vector2i(_col_for(b, rng.randi_range(2, 6)), rng.randi_range(0, CityGen.N))
+		return Vector2i(_col_for(b, _frac_col(0.25, 0.38)), rng.randi_range(1, n - 1))
+	return Vector2i(_col_for(b, _frac_col(0.25, 0.75)), rng.randi_range(0, n))
+
+
+## Random column between two fractions of the map width (scales with the map's grid size).
+func _frac_col(f0: float, f1: float) -> int:
+	var n: int = city.grid_n
+	return clampi(rng.randi_range(roundi(f0 * n), roundi(f1 * n)), 0, n)
 
 
 func _step_toward(cur: Vector2i, goal: Vector2i) -> Vector2i:

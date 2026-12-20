@@ -6,6 +6,8 @@ const MatchScript = preload("res://scripts/match.gd")
 
 var menu = null   # menu.gd instance
 var match_node = null   # match.gd instance
+var force_map := -1     # screenshot/autotest overrides for the next match
+var force_day := -1
 var _autotest_clock: float = 0.0
 var ui_layer: CanvasLayer = null
 
@@ -18,7 +20,12 @@ func _ready() -> void:
 		sh.run()
 		return
 	if Game.autotest:
-		print("AUTOTEST: starting match")
+		for arg: String in OS.get_cmdline_user_args():
+			if arg.begins_with("--map="):
+				force_map = int(arg.substr(6))
+			if arg.begins_with("--day="):
+				force_day = int(arg.substr(6))
+		print("AUTOTEST: starting match map=", force_map, " day=", force_day)
 		start_match()
 	else:
 		show_menu(null)
@@ -60,6 +67,8 @@ func start_match() -> void:
 		menu = null
 	match_node = MatchScript.new()
 	match_node.main_ref = self
+	match_node.force_map = force_map
+	match_node.force_day = force_day
 	match_node.finished.connect(_on_match_finished)
 	add_child(match_node)
 

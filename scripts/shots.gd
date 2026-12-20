@@ -231,6 +231,8 @@ func run() -> void:
 	await _wait(1.5)
 	await _snap("03_armory")
 
+	main_ref.force_map = 0
+	main_ref.force_day = 0
 	main_ref.start_match()
 	await _wait(4.0)
 	await _snap("04_spawn")
@@ -320,15 +322,8 @@ func run() -> void:
 		p.force_ads = false
 		await _settle(p, false)
 	print("SIGHT WORST px ", worst)
-	p.yaw = -PI * 0.5
-	await _gif(p, "m4_irons", "m4", [])
-	p.yaw = -PI * 0.5
-	await _gif(p, "ak74_irons", "ak74", [])
-	p.yaw = -PI * 0.5
-	await _gif(p, "m4_holo", "m4", ["holo", "comp", "vgrip"])
-	await _city_tour(m, p)
-	await _holo_closeups(m, p)
-	await _city_pan(p)
+	# earlier passes' sight GIFs and city tour are already in the repo; this run covers landmarks and the new map
+	await _landmarks(m, p)
 	p.rebuild_weapon(0, "m4", ["holo", "comp", "vgrip", "extmag"])
 	p.select_weapon(0)
 	await _settle(p, false)
@@ -389,6 +384,9 @@ func run() -> void:
 	m.quit_match()
 	await _wait(2.5)
 	await _snap("09_results")
+	await _map_session(0, 1, "12_city_day")
+	await _map_session(1, 0, "13_mountain_night")
+	await _map_session(1, 1, "14_mountain_day")
 	print("SHOTS DONE")
 	get_tree().quit()
 
@@ -503,3 +501,116 @@ func _gun_range() -> void:
 		_save_frame("soldiers", f)
 	studio.queue_free()
 	await _wait(0.2)
+
+
+func _free_cam(m) -> Camera3D:
+	var c := Camera3D.new()
+	c.far = 900.0
+	c.fov = 70.0
+	m.add_child(c)
+	c.make_current()
+	return c
+
+
+func _cam_snap(c: Camera3D, pos: Vector3, target: Vector3, shot_name: String) -> void:
+	c.global_position = pos
+	c.look_at(target, Vector3.UP)
+	await _wait(0.5)
+	await _snap(shot_name)
+
+
+## Fountain, spire, ruins and sky effects in the night city.
+func _landmarks(m, p: PlayerController) -> void:
+	p.vm_root.visible = false
+	var city = m.city
+	var lp: Dictionary = city.landmark_pts
+	var c := _free_cam(m)
+	if lp.has("fountain"):
+		var f: Vector3 = lp["fountain"]
+		await _cam_snap(c, f + Vector3(-15.0, 4.0, 15.0), f + Vector3(0, 2.5, 0), "15a_grand_fountain")
+		for k: int in 40:
+			var a := 0.8 + k * 0.035
+			c.global_position = f + Vector3(cos(a) * 17.0, 3.6, sin(a) * 17.0)
+			c.look_at(f + Vector3(0, 2.6, 0), Vector3.UP)
+			for j: int in 2:
+				await get_tree().physics_frame
+			await RenderingServer.frame_post_draw
+			_save_frame("fountain_orbit", k)
+	if lp.has("spire"):
+		var sp: Vector3 = lp["spire"]
+		await _cam_snap(c, sp + Vector3(-22.0, 2.0, 26.0), sp + Vector3(0, 60.0, 0), "15b_mega_spire")
+	for key: String in lp.keys():
+		if key.begins_with("ruin"):
+			var rp: Vector3 = lp[key]
+			var nn: Vector2i = city.nearest_node(rp)
+			var np: Vector3 = city.node_pos(nn.x, nn.y)
+			var away := Vector3(np.x - rp.x, 0.0, np.z - rp.z).normalized()
+			await _cam_snap(c, np + Vector3(0, 2.0, 0) + away * 6.0, Vector3(rp.x, 6.0, rp.z), "15c_ruined_block")
+			break
+	if lp.has("monument"):
+		var mo: Vector3 = lp["monument"]
+		await _cam_snap(c, mo + Vector3(10.0, 3.0, 10.0), mo + Vector3(0, 6.0, 0), "15d_park_monument")
+	# horizon: wait for sky events (helicopters, explosions) and grab a few frames
+	var s: float = city.size
+	c.global_position = Vector3(s * 0.5, 60.0, s * 0.5)
+	c.look_at(Vector3(s * 1.6, 40.0, s * 0.5), Vector3.UP)
+	for k2: int in 4:
+		await _wait(5.0)
+		await _snap("15e_horizon_%d" % k2)
+	c.queue_free()
+	p.cam.make_current()
+	p.vm_root.visible = true
+
+
+## Starts a fresh match on a given map / time of day and photographs it.
+func _map_session(map_id: int, day: int, prefix: String) -> void:
+	main_ref.force_map = map_id
+	main_ref.force_day = day
+	main_ref.start_match()
+	await _wait(4.0)
+	var m = main_ref.match_node
+	var p: PlayerController = m.player
+	await _settle(p, false)
+	await _snap(prefix + "_spawn")
+	p.vm_root.visible = false
+	var city = m.city
+	var s: float = city.size
+	var c := _free_cam(m)
+	await _cam_snap(c, Vector3(-70.0, 95.0, s * 0.5 + 120.0), Vector3(s * 0.5, 0.0, s * 0.5), prefix + "_overview")
+	if map_id == 0:
+		var lp: Dictionary = city.landmark_pts
+		if lp.has("fountain"):
+			var f: Vector3 = lp["fountain"]
+			await _cam_snap(c, f + Vector3(-15.0, 4.0, 15.0), f + Vector3(0, 2.5, 0), prefix + "_fountain")
+		var n0: Vector3 = city.node_pos(2, 2)
+		await _cam_snap(c, n0 + Vector3(-1.5, 1.7, 2.0), n0 + Vector3(0, 3.0, 40.0), prefix + "_street")
+	else:
+		var sm: Vector3 = city.landmark_pts["summit"]
+		await _cam_snap(c, sm + Vector3(-22.0, 6.0, 18.0), sm + Vector3(0, 1.5, 0), prefix + "_summit")
+		var t0: Vector3 = city.node_pos(1, 2)
+		await _cam_snap(c, t0 + Vector3(1.5, 1.7, -2.0), t0 + Vector3(0, 1.8, -30.0), prefix + "_tunnel")
+		var t1: Vector3 = city.node_pos(2, 0)
+		await _cam_snap(c, t1 + Vector3(-12.0, 2.4, -2.5), t1 + Vector3(0, 4.0, 8.0), prefix + "_tunnel_mouth")
+		await _cam_snap(c, Vector3(-24.0, 3.0, 14.0), Vector3(8.0, 9.0, 22.0), prefix + "_spawn_ramp")
+		if day == 0:
+			# walk-through GIF: down a tunnel and out the mouth
+			for k: int in 48:
+				c.global_position = Vector3(t0.x + 1.2, 1.7, s - 14.0 - k * 1.4)
+				c.look_at(c.global_position + Vector3(-0.1, -0.02, -1.0), Vector3.UP)
+				for j: int in 2:
+					await get_tree().physics_frame
+				await RenderingServer.frame_post_draw
+				_save_frame("tunnel_run", k)
+		else:
+			for k: int in 40:
+				var a := k * 0.05
+				c.global_position = sm + Vector3(cos(a) * 26.0, 9.0, sin(a) * 26.0)
+				c.look_at(sm + Vector3(0, 1.0, 0), Vector3.UP)
+				for j: int in 2:
+					await get_tree().physics_frame
+				await RenderingServer.frame_post_draw
+				_save_frame("summit_orbit", k)
+	c.queue_free()
+	p.cam.make_current()
+	m.quit_match()
+	await _wait(2.5)

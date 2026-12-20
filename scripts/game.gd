@@ -200,8 +200,14 @@ func _load_wav(path: String) -> AudioStreamWAV:
 
 
 ## Material using a data pack texture (world-space triplanar tiling) with a colour fallback.
+## Set by the match before the map is built: daylight visuals instead of night.
+var is_day: bool = false
+const MAP_NAMES := ["Neon District", "Summit Vault", "Random"]
+const TIME_NAMES := ["Night", "Day", "Random"]
+
+
 func mat(key: String, color: Color, tile: float = 4.0, rough: float = 0.9, tint: Color = Color.WHITE) -> StandardMaterial3D:
-	var ck := "%s|%s|%s|%s" % [key, color, tile, tint]
+	var ck := "%s|%s|%s|%s|%s" % [key, color, tile, tint, is_day]
 	if _mat_cache.has(ck):
 		return _mat_cache[ck]
 	var m := StandardMaterial3D.new()
@@ -210,6 +216,8 @@ func mat(key: String, color: Color, tile: float = 4.0, rough: float = 0.9, tint:
 	if textures.has(key):
 		m.albedo_texture = textures[key]
 		m.albedo_color = tint
+		if is_day:
+			m.albedo_color = Color(minf(tint.r * 1.5, 1.0), minf(tint.g * 1.5, 1.0), minf(tint.b * 1.5, 1.0))
 		m.uv1_triplanar = true
 		m.uv1_world_triplanar = true
 		m.uv1_scale = Vector3.ONE / tile
@@ -223,7 +231,7 @@ func mat(key: String, color: Color, tile: float = 4.0, rough: float = 0.9, tint:
 			m.emission = Color.BLACK
 			m.emission_operator = BaseMaterial3D.EMISSION_OP_ADD
 			m.emission_texture = textures[key + "_e"]
-			m.emission_energy_multiplier = 1.6
+			m.emission_energy_multiplier = 0.12 if is_day else 1.6
 	_mat_cache[ck] = m
 	return m
 
@@ -241,7 +249,7 @@ func flat_mat(color: Color, rough: float = 0.7, metal: float = 0.0) -> StandardM
 
 
 func glow_mat(color: Color, energy: float = 2.0) -> StandardMaterial3D:
-	var ck := "glow|%s|%s" % [color, energy]
+	var ck := "glow|%s|%s|%s" % [color, energy, is_day]
 	if _mat_cache.has(ck):
 		return _mat_cache[ck]
 	var m := StandardMaterial3D.new()
@@ -249,7 +257,7 @@ func glow_mat(color: Color, energy: float = 2.0) -> StandardMaterial3D:
 	m.albedo_color = color
 	m.emission_enabled = true
 	m.emission = color
-	m.emission_energy_multiplier = energy
+	m.emission_energy_multiplier = energy * (0.55 if is_day else 1.0)
 	_mat_cache[ck] = m
 	return m
 
@@ -319,7 +327,8 @@ func default_save() -> Dictionary:
 			{"primary": "m870", "secondary": "m1911"}, {"primary": "m4", "secondary": "m1911"}],
 		"active_loadout": 0,
 		"settings": {"sens": 1.0, "invert_y": false, "aim_assist": true, "difficulty": 1, "fov": 80.0,
-			"render_scale": 1.0, "volume": 0.8, "shadows": true, "bumper_fire": false, "assist_strength": 0.6},
+			"render_scale": 1.0, "volume": 0.8, "shadows": true, "bumper_fire": false, "assist_strength": 0.6,
+			"map": 0, "time": 2},
 		"stats": {"matches": 0, "wins": 0, "kills": 0, "deaths": 0, "headshots": 0, "best_kills": 0},
 	}
 
