@@ -260,7 +260,7 @@ func _refresh_weapon_buttons() -> void:
 		var b: Button = weapon_buttons[gid]
 		var w: Dictionary = Game.weapons[gid]
 		var slot := str(w["slot"])
-		var equipped := Game.loadout_gun(slot) == gid
+		var equipped: bool = Game.loadout_gun(slot) == str(gid)
 		if lv < int(w["unlock"]):
 			b.text = "   %s      LOCKED - Rank %d" % [w["name"], int(w["unlock"])]
 			b.modulate = Color(0.6, 0.6, 0.62)
