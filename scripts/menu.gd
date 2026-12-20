@@ -1,0 +1,673 @@
+extends Control
+## Front-end menus: main, loadout, armory (progression), settings, data pack, results.
+
+var main_ref = null
+var content: MarginContainer
+var current: String = ""
+var edit_gun: String = ""
+var mid_box: VBoxContainer
+var stats_box: VBoxContainer
+var desc_lbl: Label
+var weapon_buttons: Dictionary = {}
+var reset_armed: bool = false
+
+const ACCENT := Color(0.95, 0.62, 0.18)
+const GOOD := Color(0.45, 0.9, 0.5)
+const BAD := Color(1.0, 0.45, 0.4)
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	theme = _make_theme()
+	var bgc := ColorRect.new()
+	bgc.color = Color(0.06, 0.065, 0.075)
+	bgc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(bgc)
+	if Game.textures.has("menu_bg"):
+		var tr := TextureRect.new()
+		tr.texture = Game.textures["menu_bg"]
+		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.modulate = Color(0.75, 0.75, 0.75)
+		add_child(tr)
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.35)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(shade)
+	content = MarginContainer.new()
+	content.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		content.add_theme_constant_override("margin_" + side, 56)
+	add_child(content)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+# ------------------------------------------------------------------ theme / helpers
+func _sb(bg: Color, border: Color = Color(1, 1, 1, 0.08), bw: int = 2, draw_center: bool = true) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(bw)
+	s.set_corner_radius_all(6)
+	s.set_content_margin_all(12)
+	s.content_margin_left = 20
+	s.content_margin_right = 20
+	s.draw_center = draw_center
+	return s
+
+
+func _make_theme() -> Theme:
+	var t := Theme.new()
+	t.default_font_size = 30
+	t.set_stylebox("normal", "Button", _sb(Color(0.1, 0.11, 0.13, 0.88)))
+	t.set_stylebox("hover", "Button", _sb(Color(0.17, 0.19, 0.23, 0.95)))
+	t.set_stylebox("pressed", "Button", _sb(Color(0.25, 0.2, 0.12, 0.95), ACCENT))
+	t.set_stylebox("focus", "Button", _sb(Color(0, 0, 0, 0), ACCENT, 4, false))
+	t.set_stylebox("disabled", "Button", _sb(Color(0.08, 0.08, 0.09, 0.7)))
+	t.set_color("font_color", "Button", Color(0.92, 0.93, 0.95))
+	t.set_color("font_focus_color", "Button", Color(1, 1, 1))
+	t.set_color("font_hover_color", "Button", Color(1, 1, 1))
+	t.set_color("font_disabled_color", "Button", Color(0.5, 0.5, 0.52))
+	t.set_stylebox("panel", "PanelContainer", _sb(Color(0.07, 0.08, 0.09, 0.82)))
+	t.set_stylebox("background", "ProgressBar", _sb(Color(0.15, 0.15, 0.17), Color(0, 0, 0, 0), 0))
+	t.set_stylebox("fill", "ProgressBar", _sb(ACCENT, Color(0, 0, 0, 0), 0))
+	t.set_stylebox("focus", "HSlider", _sb(Color(0, 0, 0, 0), ACCENT, 3, false))
+	return t
+
+
+func _clear() -> void:
+	for c in content.get_children():
+		c.queue_free()
+	weapon_buttons.clear()
+
+
+func _lbl(parent: Node, txt: String, fsize: int = 30, col: Color = Color(0.92, 0.93, 0.95)) -> Label:
+	var l := Label.new()
+	l.text = txt
+	l.add_theme_font_size_override("font_size", fsize)
+	l.add_theme_color_override("font_color", col)
+	parent.add_child(l)
+	return l
+
+
+func _btn(parent: Node, txt: String, cb: Callable, min_w: float = 420.0, h: float = 66.0) -> Button:
+	var b := Button.new()
+	b.text = txt
+	b.custom_minimum_size = Vector2(min_w, h)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.pressed.connect(cb)
+	b.focus_entered.connect(func() -> void: Game.sfx("ui_move", -10.0))
+	parent.add_child(b)
+	return b
+
+
+func _panel(parent: Node) -> VBoxContainer:
+	var p := PanelContainer.new()
+	parent.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	p.add_child(v)
+	return v
+
+
+func _bar(parent: Node, frac: float, col: Color = ACCENT, w: float = 420.0, h: float = 14.0) -> void:
+	var back := ColorRect.new()
+	back.color = Color(0.16, 0.16, 0.18)
+	back.custom_minimum_size = Vector2(w, h)
+	parent.add_child(back)
+	var fill := ColorRect.new()
+	fill.color = col
+	fill.size = Vector2(w * clampf(frac, 0.0, 1.0), h)
+	back.add_child(fill)
+
+
+func _focus_first(b: Control) -> void:
+	if b != null:
+		b.call_deferred("grab_focus")
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and current != "main" and current != "results":
+		Game.sfx("ui_move", -6.0, 0.8)
+		Game.save_game()
+		show_main()
+		get_viewport().set_input_as_handled()
+
+
+func _rank_card(parent: Node) -> void:
+	var v := _panel(parent)
+	var lv := Game.player_level()
+	var info := Game.level_info(int(Game.save["player_xp"]), false)
+	_lbl(v, "RANK %d   %s" % [lv, Game.rank_title(lv)], 34, ACCENT)
+	if lv >= Game.MAX_PLAYER_LEVEL:
+		_lbl(v, "MAX RANK", 24)
+		_bar(v, 1.0)
+	else:
+		_bar(v, float(info[1]) / float(info[2]))
+		_lbl(v, "%d / %d XP to Rank %d" % [int(info[1]), int(info[2]), lv + 1], 22, Color(0.75, 0.76, 0.8))
+
+
+# ------------------------------------------------------------------ main
+func show_main() -> void:
+	current = "main"
+	_clear()
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 60)
+	content.add_child(h)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 14)
+	h.add_child(left)
+	_lbl(left, "CONCRETE FRONT", 92, Color(1, 1, 1))
+	_lbl(left, "50 v 50   |   ONE LIFE   |   CITY WARFARE", 28, ACCENT)
+	var sp := Control.new()
+	sp.custom_minimum_size = Vector2(0, 16)
+	left.add_child(sp)
+	_rank_card(left)
+	var diff := int(Game.setting("difficulty"))
+	var deploy := _btn(left, "DEPLOY   (%s)" % Game.DIFF_NAMES[diff], _deploy)
+	_btn(left, "LOADOUT", show_loadout)
+	_btn(left, "ARMORY  &  PROGRESS", show_armory)
+	_btn(left, "SETTINGS", show_settings)
+	_btn(left, "DATA PACK", show_pack)
+	_btn(left, "QUIT", func() -> void: get_tree().quit())
+	_focus_first(deploy)
+
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 16)
+	h.add_child(right)
+	var sp2 := Control.new()
+	sp2.custom_minimum_size = Vector2(0, 150)
+	right.add_child(sp2)
+	for slot: String in ["primary", "secondary"]:
+		var gid := Game.loadout_gun(slot)
+		var v := _panel(right)
+		var gl := Game.gun_level(gid)
+		_lbl(v, "%s   -   %s" % [slot.to_upper(), Game.weapons[gid]["name"]], 32, Color(1, 1, 1))
+		var parts: Array = []
+		for aid in Game.equipped_atts(gid):
+			var a: Dictionary = Game.attachments[aid]
+			if int(a["unlock"]) > 1:
+				parts.append(str(a["name"]))
+		_lbl(v, "Gun Level %d   |   %s" % [gl, ", ".join(PackedStringArray(parts)) if parts.size() > 0 else "No attachments"], 22, Color(0.75, 0.76, 0.8))
+	var stt: Dictionary = Game.save["stats"]
+	var v2 := _panel(right)
+	var deaths := maxi(1, int(stt["deaths"]))
+	_lbl(v2, "Matches %d    Wins %d    Kills %d    K/D %.2f" % [int(stt["matches"]), int(stt["wins"]), int(stt["kills"]), float(stt["kills"]) / float(deaths)], 24)
+	if Game.pack_path == "":
+		_lbl(v2, "No data pack found - see DATA PACK for setup.", 22, BAD)
+
+
+func _deploy() -> void:
+	Game.sfx("ui_select")
+	Game.save_game()
+	if main_ref != null:
+		main_ref.start_match()
+
+
+# ------------------------------------------------------------------ loadout
+func show_loadout() -> void:
+	current = "loadout"
+	_clear()
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 12)
+	content.add_child(outer)
+	_lbl(outer, "LOADOUT", 56, Color(1, 1, 1))
+	_lbl(outer, "A: equip weapon / cycle attachment      B: back      Guns level up from kills; attachments unlock with gun level.", 22, Color(0.7, 0.72, 0.76))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 30)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(h)
+
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(560, 0)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.follow_focus = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	h.add_child(scroll)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 8)
+	scroll.add_child(left)
+	var first: Button = null
+	for slot: String in ["primary", "secondary"]:
+		_lbl(left, slot.to_upper(), 26, ACCENT)
+		for id in Game.weapons_for_slot(slot):
+			var gid := str(id)
+			var b := _btn(left, "", func() -> void: _equip(gid), 520.0, 56.0)
+			b.focus_entered.connect(func() -> void: _set_edit(gid))
+			weapon_buttons[gid] = b
+			if first == null or gid == Game.loadout_gun("primary"):
+				if gid == Game.loadout_gun("primary") or first == null:
+					first = b
+	_refresh_weapon_buttons()
+
+	mid_box = VBoxContainer.new()
+	mid_box.custom_minimum_size = Vector2(560, 0)
+	mid_box.add_theme_constant_override("separation", 8)
+	h.add_child(mid_box)
+	stats_box = VBoxContainer.new()
+	stats_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stats_box.add_theme_constant_override("separation", 8)
+	h.add_child(stats_box)
+	_set_edit(Game.loadout_gun("primary"))
+	_focus_first(first)
+
+
+func _refresh_weapon_buttons() -> void:
+	var lv := Game.player_level()
+	for gid in weapon_buttons.keys():
+		var b: Button = weapon_buttons[gid]
+		var w: Dictionary = Game.weapons[gid]
+		var slot := str(w["slot"])
+		var equipped := Game.loadout_gun(slot) == gid
+		if lv < int(w["unlock"]):
+			b.text = "   %s      LOCKED - Rank %d" % [w["name"], int(w["unlock"])]
+			b.modulate = Color(0.6, 0.6, 0.62)
+		else:
+			b.text = "%s %s      Lv %d" % [">" if equipped else "  ", w["name"], Game.gun_level(str(gid))]
+			b.modulate = ACCENT.lerp(Color.WHITE, 0.35) if equipped else Color.WHITE
+
+
+func _equip(gid: String) -> void:
+	if not Game.is_weapon_unlocked(gid):
+		Game.sfx("empty")
+		return
+	var slot := str(Game.weapons[gid]["slot"])
+	Game.save["loadout"][slot] = gid
+	Game.sfx("ui_select")
+	_refresh_weapon_buttons()
+	_set_edit(gid)
+
+
+func _set_edit(gid: String) -> void:
+	edit_gun = gid
+	for c in mid_box.get_children():
+		c.queue_free()
+	var w: Dictionary = Game.weapons[gid]
+	var info := Game.level_info(Game.gun_total_xp(gid), true)
+	var gl := int(info[0])
+	_lbl(mid_box, str(w["name"]).to_upper(), 40, Color(1, 1, 1))
+	var cls_names := {"ar": "Assault Rifle", "smg": "SMG", "lmg": "Light Machine Gun", "dmr": "Marksman Rifle",
+		"sniper": "Sniper Rifle", "shotgun": "Shotgun", "pistol": "Pistol"}
+	_lbl(mid_box, "%s   |   Gun Level %d / %d" % [cls_names.get(str(w["cls"]), "Weapon"), gl, Game.MAX_GUN_LEVEL], 24, ACCENT)
+	if gl < Game.MAX_GUN_LEVEL:
+		_bar(mid_box, float(info[1]) / float(info[2]), ACCENT, 520.0)
+		_lbl(mid_box, "%d / %d XP to Lv %d" % [int(info[1]), int(info[2]), gl + 1], 20, Color(0.7, 0.72, 0.76))
+	else:
+		_bar(mid_box, 1.0, Color(0.85, 0.7, 0.3), 520.0)
+		_lbl(mid_box, "MASTERED", 20, Color(0.85, 0.7, 0.3))
+	if not Game.is_weapon_unlocked(gid):
+		_lbl(mid_box, "Reach Rank %d to unlock this weapon." % int(w["unlock"]), 24, BAD)
+	var sp := Control.new()
+	sp.custom_minimum_size = Vector2(0, 6)
+	mid_box.add_child(sp)
+	for slot in Game.gun_slots(gid):
+		var s := str(slot)
+		var b := _btn(mid_box, "", func() -> void: _cycle(gid, s), 520.0, 54.0)
+		b.set_meta("slot", s)
+		b.focus_entered.connect(func() -> void: _describe(gid, s))
+		_slot_text(b, gid, s)
+	desc_lbl = _lbl(mid_box, "", 22, Color(0.78, 0.8, 0.84))
+	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_lbl.custom_minimum_size = Vector2(520, 90)
+	_refresh_stats()
+
+
+func _slot_text(b: Button, gid: String, slot: String) -> void:
+	var cur := Game.get_att(gid, slot)
+	var opts := Game.options_for(gid, slot)
+	var unlocked := 0
+	for o in opts:
+		if Game.is_att_unlocked(gid, str(o)):
+			unlocked += 1
+	b.text = "%-12s  %s   (%d/%d)" % [Game.SLOT_NAMES[slot] + ":", Game.attachments[cur]["name"], unlocked, opts.size()]
+
+
+func _describe(gid: String, slot: String) -> void:
+	if desc_lbl == null or not is_instance_valid(desc_lbl):
+		return
+	var cur := Game.get_att(gid, slot)
+	var txt := str(Game.attachments[cur]["desc"])
+	var next_txt := ""
+	for o in Game.options_for(gid, slot):
+		var a: Dictionary = Game.attachments[o]
+		if not Game.is_att_unlocked(gid, str(o)):
+			next_txt = "Next unlock: %s at Gun Lv %d" % [a["name"], int(a["unlock"])]
+			break
+	desc_lbl.text = txt + ("\n" + next_txt if next_txt != "" else "\nAll %s options unlocked." % Game.SLOT_NAMES[slot].to_lower())
+
+
+func _cycle(gid: String, slot: String) -> void:
+	var opts := Game.options_for(gid, slot)
+	var cur := Game.get_att(gid, slot)
+	var idx := opts.find(cur)
+	for i: int in opts.size():
+		idx = (idx + 1) % opts.size()
+		var cand := str(opts[idx])
+		if Game.is_att_unlocked(gid, cand):
+			Game.set_att(gid, slot, cand)
+			break
+	Game.sfx("ui_select", -4.0)
+	for c in mid_box.get_children():
+		if c is Button and c.has_meta("slot") and str(c.get_meta("slot")) == slot:
+			_slot_text(c as Button, gid, slot)
+	_describe(gid, slot)
+	_refresh_stats()
+
+
+func _refresh_stats() -> void:
+	for c in stats_box.get_children():
+		c.queue_free()
+	var s := Game.compute_stats(edit_gun)
+	var base := Game.compute_stats(edit_gun, [])
+	_lbl(stats_box, "STATS", 30, ACCENT)
+	var rows := [
+		["Damage", _f_dmg(s), _f_dmg(base), "%d x%d" % [int(s["damage"]), int(s["pellets"])] if int(s["pellets"]) > 1 else "%d" % int(roundf(float(s["damage"])))],
+		["Fire Rate", float(s["rpm"]) / 1100.0, float(base["rpm"]) / 1100.0, "%d rpm" % int(s["rpm"])],
+		["Range", (float(s["range"]) + float(s["max_range"])) * 0.5 / 160.0, (float(base["range"]) + float(base["max_range"])) * 0.5 / 160.0, "%dm" % int(s["range"])],
+		["Hip Fire", 1.0 - float(s["hip_spread"]) / 10.0, 1.0 - float(base["hip_spread"]) / 10.0, "%.1f" % float(s["hip_spread"])],
+		["Recoil Control", 1.0 - float(s["recoil"]) / 5.0, 1.0 - float(base["recoil"]) / 5.0, "%.2f" % float(s["recoil"])],
+		["ADS Speed", 1.0 - (float(s["ads_time"]) - 0.08) / 0.45, 1.0 - (float(base["ads_time"]) - 0.08) / 0.45, "%dms" % int(float(s["ads_time"]) * 1000.0)],
+		["Mobility", (float(s["move"]) - 0.8) / 0.32, (float(base["move"]) - 0.8) / 0.32, "%d%%" % int(float(s["move"]) * 100.0)],
+	]
+	for r in rows:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		stats_box.add_child(row)
+		var nl := _lbl(row, str(r[0]), 24)
+		nl.custom_minimum_size = Vector2(210, 0)
+		var cv := float(r[1])
+		var bv := float(r[2])
+		var col := Color(0.9, 0.9, 0.92)
+		if cv > bv + 0.005:
+			col = GOOD
+		elif cv < bv - 0.005:
+			col = BAD
+		var holder := VBoxContainer.new()
+		holder.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_child(holder)
+		_bar(holder, cv, col, 300.0, 14.0)
+		_lbl(row, str(r[3]), 22, col)
+	var sp := Control.new()
+	sp.custom_minimum_size = Vector2(0, 10)
+	stats_box.add_child(sp)
+	_lbl(stats_box, "Magazine  %d   (+%d spare)" % [int(s["mag"]), int(s["mag"]) * int(s["reserve"])], 24)
+	_lbl(stats_box, "Reload  %.1fs     Zoom  %.1fx" % [float(s["reload"]), float(s["zoom"])], 24)
+	_lbl(stats_box, "Fire mode  %s%s" % ["Full auto" if bool(s["auto"]) else "Semi / bolt", "     SUPPRESSED" if bool(s["suppressed"]) else ""], 24)
+
+
+func _f_dmg(s: Dictionary) -> float:
+	return float(s["damage"]) * float(s["pellets"]) / 120.0
+
+
+# ------------------------------------------------------------------ armory / progression
+func show_armory() -> void:
+	current = "armory"
+	_clear()
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 12)
+	content.add_child(outer)
+	_lbl(outer, "ARMORY  &  PROGRESS", 56, Color(1, 1, 1))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 30)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(h)
+
+	var sc1 := ScrollContainer.new()
+	sc1.custom_minimum_size = Vector2(820, 0)
+	sc1.follow_focus = true
+	sc1.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	h.add_child(sc1)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 6)
+	sc1.add_child(left)
+	_rank_card(left)
+	_lbl(left, "RANK UNLOCKS", 28, ACCENT)
+	var lv := Game.player_level()
+	var first: Button = null
+	for r: int in range(1, Game.MAX_PLAYER_LEVEL + 1):
+		var items: Array = []
+		for id in Game.weapon_order:
+			if int(Game.weapons[id]["unlock"]) == r:
+				items.append(str(Game.weapons[id]["name"]))
+		if r == 12:
+			items.append("Second frag grenade")
+		if items.is_empty():
+			continue
+		var b := _btn(left, "%s Rank %-3d %s" % ["[x]" if lv >= r else "[  ]", r, ", ".join(PackedStringArray(items))], func() -> void: pass, 780.0, 50.0)
+		b.modulate = Color.WHITE if lv >= r else Color(0.6, 0.6, 0.62)
+		if first == null:
+			first = b
+	var stt: Dictionary = Game.save["stats"]
+	_lbl(left, "CAREER", 28, ACCENT)
+	var deaths := maxi(1, int(stt["deaths"]))
+	_btn(left, "Matches %d   Wins %d   Win rate %d%%" % [int(stt["matches"]), int(stt["wins"]), int(100.0 * float(stt["wins"]) / maxf(1.0, float(stt["matches"])))], func() -> void: pass, 780.0, 50.0)
+	_btn(left, "Kills %d   Deaths %d   K/D %.2f" % [int(stt["kills"]), int(stt["deaths"]), float(stt["kills"]) / float(deaths)], func() -> void: pass, 780.0, 50.0)
+	_btn(left, "Headshots %d   Best match %d kills" % [int(stt["headshots"]), int(stt["best_kills"])], func() -> void: pass, 780.0, 50.0)
+
+	var sc2 := ScrollContainer.new()
+	sc2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc2.follow_focus = true
+	sc2.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	h.add_child(sc2)
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 6)
+	sc2.add_child(right)
+	_lbl(right, "GUN MASTERY  (max level %d)" % Game.MAX_GUN_LEVEL, 28, ACCENT)
+	for id in Game.weapon_order:
+		var gid := str(id)
+		var info := Game.level_info(Game.gun_total_xp(gid), true)
+		var gl := int(info[0])
+		var nxt := ""
+		for aid in Game.attachments.keys():
+			var a: Dictionary = Game.attachments[aid]
+			if int(a["unlock"]) == gl + 1 and Game.att_allowed(gid, str(aid)):
+				nxt = str(a["name"])
+				break
+		var locked := not Game.is_weapon_unlocked(gid)
+		var txt := "%-18s Lv %2d   %s" % [Game.weapons[gid]["name"], gl, ("next: " + nxt) if nxt != "" else ("MASTERED" if gl >= Game.MAX_GUN_LEVEL else "")]
+		if locked:
+			txt = "%-18s LOCKED (Rank %d)" % [Game.weapons[gid]["name"], int(Game.weapons[gid]["unlock"])]
+		var b := _btn(right, txt, func() -> void: pass, 780.0, 50.0)
+		if locked:
+			b.modulate = Color(0.6, 0.6, 0.62)
+		_bar(right, 1.0 if gl >= Game.MAX_GUN_LEVEL else float(info[1]) / maxf(1.0, float(info[2])), ACCENT, 780.0, 6.0)
+	_focus_first(first)
+
+
+# ------------------------------------------------------------------ settings
+func show_settings() -> void:
+	current = "settings"
+	reset_armed = false
+	_clear()
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 10)
+	content.add_child(outer)
+	_lbl(outer, "SETTINGS", 56, Color(1, 1, 1))
+	_lbl(outer, "Sliders: left/right to adjust.   B: back (saves)", 22, Color(0.7, 0.72, 0.76))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 30)
+	grid.add_theme_constant_override("v_separation", 10)
+	outer.add_child(grid)
+	var first := _toggle_row(grid, "Difficulty", func() -> String: return Game.DIFF_NAMES[int(Game.setting("difficulty"))],
+		func() -> void: Game.set_setting("difficulty", (int(Game.setting("difficulty")) + 1) % 4))
+	_slider_row(grid, "Look sensitivity", "sens", 0.3, 2.5, 0.05)
+	_slider_row(grid, "Field of view", "fov", 65.0, 100.0, 1.0)
+	_toggle_row(grid, "Invert look Y", func() -> String: return "On" if bool(Game.setting("invert_y")) else "Off",
+		func() -> void: Game.set_setting("invert_y", not bool(Game.setting("invert_y"))))
+	_toggle_row(grid, "Aim assist", func() -> String: return "On" if bool(Game.setting("aim_assist")) else "Off",
+		func() -> void: Game.set_setting("aim_assist", not bool(Game.setting("aim_assist"))))
+	_toggle_row(grid, "Fire / aim buttons", func() -> String: return "R1 / L1 (bumpers)" if bool(Game.setting("bumper_fire")) else "R2 / L2 (triggers)",
+		func() -> void: Game.set_setting("bumper_fire", not bool(Game.setting("bumper_fire"))))
+	_toggle_row(grid, "Shadows", func() -> String: return "On" if bool(Game.setting("shadows")) else "Off",
+		func() -> void: Game.set_setting("shadows", not bool(Game.setting("shadows"))))
+	_slider_row(grid, "Render scale", "render_scale", 0.5, 1.0, 0.05)
+	_slider_row(grid, "Volume", "volume", 0.0, 1.0, 0.05)
+	_toggle_row(grid, "Reset all progress", func() -> String: return "Press again to confirm" if reset_armed else "Reset", _reset_progress)
+	_focus_first(first)
+
+
+func _toggle_row(grid: GridContainer, title: String, getter: Callable, action: Callable) -> Button:
+	var l := _lbl(grid, title, 28)
+	l.custom_minimum_size = Vector2(380, 60)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(520, 60)
+	b.text = str(getter.call())
+	b.pressed.connect(_on_toggle.bind(b, getter, action))
+	b.focus_entered.connect(func() -> void: Game.sfx("ui_move", -10.0))
+	grid.add_child(b)
+	return b
+
+
+func _slider_row(grid: GridContainer, title: String, key: String, lo: float, hi: float, step: float) -> void:
+	var l := _lbl(grid, title, 28)
+	l.custom_minimum_size = Vector2(380, 60)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 16)
+	grid.add_child(h)
+	var s := HSlider.new()
+	s.min_value = lo
+	s.max_value = hi
+	s.step = step
+	s.value = float(Game.setting(key))
+	s.custom_minimum_size = Vector2(400, 60)
+	s.focus_mode = Control.FOCUS_ALL
+	h.add_child(s)
+	var vl := _lbl(h, _fmt(key, s.value), 26)
+	s.value_changed.connect(_on_slider.bind(key, vl))
+
+
+func _on_toggle(b: Button, getter: Callable, action: Callable) -> void:
+	action.call()
+	b.text = str(getter.call())
+	Game.sfx("ui_select", -4.0)
+
+
+func _on_slider(v: float, key: String, vl: Label) -> void:
+	Game.set_setting(key, v)
+	vl.text = _fmt(key, v)
+
+
+func _reset_progress() -> void:
+	if reset_armed:
+		var keep: Dictionary = Game.save["settings"].duplicate(true)
+		Game.save = Game.default_save()
+		Game.save["settings"] = keep
+		Game.save_game()
+		reset_armed = false
+		Game.sfx("explosion", -8.0)
+	else:
+		reset_armed = true
+
+
+func _rescan() -> void:
+	Game.reload_pack()
+	Game.sfx("ui_select")
+	show_pack()
+
+
+func _fmt(key: String, v: float) -> String:
+	if key == "fov":
+		return "%d" % int(v)
+	if key == "volume" or key == "render_scale":
+		return "%d%%" % int(roundf(v * 100.0))
+	return "%.2f" % v
+
+
+# ------------------------------------------------------------------ data pack
+func show_pack() -> void:
+	current = "pack"
+	_clear()
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 14)
+	content.add_child(outer)
+	_lbl(outer, "DATA PACK", 56, Color(1, 1, 1))
+	var v := _panel(outer)
+	var st := _lbl(v, Game.pack_info, 26, GOOD if Game.pack_path != "" else BAD)
+	st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	st.custom_minimum_size = Vector2(1500, 0)
+	var how := _lbl(v, "Copy the ConcreteFront folder from the data pack zip to the root of your internal storage, so this file exists:\n   /storage/emulated/0/ConcreteFront/datapack.json\nThen press GRANT FILE ACCESS, turn on 'Allow access to manage all files' for Concrete Front, come back and press RESCAN.\nYou can replace any texture or sound in the pack with your own file of the same name (PNG / WAV 16-bit / OGG), and edit data/game_data.json to tune guns and attachments.", 22, Color(0.8, 0.82, 0.86))
+	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	how.custom_minimum_size = Vector2(1500, 0)
+	var r := _btn(outer, "RESCAN", _rescan)
+	_btn(outer, "GRANT FILE ACCESS", func() -> void: Game.request_file_access())
+	_btn(outer, "BACK", show_main)
+	_focus_first(r)
+
+
+# ------------------------------------------------------------------ results
+func show_results(summary: Dictionary) -> void:
+	current = "results"
+	_clear()
+	var r: Dictionary = summary["result"]
+	var outcome := str(r["outcome"])
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 40)
+	content.add_child(h)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 10)
+	left.custom_minimum_size = Vector2(860, 0)
+	h.add_child(left)
+	var title := "VICTORY" if outcome == "win" else ("DRAW" if outcome == "draw" else "DEFEAT")
+	_lbl(left, title, 96, Color(0.5, 0.8, 1.0) if outcome == "win" else (Color(0.9, 0.9, 0.9) if outcome == "draw" else BAD))
+	var alive: Array = r.get("alive", [0, 0])
+	_lbl(left, "Blue %d alive  -  Red %d alive      Match time %d:%02d" % [int(alive[0]), int(alive[1]), int(float(r["time"])) / 60, int(float(r["time"])) % 60], 24, Color(0.75, 0.76, 0.8))
+	var v := _panel(left)
+	_lbl(v, "Kills %d    Headshots %d    Assists %d" % [int(r["kills"]), int(r["headshots"]), int(r["assists"])], 28)
+	_lbl(v, "Damage %d    Accuracy %d%%    Survived %d:%02d" % [int(float(r["damage"])), int(float(r["accuracy"]) * 100.0), int(float(r["survived"])) / 60, int(float(r["survived"])) % 60], 28)
+	if bool(r["alive_end"]):
+		_lbl(v, "You survived the battle.", 24, GOOD)
+	elif str(r.get("killed_by", "")) != "":
+		_lbl(v, "Killed by %s" % r["killed_by"], 24, BAD)
+	var xv := _panel(left)
+	_lbl(xv, "XP EARNED", 28, ACCENT)
+	for line in summary["lines"]:
+		var row := HBoxContainer.new()
+		xv.add_child(row)
+		var a := _lbl(row, str(line[0]), 24)
+		a.custom_minimum_size = Vector2(560, 0)
+		_lbl(row, "+%d" % int(line[1]), 24, GOOD)
+	_lbl(xv, "TOTAL   +%d XP" % int(summary["total"]), 30, Color(1, 1, 1))
+	var top: Array = r.get("top", [])
+	if top.size() > 0:
+		var tv := _panel(left)
+		_lbl(tv, "TOP SOLDIERS", 24, ACCENT)
+		var names: Array = []
+		for t in top:
+			names.append("%s (%s) %d" % [t["name"], "Blue" if int(t["team"]) == 0 else "Red", int(t["kills"])])
+		var tl := _lbl(tv, "   ".join(PackedStringArray(names)), 22)
+		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tl.custom_minimum_size = Vector2(820, 0)
+
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 10)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(right)
+	var old: Array = summary["old"]
+	var nw: Array = summary["new"]
+	var rv := _panel(right)
+	var ranked_up := int(nw[0]) > int(old[0])
+	_lbl(rv, ("RANK UP!   %d  ->  %d" % [int(old[0]), int(nw[0])]) if ranked_up else "RANK %d" % int(nw[0]), 34, ACCENT)
+	_lbl(rv, Game.rank_title(int(nw[0])), 24)
+	if int(nw[2]) > 0:
+		_bar(rv, float(nw[1]) / float(nw[2]), ACCENT, 760.0)
+		_lbl(rv, "%d / %d XP" % [int(nw[1]), int(nw[2])], 20, Color(0.75, 0.76, 0.8))
+	for u in summary["unlocks"]:
+		_lbl(rv, "UNLOCKED  " + str(u), 26, Color(1.0, 0.85, 0.35))
+	for g in summary["guns"]:
+		var gv := _panel(right)
+		var go: Array = g["old"]
+		var gn: Array = g["new"]
+		var up := int(gn[0]) > int(go[0])
+		_lbl(gv, "%s   +%d XP   %s" % [g["name"], int(g["xp"]), ("Lv %d -> %d" % [int(go[0]), int(gn[0])]) if up else "Lv %d" % int(gn[0])], 26, Color(1, 1, 1) if not up else ACCENT)
+		_bar(gv, 1.0 if int(gn[2]) == 0 else float(gn[1]) / float(gn[2]), ACCENT, 760.0, 10.0)
+		for u in g["unlocks"]:
+			_lbl(gv, "New attachment: " + str(u), 22, Color(1.0, 0.85, 0.35))
+	var cont := _btn(right, "CONTINUE", show_main)
+	_focus_first(cont)
+	if ranked_up:
+		Game.sfx("levelup")

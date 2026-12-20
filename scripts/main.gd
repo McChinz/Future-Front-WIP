@@ -1,0 +1,69 @@
+extends Node
+## Switches between the menus and a match.
+
+const MenuScript = preload("res://scripts/menu.gd")
+const MatchScript = preload("res://scripts/match.gd")
+
+var menu = null   # menu.gd instance
+var match_node = null   # match.gd instance
+var _autotest_clock: float = 0.0
+
+
+func _ready() -> void:
+	if Game.shots:
+		var sh = preload("res://scripts/shots.gd").new()
+		sh.main_ref = self
+		add_child(sh)
+		sh.run()
+		return
+	if Game.autotest:
+		print("AUTOTEST: starting match")
+		start_match()
+	else:
+		show_menu(null)
+
+
+func _process(dt: float) -> void:
+	if Game.autotest:
+		_autotest_clock += dt / maxf(Engine.time_scale, 0.01)
+		if _autotest_clock > 45.0:
+			if match_node != null:
+				var m = match_node
+				print("AUTOTEST: alive blue=%d red=%d elapsed=%.1f" % [int(m.alive_count[0]), int(m.alive_count[1]), float(m.elapsed)])
+			print("AUTOTEST DONE")
+			get_tree().quit()
+
+
+func show_menu(summary) -> void:
+	if match_node != null:
+		match_node.queue_free()
+		match_node = null
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	menu = MenuScript.new()
+	menu.main_ref = self
+	add_child(menu)
+	if summary != null:
+		menu.show_results(summary)
+	else:
+		menu.show_main()
+
+
+func start_match() -> void:
+	if menu != null:
+		menu.queue_free()
+		menu = null
+	match_node = MatchScript.new()
+	match_node.main_ref = self
+	match_node.finished.connect(_on_match_finished)
+	add_child(match_node)
+
+
+func _on_match_finished(result: Dictionary) -> void:
+	var summary := Game.apply_match_results(result)
+	if Game.autotest:
+		print("AUTOTEST: match finished: ", result["outcome"], " xp=", summary["total"])
+		print("AUTOTEST DONE")
+		get_tree().quit()
+		return
+	call_deferred("show_menu", summary)

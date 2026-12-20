@@ -1,0 +1,178 @@
+name: Build Concrete Front APK
+
+on:
+  push:
+    paths-ignore:
+      - "screenshots/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.4.1"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Locate project (repo folder or uploaded zip)
+        run: |
+          set -e
+          if [ -f project.godot ]; then
+            echo "PROJ=$PWD" >> "$GITHUB_ENV"; echo "Using project in repo root"; exit 0
+          fi
+          for z in *.zip; do
+            [ -f "$z" ] || continue
+            if unzip -l "$z" | grep -q "project.godot"; then
+              rm -rf _proj && mkdir _proj && unzip -q -o "$z" -d _proj
+              P=$(dirname "$(find _proj -name project.godot | head -n1)")
+              echo "PROJ=$PWD/$P" >> "$GITHUB_ENV"; echo "Using $z"; exit 0
+            fi
+          done
+          echo "::error::No project.godot or project zip found in the repo"; exit 1
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download Godot and export templates
+        run: |
+          set -e
+          cd "$RUNNER_TEMP"
+          BASE="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          wget -q "$BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          wget -q "$BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q "Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          mkdir -p "$HOME/bin"
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$HOME/bin/godot"
+          chmod +x "$HOME/bin/godot"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          TPL="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$TPL"
+          unzip -q "Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          mv templates/* "$TPL/"
+
+      - name: Configure Android SDK and signing key
+        run: |
+          set -e
+          KS="$PROJ/.ci/debug.keystore"
+          if [ ! -f "$KS" ]; then
+            KS="$HOME/debug.keystore"
+            keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore "$KS" \
+              -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          fi
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$HOME/.config/godot"
+          for f in editor_settings-4.tres editor_settings-4.4.tres; do
+            printf '%s\n' '[gd_resource type="EditorSettings" format=3]' '' '[resource]' \
+              "export/android/android_sdk_path = \"$SDK\"" \
+              "export/android/java_sdk_path = \"$JAVA_HOME\"" \
+              "export/android/debug_keystore = \"$KS\"" \
+              'export/android/debug_keystore_user = "androiddebugkey"' \
+              'export/android/debug_keystore_pass = "android"' > "$HOME/.config/godot/$f"
+          done
+          cat "$HOME/.config/godot/editor_settings-4.4.tres"
+
+      - name: Import project
+        working-directory: ${{ env.PROJ }}
+        run: |
+          godot --headless --import --path . 2>&1 | tail -n 30 || true
+          godot --headless --editor --quit-after 3 --path . 2>&1 | tail -n 5 || true
+
+      - name: Export APK
+        working-directory: ${{ env.PROJ }}
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug "Android" build/ConcreteFront.apk 2>&1 | tail -n 40
+          ls -la build
+          test -f build/ConcreteFront.apk
+
+      - name: Package data pack
+        run: |
+          if [ -d "$PROJ/.datapack/ConcreteFront" ]; then
+            (cd "$PROJ/.datapack" && zip -qr "$PROJ/build/ConcreteFront_DataPack.zip" ConcreteFront)
+          fi
+          ls -la "$PROJ/build"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ConcreteFront-apk
+          path: ${{ env.PROJ }}/build/ConcreteFront.apk
+
+      - name: Publish release (direct APK download)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Concrete Front build ${{ github.run_number }}
+          body: Install ConcreteFront.apk on the Retroid. Unzip ConcreteFront_DataPack.zip so /storage/emulated/0/ConcreteFront/datapack.json exists.
+          files: |
+            ${{ env.PROJ }}/build/ConcreteFront.apk
+            ${{ env.PROJ }}/build/ConcreteFront_DataPack.zip
+          make_latest: true
+
+      - name: Smoke test (plays a headless bot match for ~45 seconds)
+        working-directory: ${{ env.PROJ }}
+        run: |
+          timeout 300 godot --headless --path . -- --autotest > smoke.log 2>&1 || true
+          tail -n 60 smoke.log
+          if grep -nE "SCRIPT ERROR|Parse Error|Failed to load script|Invalid call|Invalid get|Invalid set|Invalid access|Invalid operands|Cannot call|Nonexistent function" smoke.log; then
+            echo "::error::Script errors found - copy the lines above and send them to Claude"
+            exit 1
+          fi
+          grep -q "AUTOTEST DONE" smoke.log || { echo "::error::Smoke test did not finish"; exit 1; }
+          echo "Smoke test passed"
+
+  screenshots:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install virtual display and software OpenGL
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 mesa-utils > /dev/null
+
+      - name: Download Godot
+        run: |
+          set -e
+          cd "$RUNNER_TEMP"
+          wget -q "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q "Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          mkdir -p "$HOME/bin"
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$HOME/bin/godot"
+          chmod +x "$HOME/bin/godot"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Capture screenshots
+        run: |
+          godot --headless --import --path . > /dev/null 2>&1 || true
+          rm -rf ../ConcreteFront && cp -r .datapack/ConcreteFront ../ConcreteFront
+          mkdir -p screenshots
+          export SHOT_DIR="$PWD/screenshots"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          timeout 900 xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --rendering-driver opengl3 --resolution 1920x1080 -- --screenshots > shots.log 2>&1 || true
+          grep -E "SHOT|ERROR" shots.log | head -n 60
+          ls -la screenshots
+
+      - name: Upload screenshots artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots
+
+      - name: Commit screenshots to the repo
+        run: |
+          if ls screenshots/*.png > /dev/null 2>&1; then
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add screenshots/*.png
+            git commit -m "Update screenshots [skip ci]" || exit 0
+            git pull --rebase -q || true
+            git push || true
+          fi

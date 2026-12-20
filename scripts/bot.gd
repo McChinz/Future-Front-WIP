@@ -1,0 +1,50 @@
+class_name Bot
+extends RefCounted
+## Plain data object for one AI soldier. Logic lives in match.gd for speed.
+
+var id: int = 0
+var team: int = 0
+var callsign: String = ""
+var is_player: bool = false
+var alive: bool = true
+var hp: float = 100.0
+var pos: Vector3 = Vector3.ZERO
+var yaw: float = 0.0
+var moving: bool = false
+var crouching: bool = false
+var weapon: Dictionary = {}
+var role: int = 0            # 0 rusher, 1 rifleman, 2 overwatch
+var offset: Vector2 = Vector2.ZERO
+var cur_node: Vector2i = Vector2i.ZERO
+var next_node: Vector2i = Vector2i.ZERO
+var goal: Vector2i = Vector2i.ZERO
+var in_spawn: bool = true
+var hold_t: float = 0.0
+var speed: float = 5.0
+
+var target = null            # Bot or player
+var target_seen_t: float = 0.0
+var last_seen: Vector3 = Vector3.ZERO
+var engage_t: float = 0.0
+var react_t: float = 0.0
+var fire_cd: float = 0.0
+var burst_left: int = 0
+var lost_t: float = 0.0
+var think_t: float = 0.0
+var strafe_dir: float = 1.0
+var strafe_t: float = 0.0
+var last_fired: float = -100.0
+var suppressed: bool = false
+
+var kills: int = 0
+var player_dmg: float = 0.0
+var death_t: float = 0.0
+var flash_t: float = 0.0
+var walk_phase: float = 0.0
+
+var node: Node3D
+var body: Node3D
+var leg_l: Node3D
+var leg_r: Node3D
+var flash: Node3D
+var marker: Node3D

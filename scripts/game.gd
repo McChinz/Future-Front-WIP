@@ -1,0 +1,659 @@
+extends Node
+## Global game state: weapon data, save/progression, data pack loading, input map, audio helpers.
+
+const GameData = preload("res://scripts/game_data.gd")
+const SAVE_PATH := "user://save.json"
+const PACK_DIR_NAME := "ConcreteFront"
+const MAX_PLAYER_LEVEL := 30
+const MAX_GUN_LEVEL := 15
+const SLOT_ORDER := ["optic", "muzzle", "barrel", "underbarrel", "magazine", "stock", "finish"]
+const SLOT_NAMES := {"optic": "Optic", "muzzle": "Muzzle", "barrel": "Barrel", "underbarrel": "Underbarrel",
+	"magazine": "Magazine", "stock": "Stock", "finish": "Finish"}
+const DIFF_NAMES := ["Recruit", "Regular", "Hardened", "Veteran"]
+const RANK_TITLES := ["Private", "Private First Class", "Specialist", "Corporal", "Sergeant",
+	"Staff Sergeant", "Sergeant First Class", "Master Sergeant", "First Sergeant", "Sergeant Major",
+	"Warrant Officer", "Second Lieutenant", "First Lieutenant", "Captain", "Major",
+	"Lieutenant Colonel", "Colonel", "Brigadier General", "Major General", "Commander"]
+
+var weapons: Dictionary = {}
+var weapon_order: Array = []
+var attachments: Dictionary = {}
+var slot_options: Dictionary = {}
+var bot_names: Array = []
+var save: Dictionary = {}
+var pack_path: String = ""
+var pack_info: String = ""
+var textures: Dictionary = {}
+var sounds: Dictionary = {}
+var autotest: bool = false
+var shots: bool = false
+
+var _mat_cache: Dictionary = {}
+var _sfx_pool: Array = []
+var _sfx_idx: int = 0
+var _sfx3d_pool: Array = []
+var _sfx3d_idx: int = 0
+var _ambience: AudioStreamPlayer
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	if "--autotest" in OS.get_cmdline_user_args():
+		autotest = true
+	if "--screenshots" in OS.get_cmdline_user_args():
+		shots = true
+	load_save()
+	setup_input()
+	for i in 12:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		_sfx_pool.append(p)
+	_ambience = AudioStreamPlayer.new()
+	add_child(_ambience)
+	reload_pack()
+	apply_settings()
+	if OS.get_name() == "Android" and pack_path == "" and not autotest:
+		request_file_access()
+
+
+# ------------------------------------------------------------------ data
+func _apply_data(d: Dictionary) -> void:
+	weapons.clear()
+	weapon_order.clear()
+	attachments.clear()
+	slot_options.clear()
+	for w in d["weapons"]:
+		weapons[str(w["id"])] = w
+		weapon_order.append(str(w["id"]))
+	for a in d["attachments"]:
+		var aid := str(a["id"])
+		attachments[aid] = a
+		var slot := str(a["slot"])
+		if not slot_options.has(slot):
+			slot_options[slot] = []
+		slot_options[slot].append(aid)
+	bot_names = d.get("bot_names", ["Bot"])
+
+
+func weapons_for_slot(slot: String) -> Array:
+	var out: Array = []
+	for id in weapon_order:
+		if str(weapons[id]["slot"]) == slot:
+			out.append(id)
+	return out
+
+
+# ------------------------------------------------------------------ data pack
+func pack_candidates() -> Array:
+	var c: Array = []
+	if OS.get_name() == "Android":
+		c.append("/storage/emulated/0/" + PACK_DIR_NAME)
+		c.append("/sdcard/" + PACK_DIR_NAME)
+		c.append("/storage/emulated/0/Download/" + PACK_DIR_NAME)
+		c.append("/storage/emulated/0/Documents/" + PACK_DIR_NAME)
+		for base: String in ["/storage/emulated/0/", "/storage/emulated/0/Download/"]:
+			c.append(base + "ConcreteFront_DataPack/" + PACK_DIR_NAME)
+			c.append(base + "ConcreteFront_DataPack")
+		var vols := DirAccess.get_directories_at("/storage")
+		for v: String in vols:
+			if v != "emulated" and v != "self":
+				c.append("/storage/" + v + "/" + PACK_DIR_NAME)
+	c.append(OS.get_user_data_dir() + "/" + PACK_DIR_NAME)
+	c.append(OS.get_executable_path().get_base_dir() + "/" + PACK_DIR_NAME)
+	c.append(ProjectSettings.globalize_path("res://").path_join("..").path_join(PACK_DIR_NAME))
+	return c
+
+
+func request_file_access() -> void:
+	if OS.get_name() == "Android":
+		OS.request_permissions()
+
+
+func reload_pack() -> void:
+	textures.clear()
+	sounds.clear()
+	_mat_cache.clear()
+	var defaults: Dictionary = GameData.DATA.duplicate(true)
+	_apply_data(defaults)
+	pack_path = ""
+	for p in pack_candidates():
+		if FileAccess.file_exists(str(p) + "/datapack.json"):
+			pack_path = str(p)
+			break
+	if pack_path == "":
+		pack_info = "No data pack found. Using basic graphics with no sound."
+		return
+	var jtxt := FileAccess.get_file_as_string(pack_path + "/data/game_data.json")
+	if jtxt != "":
+		var parsed = JSON.parse_string(jtxt)
+		if parsed is Dictionary and parsed.has("weapons") and parsed.has("attachments"):
+			_apply_data(parsed)
+	var tdir := pack_path + "/textures"
+	for f: String in DirAccess.get_files_at(tdir):
+		var ext := f.get_extension().to_lower()
+		if ext == "png" or ext == "jpg" or ext == "jpeg" or ext == "webp":
+			var img := Image.load_from_file(tdir + "/" + f)
+			if img != null and not img.is_empty():
+				img.generate_mipmaps()
+				textures[f.get_basename()] = ImageTexture.create_from_image(img)
+	var sdir := pack_path + "/sounds"
+	for f: String in DirAccess.get_files_at(sdir):
+		var ext := f.get_extension().to_lower()
+		if ext == "wav":
+			var s := _load_wav(sdir + "/" + f)
+			if s != null:
+				sounds[f.get_basename()] = s
+		elif ext == "ogg":
+			var o := AudioStreamOggVorbis.load_from_file(sdir + "/" + f)
+			if o != null:
+				sounds[f.get_basename()] = o
+	if sounds.has("ambience") and sounds["ambience"] is AudioStreamWAV:
+		var amb: AudioStreamWAV = sounds["ambience"]
+		amb.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		amb.loop_begin = 0
+		amb.loop_end = amb.data.size() / (4 if amb.stereo else 2)
+	pack_info = "Data pack loaded: %d textures, %d sounds\n%s" % [textures.size(), sounds.size(), pack_path]
+
+
+func _load_wav(path: String) -> AudioStreamWAV:
+	var b := FileAccess.get_file_as_bytes(path)
+	if b.size() < 44 or b.slice(0, 4).get_string_from_ascii() != "RIFF":
+		return null
+	var pos := 12
+	var channels := 1
+	var rate := 22050
+	var bits := 16
+	var data := PackedByteArray()
+	while pos + 8 <= b.size():
+		var cid := b.slice(pos, pos + 4).get_string_from_ascii()
+		var clen := b.decode_u32(pos + 4)
+		var body := pos + 8
+		if cid == "fmt ":
+			channels = b.decode_u16(body + 2)
+			rate = b.decode_u32(body + 4)
+			bits = b.decode_u16(body + 14)
+		elif cid == "data":
+			data = b.slice(body, mini(body + clen, b.size()))
+		pos = body + clen + (clen & 1)
+	if data.is_empty() or bits != 16:
+		return null
+	var s := AudioStreamWAV.new()
+	s.format = AudioStreamWAV.FORMAT_16_BITS
+	s.mix_rate = rate
+	s.stereo = channels == 2
+	s.data = data
+	return s
+
+
+## Material using a data pack texture (world-space triplanar tiling) with a colour fallback.
+func mat(key: String, color: Color, tile: float = 4.0, rough: float = 0.9, tint: Color = Color.WHITE) -> StandardMaterial3D:
+	var ck := "%s|%s|%s|%s" % [key, color, tile, tint]
+	if _mat_cache.has(ck):
+		return _mat_cache[ck]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = rough
+	if textures.has(key):
+		m.albedo_texture = textures[key]
+		m.albedo_color = tint
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3.ONE / tile
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		if textures.has(key + "_n"):
+			m.normal_enabled = true
+			m.normal_texture = textures[key + "_n"]
+			m.normal_scale = 0.8
+	_mat_cache[ck] = m
+	return m
+
+
+func flat_mat(color: Color, rough: float = 0.7, metal: float = 0.0) -> StandardMaterial3D:
+	var ck := "flat|%s|%s|%s" % [color, rough, metal]
+	if _mat_cache.has(ck):
+		return _mat_cache[ck]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = rough
+	m.metallic = metal
+	_mat_cache[ck] = m
+	return m
+
+
+func glow_mat(color: Color, energy: float = 2.0) -> StandardMaterial3D:
+	var ck := "glow|%s|%s" % [color, energy]
+	if _mat_cache.has(ck):
+		return _mat_cache[ck]
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = color
+	m.emission_enabled = true
+	m.emission = color
+	m.emission_energy_multiplier = energy
+	_mat_cache[ck] = m
+	return m
+
+
+# ------------------------------------------------------------------ audio
+func sfx(sname: String, vol_db: float = 0.0, pitch: float = 1.0) -> void:
+	if not sounds.has(sname) or _sfx_pool.is_empty():
+		return
+	var p: AudioStreamPlayer = _sfx_pool[_sfx_idx]
+	_sfx_idx = (_sfx_idx + 1) % _sfx_pool.size()
+	p.stream = sounds[sname]
+	p.volume_db = vol_db
+	p.pitch_scale = pitch
+	p.play()
+
+
+func make_3d_pool(parent: Node3D, count: int) -> void:
+	_sfx3d_pool.clear()
+	for i in count:
+		var p := AudioStreamPlayer3D.new()
+		p.unit_size = 14.0
+		p.max_distance = 300.0
+		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+		p.max_db = 3.0
+		parent.add_child(p)
+		_sfx3d_pool.append(p)
+
+
+func clear_3d_pool() -> void:
+	_sfx3d_pool.clear()
+
+
+func sfx3d(sname: String, pos: Vector3, vol_db: float = 0.0, pitch: float = 1.0) -> void:
+	if not sounds.has(sname) or _sfx3d_pool.is_empty():
+		return
+	var p: AudioStreamPlayer3D = _sfx3d_pool[_sfx3d_idx]
+	_sfx3d_idx = (_sfx3d_idx + 1) % _sfx3d_pool.size()
+	if not is_instance_valid(p):
+		return
+	p.stream = sounds[sname]
+	p.global_position = pos
+	p.volume_db = vol_db
+	p.pitch_scale = pitch
+	p.play()
+
+
+func play_ambience(on: bool) -> void:
+	if on and sounds.has("ambience"):
+		_ambience.stream = sounds["ambience"]
+		_ambience.volume_db = -10.0
+		_ambience.play()
+	else:
+		_ambience.stop()
+
+
+# ------------------------------------------------------------------ save
+func default_save() -> Dictionary:
+	return {
+		"version": 1,
+		"player_xp": 0,
+		"gun_xp": {},
+		"loadout": {"primary": "m4", "secondary": "m1911", "att": {}},
+		"settings": {"sens": 1.0, "invert_y": false, "aim_assist": true, "difficulty": 1, "fov": 80.0,
+			"render_scale": 1.0, "volume": 0.8, "shadows": true, "bumper_fire": false},
+		"stats": {"matches": 0, "wins": 0, "kills": 0, "deaths": 0, "headshots": 0, "best_kills": 0},
+	}
+
+
+func load_save() -> void:
+	save = default_save()
+	if FileAccess.file_exists(SAVE_PATH):
+		var p = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+		if p is Dictionary:
+			_merge(save, p)
+
+
+func _merge(base: Dictionary, over: Dictionary) -> void:
+	for k in over.keys():
+		if base.has(k) and base[k] is Dictionary and over[k] is Dictionary and k != "gun_xp" and k != "att":
+			_merge(base[k], over[k])
+		else:
+			base[k] = over[k]
+
+
+func save_game() -> void:
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(save, "\t"))
+
+
+func setting(key: String):
+	return save["settings"].get(key, default_save()["settings"][key])
+
+
+func set_setting(key: String, value) -> void:
+	save["settings"][key] = value
+	apply_settings()
+
+
+func apply_settings() -> void:
+	var vol: float = float(setting("volume"))
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(vol, 0.001)))
+	var rs: float = float(setting("render_scale"))
+	var vp := get_viewport()
+	if vp != null:
+		vp.scaling_3d_scale = rs
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if rs < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	setup_input()
+
+
+# ------------------------------------------------------------------ progression
+func player_xp_needed(lv: int) -> int:
+	return 600 + 150 * (lv - 1)
+
+
+func gun_xp_needed(lv: int) -> int:
+	return 250 + 100 * (lv - 1)
+
+
+## Returns [level, xp_into_level, xp_needed_for_next]
+func level_info(total_xp: int, gun: bool) -> Array:
+	var lv := 1
+	var rem := total_xp
+	var maxlv := MAX_GUN_LEVEL if gun else MAX_PLAYER_LEVEL
+	while lv < maxlv:
+		var need := gun_xp_needed(lv) if gun else player_xp_needed(lv)
+		if rem < need:
+			return [lv, rem, need]
+		rem -= need
+		lv += 1
+	return [maxlv, 0, 0]
+
+
+func player_level() -> int:
+	return int(level_info(int(save["player_xp"]), false)[0])
+
+
+func rank_title(lv: int) -> String:
+	var idx := clampi((lv - 1) * RANK_TITLES.size() / MAX_PLAYER_LEVEL, 0, RANK_TITLES.size() - 1)
+	return RANK_TITLES[idx]
+
+
+func gun_total_xp(id: String) -> int:
+	return int(save["gun_xp"].get(id, 0))
+
+
+func gun_level(id: String) -> int:
+	return int(level_info(gun_total_xp(id), true)[0])
+
+
+func max_grenades() -> int:
+	return 2 if player_level() >= 12 else 1
+
+
+func is_weapon_unlocked(id: String) -> bool:
+	return weapons.has(id) and player_level() >= int(weapons[id]["unlock"])
+
+
+func att_allowed(gun_id: String, att_id: String) -> bool:
+	var w: Dictionary = weapons[gun_id]
+	var a: Dictionary = attachments[att_id]
+	var slots: Array = w["slots"]
+	if not slots.has(str(a["slot"])):
+		return false
+	var cl: Array = a["classes"]
+	return cl.has("all") or cl.has(str(w["cls"]))
+
+
+func is_att_unlocked(gun_id: String, att_id: String) -> bool:
+	return gun_level(gun_id) >= int(attachments[att_id]["unlock"])
+
+
+func options_for(gun_id: String, slot: String) -> Array:
+	var out: Array = []
+	for aid in slot_options.get(slot, []):
+		if att_allowed(gun_id, str(aid)):
+			out.append(str(aid))
+	return out
+
+
+func default_att(gun_id: String, slot: String) -> String:
+	var opts := options_for(gun_id, slot)
+	return str(opts[0]) if opts.size() > 0 else ""
+
+
+func get_att(gun_id: String, slot: String) -> String:
+	var all_att: Dictionary = save["loadout"]["att"]
+	if all_att.has(gun_id) and all_att[gun_id] is Dictionary and all_att[gun_id].has(slot):
+		var aid := str(all_att[gun_id][slot])
+		if attachments.has(aid) and att_allowed(gun_id, aid) and is_att_unlocked(gun_id, aid):
+			return aid
+	return default_att(gun_id, slot)
+
+
+func set_att(gun_id: String, slot: String, att_id: String) -> void:
+	var all_att: Dictionary = save["loadout"]["att"]
+	if not all_att.has(gun_id) or not (all_att[gun_id] is Dictionary):
+		all_att[gun_id] = {}
+	all_att[gun_id][slot] = att_id
+
+
+func gun_slots(gun_id: String) -> Array:
+	var out: Array = []
+	var slots: Array = weapons[gun_id]["slots"]
+	for s in SLOT_ORDER:
+		if slots.has(s):
+			out.append(s)
+	return out
+
+
+func equipped_atts(gun_id: String) -> Array:
+	var out: Array = []
+	for s in gun_slots(gun_id):
+		var a := get_att(gun_id, s)
+		if a != "":
+			out.append(a)
+	return out
+
+
+func loadout_gun(slot: String) -> String:
+	var id := str(save["loadout"].get(slot, ""))
+	if weapons.has(id) and is_weapon_unlocked(id) and str(weapons[id]["slot"]) == slot:
+		return id
+	return str(weapons_for_slot(slot)[0])
+
+
+## Final weapon stats after attachments. Pass att_ids=null to use the saved loadout.
+func compute_stats(gun_id: String, att_ids = null) -> Dictionary:
+	var w: Dictionary = weapons[gun_id]
+	var s := {}
+	for k in ["damage", "min_damage", "range", "max_range", "rpm", "mag", "reserve", "reload", "hip_spread",
+			"ads_spread", "recoil", "ads_time", "move", "zoom", "pellets", "headshot"]:
+		s[k] = float(w.get(k, 0.0))
+	s["auto"] = bool(w.get("auto", true))
+	s["suppressed"] = false
+	s["cls"] = str(w["cls"])
+	s["name"] = str(w["name"])
+	s["sound"] = str(w.get("sound", "ar_shot"))
+	s["id"] = gun_id
+	s["finish"] = Color(0.14, 0.14, 0.15)
+	s["atts"] = {}
+	var list: Array = equipped_atts(gun_id) if att_ids == null else att_ids
+	for aid in list:
+		if not attachments.has(aid):
+			continue
+		var a: Dictionary = attachments[aid]
+		s["atts"][str(a["slot"])] = str(aid)
+		var mods: Dictionary = a.get("mods", {})
+		for k in mods.keys():
+			var v = mods[k]
+			if k == "zoom":
+				s["zoom"] = float(v)
+			elif k == "mag_mult":
+				s["mag"] = roundf(float(s["mag"]) * float(v))
+			elif k == "suppressed":
+				s["suppressed"] = bool(v)
+			elif k == "color":
+				s["finish"] = Color(str(v))
+			elif s.has(k):
+				s[k] = float(s[k]) * float(v)
+	s["mag"] = maxi(1, int(s["mag"]))
+	s["reserve"] = int(s["reserve"])
+	s["pellets"] = maxi(1, int(s["pellets"]))
+	s["ads_time"] = maxf(0.06, float(s["ads_time"]))
+	return s
+
+
+## Applies the end-of-match rewards, saves, and returns a summary for the results screen.
+func apply_match_results(r: Dictionary) -> Dictionary:
+	var lines: Array = []
+	var kills := int(r.get("kills", 0))
+	var heads := int(r.get("headshots", 0))
+	var assists := int(r.get("assists", 0))
+	var survived := float(r.get("survived", 0.0))
+	var outcome := str(r.get("outcome", "loss"))
+	lines.append(["Kills x%d" % kills, kills * 100])
+	if heads > 0:
+		lines.append(["Headshots x%d" % heads, heads * 25])
+	if assists > 0:
+		lines.append(["Assists x%d" % assists, assists * 40])
+	lines.append(["Time survived %ds" % int(survived), int(survived * 2.0)])
+	if bool(r.get("alive_end", false)):
+		lines.append(["Survived the match", 300])
+	if outcome == "win":
+		lines.append(["Victory", 600])
+	elif outcome == "draw":
+		lines.append(["Draw", 250])
+	else:
+		lines.append(["Participation", 100])
+	if bool(r.get("mvp", false)):
+		lines.append(["Team MVP", 200])
+	var diff := int(setting("difficulty"))
+	var mults: Array = [0.8, 1.0, 1.25, 1.5]
+	var mult: float = float(mults[clampi(diff, 0, 3)])
+	var xp := 0
+	for l in lines:
+		xp += int(l[1])
+	var bonus := int(xp * mult) - xp
+	if bonus != 0:
+		lines.append(["Difficulty (%s)" % DIFF_NAMES[diff], bonus])
+		xp += bonus
+
+	var old_info := level_info(int(save["player_xp"]), false)
+	save["player_xp"] = int(save["player_xp"]) + xp
+	var new_info := level_info(int(save["player_xp"]), false)
+	var unlocks: Array = []
+	for lv in range(int(old_info[0]) + 1, int(new_info[0]) + 1):
+		for id in weapon_order:
+			if int(weapons[id]["unlock"]) == lv:
+				unlocks.append("Rank %d: %s unlocked" % [lv, weapons[id]["name"]])
+		if lv == 12:
+			unlocks.append("Rank 12: Second frag grenade")
+
+	var guns: Array = []
+	var gk: Dictionary = r.get("gun_kills", {})
+	var gh: Dictionary = r.get("gun_heads", {})
+	var gd: Dictionary = r.get("gun_damage", {})
+	var used: Array = r.get("guns_used", [])
+	for gid in used:
+		var id := str(gid)
+		if not weapons.has(id):
+			continue
+		var gxp := int(gk.get(id, 0)) * 100 + int(gh.get(id, 0)) * 50 + int(float(gd.get(id, 0.0)) * 0.25)
+		if outcome == "win":
+			gxp += 100
+		var g_old := level_info(gun_total_xp(id), true)
+		save["gun_xp"][id] = gun_total_xp(id) + gxp
+		var g_new := level_info(gun_total_xp(id), true)
+		var g_unlocks: Array = []
+		for lv in range(int(g_old[0]) + 1, int(g_new[0]) + 1):
+			for aid in attachments.keys():
+				if int(attachments[aid]["unlock"]) == lv and att_allowed(id, str(aid)):
+					g_unlocks.append(str(attachments[aid]["name"]))
+		guns.append({"id": id, "name": weapons[id]["name"], "xp": gxp, "old": g_old, "new": g_new, "unlocks": g_unlocks})
+
+	var stt: Dictionary = save["stats"]
+	stt["matches"] = int(stt["matches"]) + 1
+	if outcome == "win":
+		stt["wins"] = int(stt["wins"]) + 1
+	stt["kills"] = int(stt["kills"]) + kills
+	stt["headshots"] = int(stt["headshots"]) + heads
+	if not bool(r.get("alive_end", false)):
+		stt["deaths"] = int(stt["deaths"]) + 1
+	stt["best_kills"] = maxi(int(stt["best_kills"]), kills)
+	save_game()
+	return {"result": r, "lines": lines, "total": xp, "old": old_info, "new": new_info, "unlocks": unlocks, "guns": guns}
+
+
+# ------------------------------------------------------------------ input
+func _key(k: Key) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.physical_keycode = k
+	return e
+
+
+func _jb(b: JoyButton) -> InputEventJoypadButton:
+	var e := InputEventJoypadButton.new()
+	e.button_index = b
+	return e
+
+
+func _ja(axis: JoyAxis, v: float) -> InputEventJoypadMotion:
+	var e := InputEventJoypadMotion.new()
+	e.axis = axis
+	e.axis_value = v
+	return e
+
+
+func _mb(b: MouseButton) -> InputEventMouseButton:
+	var e := InputEventMouseButton.new()
+	e.button_index = b
+	return e
+
+
+func _set_action(aname: String, events: Array, deadzone: float = 0.3) -> void:
+	if InputMap.has_action(aname):
+		InputMap.action_erase_events(aname)
+	else:
+		InputMap.add_action(aname, deadzone)
+	InputMap.action_set_deadzone(aname, deadzone)
+	for e in events:
+		InputMap.action_add_event(aname, e)
+
+
+func setup_input() -> void:
+	var bumpers: bool = bool(setting("bumper_fire"))
+	_set_action("move_forward", [_key(KEY_W), _ja(JOY_AXIS_LEFT_Y, -1.0)], 0.18)
+	_set_action("move_back", [_key(KEY_S), _ja(JOY_AXIS_LEFT_Y, 1.0)], 0.18)
+	_set_action("move_left", [_key(KEY_A), _ja(JOY_AXIS_LEFT_X, -1.0)], 0.18)
+	_set_action("move_right", [_key(KEY_D), _ja(JOY_AXIS_LEFT_X, 1.0)], 0.18)
+	_set_action("look_left", [_key(KEY_LEFT), _ja(JOY_AXIS_RIGHT_X, -1.0)], 0.12)
+	_set_action("look_right", [_key(KEY_RIGHT), _ja(JOY_AXIS_RIGHT_X, 1.0)], 0.12)
+	_set_action("look_up", [_key(KEY_UP), _ja(JOY_AXIS_RIGHT_Y, -1.0)], 0.12)
+	_set_action("look_down", [_key(KEY_DOWN), _ja(JOY_AXIS_RIGHT_Y, 1.0)], 0.12)
+	if bumpers:
+		_set_action("fire", [_mb(MOUSE_BUTTON_LEFT), _jb(JOY_BUTTON_RIGHT_SHOULDER)], 0.4)
+		_set_action("ads", [_mb(MOUSE_BUTTON_RIGHT), _jb(JOY_BUTTON_LEFT_SHOULDER)], 0.4)
+		_set_action("grenade", [_key(KEY_G), _ja(JOY_AXIS_TRIGGER_RIGHT, 1.0)], 0.4)
+	else:
+		_set_action("fire", [_mb(MOUSE_BUTTON_LEFT), _ja(JOY_AXIS_TRIGGER_RIGHT, 1.0)], 0.4)
+		_set_action("ads", [_mb(MOUSE_BUTTON_RIGHT), _ja(JOY_AXIS_TRIGGER_LEFT, 1.0)], 0.4)
+		_set_action("grenade", [_key(KEY_G), _jb(JOY_BUTTON_RIGHT_SHOULDER)], 0.4)
+	_set_action("spec_prev", [_key(KEY_Q), _jb(JOY_BUTTON_LEFT_SHOULDER)])
+	_set_action("spec_next", [_key(KEY_E), _jb(JOY_BUTTON_RIGHT_SHOULDER)])
+	_set_action("jump", [_key(KEY_SPACE), _jb(JOY_BUTTON_A)])
+	_set_action("crouch", [_key(KEY_C), _key(KEY_CTRL), _jb(JOY_BUTTON_B)])
+	_set_action("reload", [_key(KEY_R), _jb(JOY_BUTTON_X)])
+	_set_action("switch_weapon", [_key(KEY_1), _key(KEY_2), _jb(JOY_BUTTON_Y)])
+	_set_action("sprint", [_key(KEY_SHIFT), _jb(JOY_BUTTON_LEFT_STICK)])
+	_set_action("pause", [_key(KEY_ESCAPE), _key(KEY_P), _jb(JOY_BUTTON_START)])
+	_set_action("scoreboard", [_key(KEY_TAB), _jb(JOY_BUTTON_BACK)])
+	_set_action("fast_forward", [_key(KEY_F), _jb(JOY_BUTTON_Y)])
+	# Make sure menus work with the controller.
+	_add_events("ui_accept", [_jb(JOY_BUTTON_A)])
+	_add_events("ui_cancel", [_jb(JOY_BUTTON_B)])
+	_add_events("ui_up", [_jb(JOY_BUTTON_DPAD_UP), _ja(JOY_AXIS_LEFT_Y, -1.0)])
+	_add_events("ui_down", [_jb(JOY_BUTTON_DPAD_DOWN), _ja(JOY_AXIS_LEFT_Y, 1.0)])
+	_add_events("ui_left", [_jb(JOY_BUTTON_DPAD_LEFT), _ja(JOY_AXIS_LEFT_X, -1.0)])
+	_add_events("ui_right", [_jb(JOY_BUTTON_DPAD_RIGHT), _ja(JOY_AXIS_LEFT_X, 1.0)])
+
+
+func _add_events(aname: String, events: Array) -> void:
+	if not InputMap.has_action(aname):
+		InputMap.add_action(aname, 0.5)
+	for e in events:
+		if not InputMap.action_has_event(aname, e):
+			InputMap.action_add_event(aname, e)
