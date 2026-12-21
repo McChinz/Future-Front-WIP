@@ -661,7 +661,9 @@ static func _shaped_can(kind: String, pistol: bool) -> Node3D:
 		for k2: int in 7:
 			for sd: float in [-1.0, 1.0]:
 				n.add_child(_bx_mi(Vector3(0.0008, hh * 1.3, 0.007), dark, Vector3(sd * hw * 1.004, 0, -0.022 - k2 * (ln - 0.035) / 7.0)))
-		n.add_child(_bx_mi(Vector3(hw * 1.4, 0.0014, ln * 0.82), Game.glow_mat(Color(0.3, 0.95, 1.0), 1.5), Vector3(0, hh * 1.002, -ln * 0.5)))
+		for sd2: float in [-1.0, 1.0]:
+			n.add_child(_bx_mi(Vector3(0.0018, 0.0012, ln * 0.82), Game.glow_mat(Color(0.3, 0.95, 1.0), 1.5), Vector3(sd2 * hw * 0.62, hh * 1.004, -ln * 0.5)))
+		n.add_child(_bx_mi(Vector3(hw * 1.2, 0.0009, ln * 0.7), Game.flat_mat(Color(0.03, 0.03, 0.035)), Vector3(0, hh * 1.003, -ln * 0.5)))
 	n.add_child(_cyl_mi(minf(hw, hh) * 0.35, 0.002, dark, Vector3(0, 0, -ln - 0.0005), Vector3(PI * 0.5, 0, 0), 12))
 	return n
 
@@ -1041,7 +1043,8 @@ static func _integral_shroud(kind: String, dims: Array) -> Node3D:
 			for sd: float in [-1.0, 1.0]:
 				n.add_child(_bx_mi(Vector3(0.0008, r * 1.2, 0.008), Game.flat_mat(Color(0.03, 0.03, 0.035)), Vector3(sd * r * 1.005, 0, back - 0.03 - k * (ln - 0.05) / 6.0)))
 		n.add_child(_bx_mi(Vector3(r * 2.05, r * 1.75, 0.006), surface_material("polymer"), Vector3(0, 0, back - 0.004)))
-		n.add_child(_bx_mi(Vector3(r * 1.4, 0.0015, ln * 0.8), Game.glow_mat(Color(0.3, 0.95, 1.0), 1.6), Vector3(0, r * 0.851, zc)))
+		for sd3: float in [-1.0, 1.0]:
+			n.add_child(_bx_mi(Vector3(0.0018, 0.0012, ln * 0.8), Game.glow_mat(Color(0.3, 0.95, 1.0), 1.6), Vector3(sd3 * r * 0.6, r * 0.853, zc)))
 		return n
 	n.add_child(_cyl_mi(r, ln, surface_material("steel"), Vector3(0, 0, zc), Z, 22))
 	n.add_child(_cyl_mi(r * 1.08, 0.012, surface_material("rubber"), Vector3(0, 0, back - 0.006), Z, 22))     # rear collar
