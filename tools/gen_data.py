@@ -6,8 +6,8 @@ import json, os, sys
 PROJ = sys.argv[1]
 PACK = sys.argv[2]
 
-PRI_SLOTS = ["optic", "muzzle", "barrel", "underbarrel", "siderail", "magazine", "stock", "stockmod", "trigger", "ammo", "finish"]
-SEC_SLOTS = ["optic", "muzzle", "underbarrel", "magazine", "trigger", "ammo", "finish"]
+PRI_SLOTS = ["optic", "muzzle", "barrel", "handguard", "underbarrel", "siderail", "magazine", "grip", "stock", "stockmod", "charging", "trigger", "ammo", "finish"]
+SEC_SLOTS = ["optic", "muzzle", "underbarrel", "magazine", "grip", "trigger", "ammo", "finish"]
 
 def w(id, name, slot, cls, unlock, damage, min_damage, rng, max_range, rpm, auto, mag, reserve, reload,
       hip, ads, recoil, ads_time, move, zoom, sound, pellets=1, headshot=1.5):
@@ -159,6 +159,27 @@ ATTACHMENTS = [
     a("shellcuff", "Ammo Cuff", "stockmod", 13, LONG, {"reload": 0.9}, "Spare rounds on the stock: faster reloads."),
     a("counterweight", "Battery Counterweight", "stockmod", 21, LONG, {"recoil": 0.88, "move": 0.98}, "Rear weight balances muzzle rise."),
     a("gyro", "Gyro Stabilizer", "stockmod", 38, LONG, {"recoil": 0.82, "ads_spread": 0.9, "ads_time": 1.05}, "Spinning gyro cancels recoil."),
+    # ---------------- handguards (Tarkov-style: the rail system around the barrel)
+    a("stdhand", "Factory Handguard", "handguard", 1, ALL, {}, "Standard handguard."),
+    a("mlok", "M-LOK Slim Rail", "handguard", 4, LONG, {"move": 1.02, "ads_time": 0.96}, "Slim and light: quicker handling."),
+    a("quadrail", "Quad Rail", "handguard", 10, LONG, {"recoil": 0.95, "ads_time": 1.03, "move": 0.98}, "Heavy picatinny tube: steadier, slower."),
+    a("carbonguard", "Carbon Fiber Guard", "handguard", 18, LONG, {"move": 1.03, "ads_time": 0.93, "recoil": 1.03}, "Featherweight weave: fastest handling."),
+    a("heatsink", "Heat-Sink Handguard", "handguard", 26, LONG, {"rpm": 1.03, "hip_spread": 0.95}, "Glowing cooling fins dump barrel heat."),
+    a("magguard", "Mag-Lev Stabilizer", "handguard", 39, LONG, {"recoil": 0.85, "ads_time": 1.06}, "Floating magnetic barrel damping."),
+    # ---------------- pistol grips
+    a("stdgrip", "Factory Grip", "grip", 1, ALL, {}, "Standard pistol grip."),
+    a("rubbergrip", "Rubberized Grip", "grip", 2, ALL, {"recoil": 0.96}, "Soft overmold soaks up recoil."),
+    a("ergogrip", "Ergo Grip", "grip", 9, ALL, {"ads_time": 0.94}, "Contoured palm swell: faster aiming."),
+    a("skelgrip", "Skeleton Grip", "grip", 15, ALL, {"move": 1.03, "ads_time": 0.92, "recoil": 1.04}, "Cut-out frame, very light."),
+    a("stipplegrip", "Stippled Battle Grip", "grip", 24, ALL, {"recoil": 0.92, "hip_spread": 0.95}, "Aggressive texture, locked-in hold."),
+    a("biogrip", "Bio-Sync Grip", "grip", 44, ALL, {"ads_time": 0.9, "recoil": 0.92, "reload": 0.95}, "Reads your pulse and steadies the gun."),
+    # ---------------- charging handles
+    a("stdcharge", "Factory Charging Handle", "charging", 1, ALL, {}, "Standard charging handle."),
+    a("extcharge", "Extended Latch", "charging", 6, LONG, {"reload": 0.94}, "Bigger latch, faster to grab."),
+    a("ambicharge", "Ambi Charging Handle", "charging", 14, LONG, {"reload": 0.9, "ads_time": 0.98}, "Latches both sides."),
+    a("raptor", "Raptor Handle", "charging", 22, LONG, {"reload": 0.88}, "Wide ambidextrous wings."),
+    a("gascharge", "Gas-Assist Charger", "charging", 33, LONG, {"rpm": 1.04, "reload": 0.92}, "Tuned gas system cycles faster."),
+    a("autocharge", "Auto-Cycle Servo", "charging", 47, LONG, {"reload": 0.82, "rpm": 1.03, "move": 0.98}, "Motorised bolt: chambers by itself."),
     # ---------------- triggers
     a("stdtrigger", "Factory Trigger", "trigger", 1, ALL, {}, "Standard trigger pull."),
     a("lighttrigger", "Light Trigger", "trigger", 5, ALL, {"rpm": 1.04}, "Lighter pull: slightly faster fire."),

@@ -7,9 +7,9 @@ const PACK_DIR_NAME := "FutureFront"
 const MAX_PLAYER_LEVEL := 30
 const MAX_GUN_LEVEL := 50
 const START_CREDITS := 1500
-const SLOT_ORDER := ["optic", "muzzle", "barrel", "underbarrel", "siderail", "magazine", "stock", "stockmod", "trigger", "ammo", "finish"]
+const SLOT_ORDER := ["optic", "muzzle", "barrel", "handguard", "underbarrel", "siderail", "magazine", "grip", "stock", "stockmod", "charging", "trigger", "ammo", "finish"]
 const SLOT_NAMES := {"optic": "Optic", "muzzle": "Muzzle", "barrel": "Barrel", "underbarrel": "Underbarrel",
-	"siderail": "Side Rail", "magazine": "Magazine", "stock": "Stock", "stockmod": "Stock Mod", "trigger": "Trigger",
+	"siderail": "Side Rail", "magazine": "Magazine", "handguard": "Handguard", "grip": "Pistol Grip", "charging": "Charging Hdl", "stock": "Stock", "stockmod": "Stock Mod", "trigger": "Trigger",
 	"ammo": "Ammo", "finish": "Finish"}
 const DIFF_NAMES := ["Recruit", "Regular", "Hardened", "Veteran"]
 const RANK_TITLES := ["Private", "Private First Class", "Specialist", "Corporal", "Sergeant",

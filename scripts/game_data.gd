@@ -50,11 +50,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -90,11 +93,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -130,11 +136,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -170,11 +179,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -210,11 +222,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -250,11 +265,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -290,11 +308,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -330,11 +351,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -370,11 +394,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -410,11 +437,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -450,11 +480,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -490,11 +523,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -530,11 +566,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -570,11 +609,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -610,11 +652,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -650,11 +695,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -690,11 +738,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -730,11 +781,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -770,11 +824,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -810,11 +867,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -850,11 +910,14 @@ const DATA = {
     "optic",
     "muzzle",
     "barrel",
+    "handguard",
     "underbarrel",
     "siderail",
     "magazine",
+    "grip",
     "stock",
     "stockmod",
+    "charging",
     "trigger",
     "ammo",
     "finish"
@@ -891,6 +954,7 @@ const DATA = {
     "muzzle",
     "underbarrel",
     "magazine",
+    "grip",
     "trigger",
     "ammo",
     "finish"
@@ -927,6 +991,7 @@ const DATA = {
     "muzzle",
     "underbarrel",
     "magazine",
+    "grip",
     "trigger",
     "ammo",
     "finish"
@@ -963,6 +1028,7 @@ const DATA = {
     "muzzle",
     "underbarrel",
     "magazine",
+    "grip",
     "trigger",
     "ammo",
     "finish"
@@ -999,6 +1065,7 @@ const DATA = {
     "muzzle",
     "underbarrel",
     "magazine",
+    "grip",
     "trigger",
     "ammo",
     "finish"
@@ -1035,6 +1102,7 @@ const DATA = {
     "muzzle",
     "underbarrel",
     "magazine",
+    "grip",
     "trigger",
     "ammo",
     "finish"
@@ -2160,6 +2228,318 @@ const DATA = {
    },
    "desc": "Spinning gyro cancels recoil.",
    "price": 3800
+  },
+  {
+   "id": "stdhand",
+   "name": "Factory Handguard",
+   "slot": "handguard",
+   "unlock": 1,
+   "classes": [
+    "all"
+   ],
+   "mods": {},
+   "desc": "Standard handguard.",
+   "price": 0
+  },
+  {
+   "id": "mlok",
+   "name": "M-LOK Slim Rail",
+   "slot": "handguard",
+   "unlock": 4,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "move": 1.02,
+    "ads_time": 0.96
+   },
+   "desc": "Slim and light: quicker handling.",
+   "price": 600
+  },
+  {
+   "id": "quadrail",
+   "name": "Quad Rail",
+   "slot": "handguard",
+   "unlock": 10,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "recoil": 0.95,
+    "ads_time": 1.03,
+    "move": 0.98
+   },
+   "desc": "Heavy picatinny tube: steadier, slower.",
+   "price": 1150
+  },
+  {
+   "id": "carbonguard",
+   "name": "Carbon Fiber Guard",
+   "slot": "handguard",
+   "unlock": 18,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "move": 1.03,
+    "ads_time": 0.93,
+    "recoil": 1.03
+   },
+   "desc": "Featherweight weave: fastest handling.",
+   "price": 1900
+  },
+  {
+   "id": "heatsink",
+   "name": "Heat-Sink Handguard",
+   "slot": "handguard",
+   "unlock": 26,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "rpm": 1.03,
+    "hip_spread": 0.95
+   },
+   "desc": "Glowing cooling fins dump barrel heat.",
+   "price": 2650
+  },
+  {
+   "id": "magguard",
+   "name": "Mag-Lev Stabilizer",
+   "slot": "handguard",
+   "unlock": 39,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "recoil": 0.85,
+    "ads_time": 1.06
+   },
+   "desc": "Floating magnetic barrel damping.",
+   "price": 3900
+  },
+  {
+   "id": "stdgrip",
+   "name": "Factory Grip",
+   "slot": "grip",
+   "unlock": 1,
+   "classes": [
+    "all"
+   ],
+   "mods": {},
+   "desc": "Standard pistol grip.",
+   "price": 0
+  },
+  {
+   "id": "rubbergrip",
+   "name": "Rubberized Grip",
+   "slot": "grip",
+   "unlock": 2,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "recoil": 0.96
+   },
+   "desc": "Soft overmold soaks up recoil.",
+   "price": 400
+  },
+  {
+   "id": "ergogrip",
+   "name": "Ergo Grip",
+   "slot": "grip",
+   "unlock": 9,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "ads_time": 0.94
+   },
+   "desc": "Contoured palm swell: faster aiming.",
+   "price": 1050
+  },
+  {
+   "id": "skelgrip",
+   "name": "Skeleton Grip",
+   "slot": "grip",
+   "unlock": 15,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "move": 1.03,
+    "ads_time": 0.92,
+    "recoil": 1.04
+   },
+   "desc": "Cut-out frame, very light.",
+   "price": 1600
+  },
+  {
+   "id": "stipplegrip",
+   "name": "Stippled Battle Grip",
+   "slot": "grip",
+   "unlock": 24,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "recoil": 0.92,
+    "hip_spread": 0.95
+   },
+   "desc": "Aggressive texture, locked-in hold.",
+   "price": 2500
+  },
+  {
+   "id": "biogrip",
+   "name": "Bio-Sync Grip",
+   "slot": "grip",
+   "unlock": 44,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "ads_time": 0.9,
+    "recoil": 0.92,
+    "reload": 0.95
+   },
+   "desc": "Reads your pulse and steadies the gun.",
+   "price": 4400
+  },
+  {
+   "id": "stdcharge",
+   "name": "Factory Charging Handle",
+   "slot": "charging",
+   "unlock": 1,
+   "classes": [
+    "all"
+   ],
+   "mods": {},
+   "desc": "Standard charging handle.",
+   "price": 0
+  },
+  {
+   "id": "extcharge",
+   "name": "Extended Latch",
+   "slot": "charging",
+   "unlock": 6,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "reload": 0.94
+   },
+   "desc": "Bigger latch, faster to grab.",
+   "price": 750
+  },
+  {
+   "id": "ambicharge",
+   "name": "Ambi Charging Handle",
+   "slot": "charging",
+   "unlock": 14,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "reload": 0.9,
+    "ads_time": 0.98
+   },
+   "desc": "Latches both sides.",
+   "price": 1550
+  },
+  {
+   "id": "raptor",
+   "name": "Raptor Handle",
+   "slot": "charging",
+   "unlock": 22,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "reload": 0.88
+   },
+   "desc": "Wide ambidextrous wings.",
+   "price": 2300
+  },
+  {
+   "id": "gascharge",
+   "name": "Gas-Assist Charger",
+   "slot": "charging",
+   "unlock": 33,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "rpm": 1.04,
+    "reload": 0.92
+   },
+   "desc": "Tuned gas system cycles faster.",
+   "price": 3350
+  },
+  {
+   "id": "autocharge",
+   "name": "Auto-Cycle Servo",
+   "slot": "charging",
+   "unlock": 47,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "reload": 0.82,
+    "rpm": 1.03,
+    "move": 0.98
+   },
+   "desc": "Motorised bolt: chambers by itself.",
+   "price": 4650
   },
   {
    "id": "stdtrigger",

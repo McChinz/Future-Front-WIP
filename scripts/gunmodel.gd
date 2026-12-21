@@ -303,6 +303,15 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 			var bb := _node_aabb(sn as Node3D, model)
 			if bb.size.length() > 0.01:
 				body.add_child(_stock_mod(smod, bb))
+	var hg := str(atts.get("handguard", "stdhand"))
+	if hg != "stdhand" and hg != "" and not pistol:
+		body.add_child(_handguard_mod(hg, gm))
+	var pg := str(atts.get("grip", "stdgrip"))
+	if pg != "stdgrip" and pg != "":
+		body.add_child(_grip_mod(pg, _vec(gm.get("grip", [0, -0.08, 0.07])), pistol))
+	var ch := str(atts.get("charging", "stdcharge"))
+	if ch != "stdcharge" and ch != "" and not pistol:
+		body.add_child(_charging_mod(ch, gm))
 	var trig := str(atts.get("trigger", "stdtrigger"))
 	if trig != "stdtrigger" and trig != "":
 		body.add_child(_trigger_mod(trig, _vec(gm.get("grip", [0, -0.08, 0.07])), pistol))
@@ -693,6 +702,120 @@ static func _stock_mod(kind: String, bb: AABB) -> Node3D:
 			ring.position = gp + Vector3(-0.007, 0, 0)
 			ring.rotation = Vector3(0, 0, PI * 0.5)
 			n.add_child(ring)
+	return n
+
+
+## Handguard upgrades: panels / shrouds fitted along the handguard (between the receiver and the muzzle end).
+static func _handguard_mod(kind: String, gm: Dictionary) -> Node3D:
+	var n := Node3D.new()
+	n.name = "handguard_" + kind
+	var mo := _vec(gm.get("mount_optic", [0, 0.04, -0.03]))
+	var mu := _vec(gm.get("mount_under", [0, -0.021, -0.33]))
+	var hand := _vec(gm.get("hand", [0, -0.02, -0.3]))
+	var z0 := mo.z - 0.07
+	var z1 := minf(mu.z - 0.07, hand.z - 0.11)
+	var ln := absf(z0 - z1)
+	var zc := (z0 + z1) * 0.5
+	var yc := (mo.y + mu.y) * 0.5 - 0.004
+	var hh := maxf((mo.y - mu.y) * 0.5, 0.018)
+	var hw := 0.0245
+	match kind:
+		"mlok":
+			for s: float in [-1.0, 1.0]:
+				n.add_child(_bx_mi(Vector3(0.003, hh * 1.6, ln), surface_material("polymer"), Vector3(s * hw, yc, zc)))
+				for k: int in int(ln / 0.03):
+					n.add_child(_bx_mi(Vector3(0.0035, hh * 0.5, 0.014), surface_material("rubber"), Vector3(s * (hw + 0.0003), yc, z0 - 0.02 - k * 0.03)))
+		"quadrail":
+			for s2: float in [-1.0, 1.0]:
+				n.add_child(_bx_mi(Vector3(0.008, 0.014, ln), surface_material("steel"), Vector3(s2 * (hw + 0.003), yc, zc)))
+				for k2: int in int(ln / 0.01):
+					n.add_child(_bx_mi(Vector3(0.011, 0.0035, 0.005), surface_material("steel"), Vector3(s2 * (hw + 0.003), yc + 0.008, z0 - 0.005 - k2 * 0.01)))
+		"carbonguard":
+			var cf := Game.flat_mat(Color(0.08, 0.08, 0.09), 0.3, 0.35)
+			for s3: float in [-1.0, 1.0]:
+				n.add_child(_bx_mi(Vector3(0.004, hh * 1.8, ln), cf, Vector3(s3 * hw, yc, zc)))
+				n.add_child(_bx_mi(Vector3(0.0045, 0.002, ln * 0.9), Game.glow_mat(Color(0.8, 0.85, 0.9), 0.6), Vector3(s3 * hw, yc + hh * 0.7, zc)))
+		"heatsink":
+			var fin := surface_material("steel")
+			var hot := Game.glow_mat(Color(1.0, 0.45, 0.12), 2.2)
+			for s4: float in [-1.0, 1.0]:
+				for k4: int in int(ln / 0.012):
+					var z := z0 - 0.006 - k4 * 0.012
+					n.add_child(_bx_mi(Vector3(0.01, hh * 1.7, 0.003), fin, Vector3(s4 * (hw + 0.003), yc, z)))
+					n.add_child(_bx_mi(Vector3(0.002, hh * 1.3, 0.006), hot, Vector3(s4 * (hw - 0.0005), yc, z - 0.006)))
+		"magguard":
+			for k5: int in 3:
+				var z5 := z0 - ln * (0.2 + k5 * 0.3)
+				var ring := MeshInstance3D.new()
+				var tm := TorusMesh.new()
+				tm.inner_radius = hh * 1.15
+				tm.outer_radius = hh * 1.15 + 0.006
+				tm.rings = 24
+				ring.mesh = tm
+				ring.material_override = neon_material()
+				ring.position = Vector3(0, yc, z5)
+				ring.rotation = Vector3(PI * 0.5, 0, 0)
+				n.add_child(ring)
+				n.add_child(_bx_mi(Vector3(0.006, 0.01, 0.02), surface_material("steel"), Vector3(-hw - 0.003, yc + hh * 0.8, z5)))
+	return n
+
+
+## Pistol grip replacements (a sleeve around the factory grip, raked like the original).
+static func _grip_mod(kind: String, grip: Vector3, pistol: bool) -> Node3D:
+	var n := Node3D.new()
+	n.name = "grip_" + kind
+	var rake := Vector3(-0.28 if not pistol else -0.2, 0, 0)
+	var g := grip + Vector3(0, -0.006, 0.004)
+	var sz := Vector3(0.031, 0.072, 0.04) if not pistol else Vector3(0.033, 0.07, 0.046)
+	match kind:
+		"rubbergrip":
+			n.add_child(_bx_mi(sz, surface_material("rubber"), g, rake))
+		"ergogrip":
+			n.add_child(_bx_mi(sz, surface_material("polymer"), g, rake))
+			n.add_child(_bx_mi(Vector3(sz.x * 1.08, sz.y * 0.5, sz.z * 0.55), surface_material("rubber"), g + Vector3(0, -0.006, 0.012), rake))   # palm swell
+			for k: int in 3:
+				n.add_child(_bx_mi(Vector3(sz.x * 1.05, 0.004, 0.006), surface_material("rubber"), g + Vector3(0, 0.016 - k * 0.017, -sz.z * 0.5), rake))
+		"skelgrip":
+			for s: float in [-1.0, 1.0]:
+				n.add_child(_bx_mi(Vector3(0.004, sz.y, sz.z), surface_material("steel"), g + Vector3(s * sz.x * 0.5, 0, 0), rake))
+			n.add_child(_bx_mi(Vector3(sz.x, 0.006, sz.z), surface_material("steel"), g + Vector3(0, -sz.y * 0.5, 0), rake))
+		"stipplegrip":
+			n.add_child(_bx_mi(sz, Game.flat_mat(Color(0.28, 0.26, 0.2), 0.0, 0.95), g, rake))
+			n.add_child(_bx_mi(Vector3(sz.x * 1.04, 0.004, sz.z * 1.04), surface_material("rubber"), g + Vector3(0, -sz.y * 0.47, 0), rake))
+		"biogrip":
+			n.add_child(_bx_mi(sz, surface_material("polymer"), g, rake))
+			for s2: float in [-1.0, 1.0]:
+				n.add_child(_bx_mi(Vector3(0.0015, sz.y * 0.7, 0.004), neon_material(), g + Vector3(s2 * (sz.x * 0.5 + 0.0005), 0, 0.008), rake))
+			n.add_child(_bx_mi(Vector3(0.008, 0.008, 0.002), Game.glow_mat(Color(1.0, 0.25, 0.4), 2.5), g + Vector3(-sz.x * 0.5 - 0.001, 0.02, 0.0), rake))
+	return n
+
+
+## Charging handle upgrades: a latch at the rear top of the receiver, reaching out to the left.
+static func _charging_mod(kind: String, gm: Dictionary) -> Node3D:
+	var n := Node3D.new()
+	n.name = "charging_" + kind
+	var mo := _vec(gm.get("mount_optic", [0, 0.04, -0.03]))
+	var rear := _vec(gm.get("sight_rear", [0, mo.y + 0.02, mo.z + 0.09]))
+	var p := Vector3(0, mo.y - 0.012, maxf(rear.z, mo.z + 0.08) + 0.02)
+	var steel := surface_material("steel")
+	match kind:
+		"extcharge":
+			n.add_child(_bx_mi(Vector3(0.03, 0.006, 0.012), steel, p + Vector3(-0.022, 0, 0)))
+		"ambicharge":
+			for s: float in [-1.0, 1.0]:
+				n.add_child(_bx_mi(Vector3(0.024, 0.006, 0.012), steel, p + Vector3(s * 0.02, 0, 0)))
+		"raptor":
+			for s2: float in [-1.0, 1.0]:
+				n.add_child(_bx_mi(Vector3(0.03, 0.008, 0.018), steel, p + Vector3(s2 * 0.024, 0, 0.002), Vector3(0, s2 * 0.25, 0)))
+		"gascharge":
+			n.add_child(_bx_mi(Vector3(0.03, 0.006, 0.012), steel, p + Vector3(-0.022, 0, 0)))
+			n.add_child(_cyl_mi(0.005, 0.05, surface_material("steel"), p + Vector3(-0.02, -0.012, -0.03), Vector3(PI * 0.5, 0, 0), 12))
+			n.add_child(_bx_mi(Vector3(0.0015, 0.004, 0.04), Game.glow_mat(Color(1.0, 0.7, 0.2), 2.0), p + Vector3(-0.0255, -0.012, -0.03)))
+		"autocharge":
+			n.add_child(_bx_mi(Vector3(0.026, 0.016, 0.03), surface_material("polymer"), p + Vector3(-0.026, -0.006, -0.004)))
+			n.add_child(_cyl_mi(0.006, 0.012, steel, p + Vector3(-0.04, -0.006, -0.004), Vector3(0, 0, PI * 0.5), 14))
+			for k: int in 3:
+				n.add_child(_bx_mi(Vector3(0.002, 0.003, 0.004), neon_material(), p + Vector3(-0.0395, 0.004, -0.014 + k * 0.009)))
 	return n
 
 

@@ -798,7 +798,10 @@ func _set_edit(gid: String) -> void:
 	mid_box.add_child(sp)
 	for slot in Game.gun_slots(gid):
 		var s := str(slot)
-		var b := _btn(mid_box, "", func() -> void: _open_picker(gid, s), 520.0, 40.0)
+		var compact := Game.gun_slots(gid).size() > 11
+		var b := _btn(mid_box, "", func() -> void: _open_picker(gid, s), 520.0, 33.0 if compact else 40.0)
+		if compact:
+			b.add_theme_font_size_override("font_size", 20)
 		b.set_meta("slot", s)
 		b.focus_entered.connect(func() -> void: _describe(gid, s))
 		_slot_text(b, gid, s)

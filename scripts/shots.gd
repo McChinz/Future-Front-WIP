@@ -409,6 +409,10 @@ func _gun_range() -> void:
 		["ak74", {"optic": "kobra", "siderail": "sidelight", "stockmod": "shellcuff", "trigger": "hairtrigger"}, Color("#232427"), true],
 		["m14", {"optic": "scope4", "siderail": "rangefinder", "stockmod": "recoilpad", "trigger": "flattrigger"}, Color("#4c5a3a"), true],
 		["vector", {"optic": "reddot", "siderail": "holomarker", "stockmod": "counterweight", "trigger": "lighttrigger"}, Color("#6f747a"), true],
+		["m4", {"optic": "mro", "handguard": "heatsink", "grip": "biogrip", "charging": "raptor", "stockmod": "recoilpad"}, Color("#232427"), true],
+		["scarh", {"optic": "holo", "handguard": "magguard", "grip": "ergogrip", "charging": "autocharge"}, Color("#2e3238"), true],
+		["ak74", {"optic": "reddot", "handguard": "carbonguard", "grip": "stipplegrip", "charging": "gascharge"}, Color("#232427"), true],
+		["mp5", {"handguard": "quadrail", "grip": "skelgrip", "charging": "ambicharge"}, Color("#232427"), true],
 	]
 	var idx := 0
 	for su in setups:
