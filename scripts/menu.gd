@@ -461,8 +461,7 @@ func _weapon_info(parent: VBoxContainer, gid: String, slot_title: String) -> voi
 # ------------------------------------------------------------------ loadout overview
 func show_loadout() -> void:
 	current = "loadout"
-	dropdown = null
-	_clear()
+	_clear()       # also frees an open Customize/Swap/Remove dropdown
 	card_buttons.clear()
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 12)
