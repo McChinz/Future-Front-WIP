@@ -268,7 +268,7 @@ func _add_target(base: Vector3, kind: String, amp: float = 0.0, speed: float = 0
 	hp_lbl.font_size = 48
 	hp_lbl.pixel_size = 0.0009
 	hp_lbl.fixed_size = true
-	hp_lbl.no_depth_test = true
+	hp_lbl.visible = false
 	hp_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	hp_lbl.position = Vector3(0, 2.15, 0)
 	hp_lbl.outline_size = 10
@@ -399,15 +399,17 @@ func _update_targets(dt: float) -> void:
 			if str(t["kind"]) == "steel":
 				pivot.rotation.x = move_toward(pivot.rotation.x, 0.0, dt * 2.0)
 		var lbl: Label3D = t["label"]
-		var d := player.pos.distance_to(t["pos"]) if player != null else 0.0
-		if str(t["kind"]) == "steel":
-			lbl.text = "%d m" % int(d)
-		else:
-			lbl.text = "%d / %d" % [int(ceilf(maxf(float(t["hp"]), 0.0))), int(hpmax)]
-		lbl.modulate = Color(1, 1, 1, 0.85) if float(t["down_t"]) <= 0.0 else Color(0.5, 1.0, 0.6)
+		var hurt := float(t["hp"]) < hpmax and str(t["kind"]) != "steel"
+		lbl.visible = hurt or float(t["down_t"]) > 0.0
+		if lbl.visible:
+			lbl.text = "%d / %d" % [int(ceilf(maxf(float(t["hp"]), 0.0))), int(hpmax)] if float(t["down_t"]) <= 0.0 else "DOWN"
+			lbl.modulate = Color(1, 1, 1, 0.9) if float(t["down_t"]) <= 0.0 else Color(0.5, 1.0, 0.6)
 
 
 func _reset_target(t: Dictionary) -> void:
+	if int(t["shots"]) > 0:
+		t["prev_dmg"] = float(t["dmg"])
+		t["prev_shots"] = int(t["shots"])
 	t["hp"] = float(TARGET_HP[target_armor])
 	t["down_t"] = 0.0
 	t["first_t"] = -1.0
@@ -552,7 +554,6 @@ func _floater(p: Vector3, text: String, col: Color) -> void:
 	l.font_size = 56
 	l.pixel_size = 0.0009
 	l.fixed_size = true
-	l.no_depth_test = true
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.outline_size = 12
 	l.modulate = col
@@ -615,7 +616,10 @@ func _update_overlay() -> void:
 	var ex: Dictionary = t.get("expect", {})
 	var txt := "LAST TARGET  %d m\n" % int(float(t.get("last_dist", 0.0)))
 	txt += "Hit for %d%s\n" % [int(roundf(float(t.get("last_dmg", 0.0)))), "  HEADSHOT" if bool(t.get("last_head", false)) else ""]
-	txt += "This string: %d dmg, %d shots\n" % [int(float(t["dmg"])), int(t["shots"])]
+	if int(t["shots"]) > 0:
+		txt += "This string: %d dmg, %d shots\n" % [int(float(t["dmg"])), int(t["shots"])]
+	elif t.has("prev_shots"):
+		txt += "Last string: %d dmg, %d shots\n" % [int(float(t["prev_dmg"])), int(t["prev_shots"])]
 	if t.has("ttk"):
 		txt += "Last kill: %d shots in %d ms\n" % [int(t["kill_shots"]), int(float(t["ttk"]))]
 	if not ex.is_empty():

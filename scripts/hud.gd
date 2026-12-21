@@ -350,6 +350,8 @@ func _process(dt: float) -> void:
 		return
 
 	if bool(m.is_range):
+		if hint_lbl.text.begins_with("100 v 100"):
+			hint_lbl.text = "FIRING RANGE  -  endless ammo.   SELECT range menu (loadout, class, armor, targets, respawn)   R2 fire  L2 aim  X reload  Y swap"
 		team_lbl.text = "FIRING RANGE"
 		blue_bar.visible = false
 		red_bar.visible = false
