@@ -6,8 +6,8 @@ import json, os, sys
 PROJ = sys.argv[1]
 PACK = sys.argv[2]
 
-PRI_SLOTS = ["optic", "muzzle", "barrel", "handguard", "underbarrel", "siderail", "magazine", "grip", "stock", "stockmod", "charging", "trigger", "ammo", "finish"]
-SEC_SLOTS = ["optic", "muzzle", "underbarrel", "magazine", "grip", "trigger", "ammo", "finish"]
+PRI_SLOTS = ["optic", "muzzle", "barrel", "handguard", "underbarrel", "siderail", "magazine", "grip", "stock", "stockmod", "charging", "trigger", "ammo"]
+SEC_SLOTS = ["optic", "muzzle", "underbarrel", "magazine", "grip", "trigger", "ammo"]
 
 def w(id, name, slot, cls, unlock, damage, min_damage, rng, max_range, rpm, auto, mag, reserve, reload,
       hip, ads, recoil, ads_time, move, zoom, sound, pellets=1, headshot=1.5):

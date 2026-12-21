@@ -70,6 +70,15 @@ var emp_t: float = 0.0       # hit by an EMP: optics and fire control glitching
 var frags: int = 1
 var emps: int = 0
 var throw_cd: float = 0.0
+# progression / class / armour
+var level: int = 1
+var cls: String = "assault"
+var armor: String = "medium"
+var max_hp: float = 100.0
+var downed_t: float = 0.0     # > 0: down and waiting for a medic
+var revive_tgt = null         # support: the teammate being saved (Bot or player)
+var revive_t: float = 0.0
+var tac_left: int = 0         # ammo packs / radars left
 
 var kills: int = 0
 var player_dmg: float = 0.0

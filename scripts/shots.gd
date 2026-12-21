@@ -145,13 +145,17 @@ func run() -> void:
 	Game.set_loadout_gun("primary", "m4")
 	Game.set_loadout_gun("secondary", "m1911")
 	Game.save["credits"] = 12850
-	Game.save["owned"] = {"m4": {"holo": true, "comp": true, "longbarrel": true, "vgrip": true, "extmag": true, "fin_tan": true, "reddot": true, "kobra": true}}
+	Game.save["owned"] = {"m4": {"holo": true, "comp": true, "longbarrel": true, "vgrip": true, "extmag": true, "fin_tan": true, "reddot": true, "kobra": true, "peq": true, "ergogrip": true}}
+	Game.set_class("assault")
+	Game.set_armor("light")
 	Game.set_att("m4", "optic", "holo")
 	Game.set_att("m4", "muzzle", "comp")
 	Game.set_att("m4", "barrel", "longbarrel")
 	Game.set_att("m4", "underbarrel", "vgrip")
 	Game.set_att("m4", "magazine", "extmag")
 	Game.set_att("m4", "finish", "fin_tan")
+	Game.set_att("m4", "siderail", "peq")
+	Game.set_att("m4", "grip", "ergogrip")
 	await _gun_range()
 	main_ref.show_menu(null)
 	await _wait(2.0)
@@ -165,9 +169,30 @@ func run() -> void:
 	main_ref.menu.show_weapon_select("primary")
 	await _wait(1.2)
 	await _snap("02c_weapon_select")
+	main_ref.menu._class_info(true)
+	await _wait(0.6)
+	await _snap("02f_class_select")
+	main_ref.menu._class_info(false)
+	await _wait(0.6)
+	await _snap("02g_armor_select")
 	main_ref.menu.show_customize("m4")
-	await _wait(1.2)
+	for k: int in 36:
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		if k % 2 == 0:
+			_save_frame("explode", k / 2)
+	await _wait(0.8)
 	await _snap("02d_customize")
+	main_ref.menu._set_cosmetics(true)
+	for k2: int in 30:
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		if k2 % 2 == 0:
+			_save_frame("explode", 18 + k2 / 2)
+	await _wait(0.6)
+	await _snap("02h_cosmetics_assembled")
+	main_ref.menu._set_cosmetics(false)
+	await _wait(1.0)
 	main_ref.menu._open_picker("m4", "optic")
 	await _wait(1.0)
 	await _snap("02b_attachment_picker")

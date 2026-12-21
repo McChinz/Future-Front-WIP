@@ -12,6 +12,15 @@ var is_player: bool = true
 var callsign: String = "YOU"
 var pos: Vector3 = Vector3.ZERO
 var hp: float = 100.0
+var max_hp: float = 100.0
+var armor := "medium"
+var armor_d: Dictionary = {}
+var pclass := "assault"
+var tac_kind := "emp"         # class tactical: emp / ammo / radar
+var tac_left: int = 1
+var downed_t := 0.0           # > 0 while bleeding out waiting for a medic
+var revive_t := 0.0           # progress of reviving a teammate (support)
+var revive_who = null
 var crouching: bool = false
 var moving: bool = false
 var sprinting: bool = false
@@ -177,6 +186,13 @@ const WALLRUN_TIME := 1.8
 
 
 func setup(m: Node, spawn: Vector3, face_yaw: float) -> void:
+	armor = Game.player_armor()
+	armor_d = Game.ARMORS[armor]
+	pclass = Game.player_class()
+	tac_kind = str(Game.CLASSES[pclass]["tactical"])
+	tac_left = int(Game.CLASSES[pclass]["tac_count"])
+	max_hp = float(armor_d["hp"])
+	hp = max_hp
 	match_ref = m
 	collision_layer = 2
 	collision_mask = 1
@@ -267,6 +283,32 @@ func setup(m: Node, spawn: Vector3, face_yaw: float) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+## Back on your feet after a medic's revive.
+func revived() -> void:
+	alive = true
+	downed_t = 0.0
+	hp = max_hp * 0.45
+	regen_delay = 2.0
+	vm_root.visible = true
+	head.position.y = 1.62
+	cam.make_current()
+
+
+## Ammo pack pickup: a magazine for each gun and a frag back.
+func resupply() -> bool:
+	var got := false
+	for i: int in weapons_st.size():
+		var mag := int(weapons_st[i]["mag"])
+		var cap := mag * int(weapons_st[i]["reserve"])
+		if int(reserve[i]) < cap:
+			reserve[i] = mini(cap, int(reserve[i]) + mag)
+			got = true
+	if grenades < Game.max_grenades():
+		grenades += 1
+		got = true
+	return got
+
+
 ## Pushes the EMP glitch into the current gun's reticle, scope lens and neon.
 func _apply_emp_glitch() -> void:
 	var g := emp_amt()
@@ -313,8 +355,8 @@ func _physics_process(dt: float) -> void:
 	# health regen
 	if regen_delay > 0.0:
 		regen_delay -= dt
-	elif hp < 100.0:
-		hp = minf(100.0, hp + 28.0 * dt)
+	elif hp < max_hp:
+		hp = minf(max_hp, hp + 28.0 * dt * max_hp / 100.0)
 	pos = global_position
 
 
@@ -417,9 +459,11 @@ func _move(dt: float, st: Dictionary) -> void:
 			fuel_delay -= dt
 		else:
 			fuel = minf(100.0, fuel + 24.0 * dt)
-	var spd := 5.2 * float(st["move"])
+	var spd := 5.2 * float(st["move"]) * float(armor_d.get("speed", 1.0))
+	if revive_t > 0.0:
+		spd = 0.0         # kneeling over a teammate
 	if sprinting:
-		spd *= 1.45
+		spd *= float(armor_d.get("sprint", 1.45))
 	if crouching:
 		spd *= 0.55
 	spd *= lerpf(1.0, 0.6, ads_amt)
@@ -429,7 +473,7 @@ func _move(dt: float, st: Dictionary) -> void:
 	if wallrunning:
 		_wallrun(dt, iv)
 	else:
-		if not on_floor and wall_cd <= 0.0 and iv.y < -0.5 and hv.length() > 3.5:
+		if not on_floor and wall_cd <= 0.0 and iv.y < -0.5 and hv.length() > 3.5 and float(armor_d.get("wallrun", 1.6)) > 0.0:
 			var n := _find_wall()
 			if n != Vector3.ZERO:
 				wallrunning = true
@@ -449,7 +493,7 @@ func _move(dt: float, st: Dictionary) -> void:
 				if on_floor:
 					velocity.y = 6.8
 					crouching = false
-				elif fuel >= 20.0:
+				elif fuel >= 20.0 and bool(armor_d.get("jet", true)):
 					# jetpack boost on the second jump
 					velocity.y = minf(maxf(velocity.y, 0.0) + JET_BOOST, 12.0)
 					var push := dir * 2.5
@@ -506,7 +550,7 @@ func _find_wall() -> Vector3:
 func _wallrun(dt: float, iv: Vector2) -> void:
 	wallrun_t += dt
 	var n := _find_wall()
-	if n == Vector3.ZERO or wallrun_t > WALLRUN_TIME or iv.y > -0.2:
+	if n == Vector3.ZERO or wallrun_t > float(armor_d.get("wallrun", WALLRUN_TIME)) or iv.y > -0.2:
 		_end_wallrun()
 		return
 	wall_n = n
@@ -516,7 +560,9 @@ func _wallrun(dt: float, iv: Vector2) -> void:
 	var sp := maxf(Vector3(velocity.x, 0.0, velocity.z).length(), 7.2)
 	velocity.x = along.x * sp - n.x * 0.8
 	velocity.z = along.z * sp - n.z * 0.8
-	velocity.y = move_toward(velocity.y, -1.2, 5.0 * dt)
+	# light armour glides flat along the wall; medium sinks noticeably
+	var sink := float(armor_d.get("wall_sink", 1.2))
+	velocity.y = move_toward(velocity.y, -sink - wallrun_t * sink * 0.6, (12.0 if sink < 1.0 else 5.0) * dt)
 	if Input.is_action_just_pressed("jump"):
 		var kick := n * 6.5 + along * 3.5
 		velocity = Vector3(kick.x, 7.2, kick.z)
@@ -561,18 +607,34 @@ func _weapon(dt: float, st: Dictionary) -> void:
 		ads_amt = 0.0
 		Game.sfx("ui_move", -6.0, 0.7)
 		return
-	if Input.is_action_just_pressed("reload") and reload_t <= 0.0 and int(ammo[cur]) < int(st["mag"]) and int(reserve[cur]) > 0:
+	# support: hold reload next to a downed teammate to revive them (you can't shoot meanwhile)
+	revive_who = match_ref.revive_candidate(global_position) if pclass == "support" else null
+	if revive_who != null and Input.is_action_pressed("reload"):
+		revive_t += dt
+		if revive_t >= 3.0:
+			match_ref.revive(revive_who, self)
+			revive_t = 0.0
+		return
+	revive_t = 0.0
+	if Input.is_action_just_pressed("reload") and revive_who == null and reload_t <= 0.0 and int(ammo[cur]) < int(st["mag"]) and int(reserve[cur]) > 0:
 		_start_reload(st)
 	if Input.is_action_just_pressed("grenade") and grenades > 0 and reload_t <= 0.0:
 		grenades -= 1
 		var fwd := -cam.global_transform.basis.z
 		match_ref.spawn_grenade(cam.global_position + fwd * 0.6, fwd * 19.0 + Vector3.UP * 4.0 + velocity * 0.5, self)
 		Game.sfx("throw", -4.0)
-	if Input.is_action_just_pressed("tactical") and emps > 0 and reload_t <= 0.0:
-		emps -= 1
+	if Input.is_action_just_pressed("tactical") and tac_left > 0 and reload_t <= 0.0:
 		var fwd2 := -cam.global_transform.basis.z
-		match_ref.spawn_grenade(cam.global_position + fwd2 * 0.6, fwd2 * 20.0 + Vector3.UP * 4.0 + velocity * 0.5, self, "emp")
-		Game.sfx("throw", -4.0, 1.15)
+		tac_left -= 1
+		if tac_kind == "emp":
+			match_ref.spawn_grenade(cam.global_position + fwd2 * 0.6, fwd2 * 20.0 + Vector3.UP * 4.0 + velocity * 0.5, self, "emp")
+			Game.sfx("throw", -4.0, 1.15)
+		elif tac_kind == "ammo":
+			match_ref.spawn_ammo_pack(global_position + Vector3(fwd2.x, 0, fwd2.z).normalized() * 2.2, 0)
+			Game.sfx("throw", -4.0, 0.8)
+		else:
+			match_ref.deploy_radar(global_position + Vector3(fwd2.x, 0, fwd2.z).normalized() * 1.6, 0)
+			Game.sfx("ui_select", -2.0, 0.6)
 	var pressed := Input.is_action_pressed("fire")
 	var trigger := pressed if bool(st["auto"]) else Input.is_action_just_pressed("fire")
 	if not pressed:
@@ -662,6 +724,9 @@ func _viewmodel(dt: float, st: Dictionary) -> void:
 		rot.z += rf * 0.4
 	if switch_t > 0.0:
 		p.y -= switch_t * 0.5
+	if revive_t > 0.0:
+		p.y -= 0.22
+		rot.x -= 0.5
 	vm_off = vm_off.lerp(p, clampf(dt * 20.0, 0.0, 1.0))
 	vm_rot = vm_rot.lerp(rot, clampf(dt * 10.0, 0.0, 1.0))
 	var tgt := base_t
@@ -828,6 +893,7 @@ func take_damage(dmg: float, from_pos: Vector3) -> void:
 	if hp <= 0.0:
 		hp = 0.0
 		alive = false
+		revive_t = 0.0
 		vm_root.visible = false
 
 

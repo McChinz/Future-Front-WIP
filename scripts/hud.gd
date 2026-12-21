@@ -362,11 +362,12 @@ func _process(dt: float) -> void:
 		ammo_lbl.text = str(p.ammo[p.cur])
 		ammo_lbl.modulate = Color(1, 0.4, 0.3) if int(p.ammo[p.cur]) <= int(st["mag"]) / 4 else Color.WHITE
 		reserve_lbl.text = "/ %d" % int(p.reserve[p.cur])
-		nade_lbl.text = ("FRAG x%d    EMP x%d" % [p.grenades, p.emps]) + ("     RELOADING" if p.reload_t > 0.0 else "")
+		var tac_names := {"emp": "EMP", "ammo": "AMMO PACK", "radar": "RADAR"}
+		nade_lbl.text = ("FRAG x%d    %s x%d" % [p.grenades, tac_names.get(p.tac_kind, "TAC"), p.tac_left]) + ("     RELOADING" if p.reload_t > 0.0 else "")
 		_rangefinder(p, st)
-		hp_bar.size.x = 374.0 * p.hp / 100.0
+		hp_bar.size.x = 374.0 * p.hp / p.max_hp
 		hp_bar.color = Color(0.4, 1.0, 0.85) if p.hp > 35.0 else Color(1.0, 0.3, 0.25)
-		vignette.color.a = clampf((60.0 - p.hp) / 60.0, 0.0, 1.0) * 0.35
+		vignette.color.a = clampf((60.0 - p.hp / p.max_hp * 100.0) / 60.0, 0.0, 1.0) * 0.35
 		fuel_bar.size.x = 376.0 * p.fuel / 100.0
 		fuel_bar.color = Color(0.45, 0.78, 1.0) if p.fuel >= 20.0 else Color(0.5, 0.5, 0.55)
 	else:
@@ -418,6 +419,8 @@ func _process(dt: float) -> void:
 			cam.v_offset = 0.0
 	overlay.queue_redraw()
 	minimap.queue_redraw()
+	if m.player != null:
+		_status(m, m.player)
 	var ea: float = m.player.emp_amt() if m.player != null and m.player.alive else 0.0
 	emp_fx.visible = ea > 0.01
 	if emp_fx.visible:
@@ -545,6 +548,27 @@ func _draw_minimap() -> void:
 		if mp.x < -5 or mp.y < -5 or mp.x > sz.x + 5 or mp.y > sz.y + 5:
 			continue
 		minimap.draw_circle(mp, 4.5, Color(0.2, 0.85, 1.0) if b.team == 0 else Color(1.0, 0.22, 0.55))
+	# radar beacons, radar pings (red diamonds, fading) and downed teammates (green crosses)
+	for r: Dictionary in m.radars:
+		if int(r["team"]) != 0:
+			continue
+		var rp2 := _mm(Vector2((r["pos"] as Vector3).x, (r["pos"] as Vector3).z), origin, right, fwd, c, sc)
+		minimap.draw_arc(rp2, m.RADAR_R * sc, 0.0, TAU, 40, Color(0.3, 0.8, 1.0, 0.35), 1.5)
+		minimap.draw_circle(rp2, 3.5, Color(0.3, 0.8, 1.0))
+	for pg: Dictionary in m.pings:
+		if int(pg["team"]) != 0:
+			continue
+		var a := 1.0 - clampf((now - float(pg["t"])) / 3.5, 0.0, 1.0)
+		var pp := _mm(Vector2((pg["pos"] as Vector3).x, (pg["pos"] as Vector3).z), origin, right, fwd, c, sc)
+		var dm := PackedVector2Array([pp + Vector2(0, -6), pp + Vector2(6, 0), pp + Vector2(0, 6), pp + Vector2(-6, 0)])
+		minimap.draw_colored_polygon(dm, Color(1.0, 0.25, 0.35, a))
+	for d in m.downed:
+		var db: Bot = d
+		if db.team != 0:
+			continue
+		var dp := _mm(Vector2(db.pos.x, db.pos.z), origin, right, fwd, c, sc)
+		minimap.draw_rect(Rect2(dp - Vector2(1.5, 5), Vector2(3, 10)), Color(0.4, 1.0, 0.5))
+		minimap.draw_rect(Rect2(dp - Vector2(5, 1.5), Vector2(10, 3)), Color(0.4, 1.0, 0.5))
 	# player arrow
 	var pts := PackedVector2Array([c + Vector2(0, -11), c + Vector2(8, 9), c + Vector2(-8, 9)])
 	minimap.draw_colored_polygon(pts, Color.WHITE if p.alive else Color(0.7, 0.7, 0.7))
@@ -582,3 +606,39 @@ func _rangefinder(p: PlayerController, st: Dictionary) -> void:
 	var q := PhysicsRayQueryParameters3D.create(o, o - p.cam.global_transform.basis.z * 500.0, 1)
 	var hit := p.get_world_3d().direct_space_state.intersect_ray(q)
 	range_lbl.text = ("RNG %d m" % int(o.distance_to(hit["position"]))) if not hit.is_empty() else "RNG ---"
+
+
+var status_lbl: Label = null
+
+
+## Big centre-screen status: bleeding out, reviving someone, radar detection, revive prompt.
+func _status(m, p: PlayerController) -> void:
+	if status_lbl == null:
+		status_lbl = Label.new()
+		status_lbl.add_theme_font_size_override("font_size", 34)
+		status_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+		status_lbl.add_theme_constant_override("outline_size", 6)
+		status_lbl.anchor_left = 0.5
+		status_lbl.anchor_right = 0.5
+		status_lbl.anchor_top = 0.62
+		status_lbl.offset_left = -400
+		status_lbl.offset_right = 400
+		status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		root.add_child(status_lbl)
+	var t := ""
+	var col := Color(1, 1, 1)
+	if not p.alive and p.downed_t > 0.0:
+		t = "DOWNED  -  a medic can still revive you  (%d)" % int(ceil(p.downed_t))
+		col = Color(1.0, 0.45, 0.4)
+	elif p.revive_t > 0.0:
+		t = "REVIVING  %d%%" % int(p.revive_t / 3.0 * 100.0)
+		col = Color(0.5, 1.0, 0.6)
+	elif p.alive and p.revive_who != null:
+		t = "HOLD RELOAD TO REVIVE %s  (%d)" % [str(p.revive_who.callsign), int(ceil(float(p.revive_who.downed_t)))]
+		col = Color(0.5, 1.0, 0.6)
+	elif p.alive and float(m.elapsed) - float(m.detected_t) < 2.0:
+		t = "ENEMY RADAR - YOU'VE BEEN DETECTED"
+		col = Color(1.0, 0.35, 0.35)
+	status_lbl.text = t
+	status_lbl.add_theme_color_override("font_color", col)
+	status_lbl.visible = t != ""

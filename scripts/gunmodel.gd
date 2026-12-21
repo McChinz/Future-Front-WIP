@@ -273,6 +273,7 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 		var o := _attachment(optic_model)
 		if o != null:
 			o.position = _vec(gm.get("mount_optic", [0, 0.04, 0]))
+			o.set_meta("slot", "optic")
 			(slide if slide != null else body).add_child(o)
 	if muz != "nomuzzle":
 		var mname := muz
@@ -281,6 +282,7 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 		var md := _attachment(mname)
 		if md != null:
 			md.position = Vector3(0, 0, mz)
+			md.set_meta("slot", "muzzle")
 			body.add_child(md)
 			flash_z = mz - float(MUZZLE_LEN.get(mname, 0.05))
 	var ub := str(atts.get("underbarrel", "nounder"))
@@ -288,6 +290,7 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 		var u := _attachment(ub)
 		if u != null:
 			u.position = _vec(gm.get("mount_laser" if SIDE_MOUNT.has(ub) else "mount_under", [0, -0.03, -0.3]))
+			u.set_meta("slot", "underbarrel")
 			body.add_child(u)
 	# side rail, stock accessory and trigger (built procedurally)
 	var side := str(atts.get("siderail", "noside"))
@@ -1117,3 +1120,64 @@ static func soldier_meshes(team_color: Color, gear_color: Color) -> Dictionary:
 
 static func soldier_hand() -> Vector3:
 	return _vec(meta().get("soldier_hand", [0.12, 1.24, -0.30]))
+
+
+# ------------------------------------------------------------------ exploded view (customize screen)
+const EXPLODE := {"optic": Vector3(0, 0.085, 0), "muzzle": Vector3(0, 0.0, -0.14), "barrel": Vector3(0, 0.0, -0.075),
+	"handguard": Vector3(0, 0.05, -0.03), "underbarrel": Vector3(0, -0.085, -0.02), "siderail": Vector3(-0.07, 0.045, 0.0),
+	"magazine": Vector3(0, -0.11, 0.015), "grip": Vector3(0, -0.07, 0.05), "stock": Vector3(0, 0.0, 0.13),
+	"stockmod": Vector3(0, 0.05, 0.16), "charging": Vector3(0, 0.06, 0.06), "trigger": Vector3(-0.05, -0.04, 0.0),
+	"rail": Vector3(0, 0.035, 0.0)}
+
+
+static func _part_slot(n: Node) -> String:
+	if n.has_meta("slot"):
+		return str(n.get_meta("slot"))
+	var nm := str(n.name)
+	for pre: String in ["side_", "stockmod_", "handguard_", "grip_", "charging_", "trigger_"]:
+		if nm.begins_with(pre):
+			return {"side_": "siderail", "stockmod_": "stockmod", "handguard_": "handguard", "grip_": "grip",
+				"charging_": "charging", "trigger_": "trigger"}[pre]
+	if nm.begins_with("barrel_"):
+		return "barrel"
+	if nm.begins_with("muzzledev_"):
+		return "muzzle"
+	if nm.begins_with("mag_"):
+		return "magazine"
+	if nm.begins_with("stock_"):
+		return "stock"
+	if nm == "irons":
+		return "optic"
+	if nm == "optic_rail":
+		return "rail"
+	return ""
+
+
+## Parts that fly apart in the exploded view: [{node, slot, rest, vec}].
+static func explode_parts(gun: Node3D) -> Array:
+	var out: Array = []
+	var body := gun.get_node_or_null("body")
+	if body == null:
+		return out
+	var lists: Array = [body.get_children()]
+	if body.get_child_count() > 0 and body.get_child(0) is Node3D:
+		lists.append(body.get_child(0).get_children())   # the gun model's own parts
+	for lst: Array in lists:
+		for n in lst:
+			if not (n is Node3D) or not (n as Node3D).visible:
+				continue
+			var sl := _part_slot(n)
+			if sl == "" or not EXPLODE.has(sl):
+				continue
+			var v: Vector3 = EXPLODE[sl]
+			out.append({"node": n, "slot": sl, "rest": (n as Node3D).position, "vec": v})
+	return out
+
+
+## amt 0 = assembled, 1 = fully exploded. Parts also tilt a little as they separate.
+static func set_explode(parts: Array, amt: float) -> void:
+	var e := amt * amt * (3.0 - 2.0 * amt)
+	for p: Dictionary in parts:
+		var n: Node3D = p["node"]
+		n.position = (p["rest"] as Vector3) + (p["vec"] as Vector3) * e
+		n.rotation.z = 0.12 * e * signf((p["vec"] as Vector3).x + 0.001)

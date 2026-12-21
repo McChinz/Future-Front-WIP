@@ -7,7 +7,7 @@ const PACK_DIR_NAME := "FutureFront"
 const MAX_PLAYER_LEVEL := 30
 const MAX_GUN_LEVEL := 50
 const START_CREDITS := 1500
-const SLOT_ORDER := ["optic", "muzzle", "barrel", "handguard", "underbarrel", "siderail", "magazine", "grip", "stock", "stockmod", "charging", "trigger", "ammo", "finish"]
+const SLOT_ORDER := ["optic", "muzzle", "barrel", "handguard", "underbarrel", "siderail", "magazine", "grip", "stock", "stockmod", "charging", "trigger", "ammo"]
 const SLOT_NAMES := {"optic": "Optic", "muzzle": "Muzzle", "barrel": "Barrel", "underbarrel": "Underbarrel",
 	"siderail": "Side Rail", "magazine": "Magazine", "handguard": "Handguard", "grip": "Pistol Grip", "charging": "Charging Hdl", "stock": "Stock", "stockmod": "Stock Mod", "trigger": "Trigger",
 	"ammo": "Ammo", "finish": "Finish"}
@@ -230,6 +230,26 @@ float emp_time(float a, float time) {
 	return a > 0.35 ? floor(time * 1.3) / 1.3 : time;
 }
 """
+# ---- classes and armour
+const CLASSES := {
+	"assault": {"name": "Assault", "limit": 10, "tactical": "emp", "tac_count": 1,
+		"desc": "Front-line rifleman. Can fit up to 10 attachments on a gun (others: 7). Carries an EMP grenade."},
+	"support": {"name": "Support", "limit": 7, "tactical": "ammo", "tac_count": 3,
+		"desc": "Throws ammo packs for the team and revives downed friendlies within 10 s. Reviving takes 3 s and leaves you exposed."},
+	"recon": {"name": "Recon", "limit": 7, "tactical": "radar", "tac_count": 2,
+		"desc": "Deploys radar beacons that sweep a 45 m radius and ping hostiles on the minimap."},
+}
+const CLASS_ORDER := ["assault", "support", "recon"]
+const ARMORS := {
+	"light": {"name": "Light", "hp": 80.0, "speed": 1.12, "sprint": 1.62, "wallrun": 3.6, "wall_sink": 0.15, "jet": true,
+		"desc": "80 HP. Fastest sprint. Long, flat wall runs that barely lose height."},
+	"medium": {"name": "Medium", "hp": 110.0, "speed": 1.0, "sprint": 1.45, "wallrun": 1.6, "wall_sink": 3.2, "jet": true,
+		"desc": "110 HP. Wall runs drop faster. Jetpack boost jumps."},
+	"heavy": {"name": "Heavy", "hp": 170.0, "speed": 0.82, "sprint": 1.28, "wallrun": 0.0, "wall_sink": 0.0, "jet": false,
+		"desc": "170 HP. Slowest. No wall running and no jetpack boost."},
+}
+const ARMOR_ORDER := ["light", "medium", "heavy"]
+
 const WEATHER_NAMES := ["Dynamic", "Clear", "Overcast", "Rain", "Snow", "Windy", "Storm"]
 var is_day: bool = false
 const MAP_NAMES := ["Neon District", "Summit Vault", "Random"]
@@ -461,6 +481,8 @@ func att_allowed(gun_id: String, att_id: String) -> bool:
 	var w: Dictionary = weapons[gun_id]
 	var a: Dictionary = attachments[att_id]
 	var slots: Array = w["slots"]
+	if str(a["slot"]) == "finish":
+		return true
 	if not slots.has(str(a["slot"])):
 		return false
 	var cl: Array = a["classes"]
@@ -566,6 +588,7 @@ func atts_with(gun_id: String, slot: String, aid: String) -> Array:
 	var out: Array = []
 	for s in gun_slots(gun_id):
 		out.append(aid if str(s) == slot else get_att(gun_id, str(s)))
+	out.append(aid if slot == "finish" else get_finish(gun_id))
 	return out
 
 
@@ -596,11 +619,102 @@ func gun_slots(gun_id: String) -> Array:
 
 func equipped_atts(gun_id: String) -> Array:
 	var out: Array = []
+	var used := 0
+	var cap := att_limit()
 	for s in gun_slots(gun_id):
 		var a := get_att(gun_id, s)
+		if a != "" and a != default_att(gun_id, s):
+			if used >= cap:
+				a = default_att(gun_id, s)     # over the class cap: extra mods don't fit
+			else:
+				used += 1
 		if a != "":
 			out.append(a)
+	var fin := get_finish(gun_id)
+	if fin != "":
+		out.append(fin)
 	return out
+
+
+## Number of non-factory attachments fitted to a gun.
+func att_count(gun_id: String) -> int:
+	var n := 0
+	for s in gun_slots(gun_id):
+		var a := get_att(gun_id, s)
+		if a != "" and a != default_att(gun_id, s):
+			n += 1
+	return n
+
+
+## A bot's own build for a gun: random attachments it has "unlocked" at its level, up to its class cap.
+func random_build(gun_id: String, level: int, limit: int, r: RandomNumberGenerator) -> Array:
+	var out: Array = []
+	var slots := gun_slots(gun_id)
+	var order := slots.duplicate()
+	order.shuffle()
+	var picks := {}
+	var used := 0
+	var want := clampi(int(round(float(limit) * clampf(0.25 + float(level) / 55.0, 0.25, 1.0))), 0, limit)
+	for s in order:
+		if used >= want:
+			break
+		var opts: Array = []
+		for aid in options_for(gun_id, str(s)):
+			var a: Dictionary = attachments[aid]
+			if int(a["unlock"]) > 1 and int(a["unlock"]) <= level and str(a.get("challenge", "")) == "":
+				opts.append(aid)
+		if opts.is_empty() or r.randf() < 0.15:
+			continue
+		picks[s] = opts[r.randi() % opts.size()]
+		used += 1
+	for s2 in slots:
+		out.append(str(picks.get(s2, default_att(gun_id, str(s2)))))
+	var fins: Array = []
+	for f in finish_options():
+		var fa: Dictionary = attachments[f]
+		if int(fa.get("unlock", 1)) <= level and str(fa.get("challenge", "")) != "all":
+			fins.append(f)
+	if not fins.is_empty():
+		out.append(fins[r.randi() % fins.size()])
+	return out
+
+
+func player_class() -> String:
+	var c := str(active_loadout().get("class", "assault"))
+	return c if CLASSES.has(c) else "assault"
+
+
+func player_armor() -> String:
+	var a := str(active_loadout().get("armor", "medium"))
+	return a if ARMORS.has(a) else "medium"
+
+
+func set_class(c: String) -> void:
+	active_loadout()["class"] = c
+	save_game()
+
+
+func set_armor(a: String) -> void:
+	active_loadout()["armor"] = a
+	save_game()
+
+
+func att_limit(cls: String = "") -> int:
+	return int(CLASSES[cls if cls != "" else player_class()]["limit"])
+
+
+## Finishes are cosmetic: kept outside the attachment slots and the attachment cap.
+func get_finish(gun_id: String) -> String:
+	var all_att: Dictionary = save["loadout"]["att"]
+	if all_att.has(gun_id) and all_att[gun_id] is Dictionary and all_att[gun_id].has("finish"):
+		var aid := str(all_att[gun_id]["finish"])
+		if attachments.has(aid) and is_att_unlocked(gun_id, aid):
+			return aid
+	return "fin_black" if attachments.has("fin_black") else ""
+
+
+func finish_options() -> Array:
+	return slot_options.get("finish", [])
 
 
 func active_loadout() -> Dictionary:
@@ -691,6 +805,9 @@ func apply_match_results(r: Dictionary) -> Dictionary:
 		lines.append(["Headshots x%d" % heads, heads * 25])
 	if assists > 0:
 		lines.append(["Assists x%d" % assists, assists * 40])
+	var revs := int(r.get("revives", 0))
+	if revs > 0:
+		lines.append(["Revives x%d" % revs, revs * 150])
 	lines.append(["Time survived %ds" % int(survived), int(survived * 2.0)])
 	if bool(r.get("alive_end", false)):
 		lines.append(["Survived the match", 300])

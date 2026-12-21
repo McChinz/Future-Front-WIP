@@ -59,8 +59,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "The M4 Carbine's versatility makes it a force to be reckoned with. Light, accurate and endlessly customizable.",
    "category": "Assault Rifles"
@@ -102,8 +101,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "Its delayed-blowback system tames recoil, so it can lay down a blistering rate of fire up close.",
    "category": "SMGs"
@@ -145,8 +143,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "A pump-action workhorse. Devastating inside ten meters.",
    "category": "Shotguns"
@@ -188,8 +185,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "A rugged 5.45 mm rifle with punchy damage and a sharp recoil kick.",
    "category": "Assault Rifles"
@@ -231,8 +227,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "Its long, heavy barrel and big magazine let you keep up the pressure.",
    "category": "LMGs"
@@ -274,8 +269,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "The classic close-quarters SMG: smooth, controllable and accurate.",
    "category": "SMGs"
@@ -317,8 +311,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "A semi-auto battle rifle in a modern chassis that hits hard at range.",
    "category": "Marksman Rifles"
@@ -360,8 +353,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "A 7.62 mm battle rifle with heavy damage per shot and a modular monolithic rail.",
    "category": "Assault Rifles"
@@ -403,8 +395,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "A bolt-action .338 sniper rifle. One body shot downs a target at almost any range.",
    "category": "Sniper Rifles"
@@ -446,8 +437,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "A bullpup PDW with a 50-round magazine mounted on top.",
    "category": "SMGs"
@@ -489,8 +479,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "A fully automatic shotgun with surprisingly manageable recoil.",
    "category": "Shotguns"
@@ -532,8 +521,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "A slow-firing, hard-hitting .45 SMG that's easy to control.",
    "category": "SMGs"
@@ -575,8 +563,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "A compact polymer carbine with a smooth recoil impulse.",
    "category": "Assault Rifles"
@@ -618,8 +605,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "A combat shotgun with a perforated heat shield and folding stock.",
    "category": "Shotguns"
@@ -661,8 +647,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "A tiny PDW whose armor-piercing 4.6 mm rounds fire at a frantic rate.",
    "category": "SMGs"
@@ -704,8 +689,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "An iconic bullpup with a long barrel in a short package. Ships with an optic.",
    "category": "Assault Rifles"
@@ -747,8 +731,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "A semi-auto marksman's rifle with a classic wooden skeleton stock.",
    "category": "Sniper Rifles"
@@ -790,8 +773,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "A belt-fed squad automatic weapon with a 100-round box.",
    "category": "LMGs"
@@ -833,8 +815,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "A bullpup pump shotgun with twin magazine tubes and huge capacity.",
    "category": "Shotguns"
@@ -876,8 +857,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "A next-generation 6.8 mm rifle with a heavy punch and a folding stock.",
    "category": "Assault Rifles"
@@ -919,8 +899,7 @@ const DATA = {
     "stockmod",
     "charging",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "A .50 BMG anti-materiel rifle. Nothing survives a hit.",
    "category": "Sniper Rifles"
@@ -956,8 +935,7 @@ const DATA = {
     "magazine",
     "grip",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "A reliable .45 service pistol with a crisp trigger.",
    "category": "Pistols"
@@ -993,8 +971,7 @@ const DATA = {
     "magazine",
     "grip",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "A .357 revolver with a ventilated rib and enormous stopping power.",
    "category": "Pistols"
@@ -1030,8 +1007,7 @@ const DATA = {
     "magazine",
     "grip",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "The classic .45 sidearm, with heavy stopping power.",
    "category": "Pistols"
@@ -1067,8 +1043,7 @@ const DATA = {
     "magazine",
     "grip",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "A select-fire Glock that empties its magazine in a blink.",
    "category": "Pistols"
@@ -1104,8 +1079,7 @@ const DATA = {
     "magazine",
     "grip",
     "trigger",
-    "ammo",
-    "finish"
+    "ammo"
    ],
    "desc": "A massive .50 AE hand cannon.",
    "category": "Pistols"

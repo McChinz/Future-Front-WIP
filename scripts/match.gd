@@ -72,6 +72,14 @@ var puff_t: Array = []
 var puff_i: int = 0
 var grenades: Array = []
 var emp_zones: Array = []     # {pos, t}
+var ammo_packs: Array = []    # {pos, team, node, uses, t}
+var radars: Array = []        # {pos, team, node, t, sweep, ring}
+var pings: Array = []         # {pos, t, team (who sees it)}
+var downed: Array = []        # bots and the player waiting for a revive
+var player_down: Dictionary = {}
+var player_bled := false
+var revive_total := 0
+var detected_t := -100.0
 var squads: Array = []        # see _form_squads()
 var _squad_t := 0.0
 var fx: Array = []
@@ -370,7 +378,7 @@ func _render_bot(b: Bot) -> void:
 	var goff: Transform3D = gun_offsets[b.gun_id]
 	gmm.set_instance_transform(b.gun_i, tr * goff)
 	if t == 0:
-		mm_marker.set_instance_transform(b.mm_i, Transform3D(Basis(Vector3.FORWARD, PI), b.pos + Vector3(0, 2.25 - crouch, 0)) if b.alive else hidden_tr)
+		mm_marker.set_instance_transform(b.mm_i, Transform3D(Basis(Vector3.FORWARD, PI), b.pos + Vector3(0, 2.25 - crouch if b.alive else 0.9, 0)) if (b.alive or b.downed_t > 0.0) else hidden_tr)
 	var fl := b.flash_t > 0.0 and b.alive
 	if fl or b.flash_on:
 		b.flash_on = fl
@@ -482,13 +490,33 @@ func _spawn_bots() -> void:
 				if b.perch < 0:
 					b.role = Bot.RIFLEMAN
 			b.gun_id = _weapon_for(b.role)
-			b.weapon = Game.compute_stats(b.gun_id, [])
-			b.speed = rng.randf_range(4.5, 5.5)
+			# every bot is its own player: a level, a class, an armour type and a custom-built gun
+			b.level = clampi(int(round(pow(rng.randf(), 0.8) * 49.0)) + 1, 1, 50)
+			var cr := rng.randf()
+			b.cls = "assault" if cr < 0.45 else ("support" if cr < 0.75 else "recon")
+			if b.role == Bot.ROOF:
+				b.cls = "recon" if rng.randf() < 0.6 else "assault"
+			var ar := rng.randf()
+			b.armor = "medium"
+			if b.role == Bot.RUSHER or b.role == Bot.ROOF:
+				b.armor = "light" if ar < 0.7 else "medium"
+			elif b.role == Bot.ANCHOR:
+				b.armor = "heavy" if ar < 0.6 else "medium"
+			elif ar < 0.25:
+				b.armor = "light"
+			elif ar > 0.8:
+				b.armor = "heavy"
+			var ad: Dictionary = Game.ARMORS[b.armor]
+			b.max_hp = float(ad["hp"])
+			b.hp = b.max_hp
+			b.weapon = Game.compute_stats(b.gun_id, Game.random_build(b.gun_id, b.level, Game.att_limit(b.cls), rng))
+			b.speed = rng.randf_range(4.5, 5.5) * float(ad["speed"])
 			if b.role == Bot.RUSHER:
-				b.speed = rng.randf_range(6.0, 6.8)
+				b.speed = rng.randf_range(6.0, 6.8) * float(ad["speed"])
+			b.tac_left = 2 if b.cls != "assault" else 0
 			b.offset = Vector2(rng.randf_range(-3.0, 3.0), rng.randf_range(-3.0, 3.0))
 			b.frags = 1 if rng.randf() < 0.6 else 0
-			b.emps = 1 if rng.randf() < 0.3 else 0
+			b.emps = 1 if b.cls == "assault" and rng.randf() < 0.6 else 0
 			b.think_t = rng.randf() * 0.3
 			b.yaw = -PI * 0.5 if team == 0 else PI * 0.5
 			b.strafe_t = rng.randf()
@@ -618,12 +646,13 @@ func _physics_process(dt: float) -> void:
 	_update_fx(dt)
 	_update_grenades(dt)
 	_update_emp(dt)
+	_update_class_gear(dt)
 	_squad_t -= dt
 	if _squad_t <= 0.0:
 		_squad_t = 0.5
 		for sq: Dictionary in squads:
 			_squad_think(sq)
-	if not player.alive:
+	if not player.alive and player_down.is_empty():
 		_spectate(dt)
 	if ended:
 		end_timer -= dt / maxf(Engine.time_scale, 0.01)
@@ -663,6 +692,11 @@ func _autotest_step(dt: float) -> void:
 	if _autotest_t > 30.0 and _autotest_t - dt <= 30.0:
 		spawn_grenade(player.pos + Vector3(0, 2, 0), Vector3(4, 3, 0), player, "emp")
 		print("AUTOTEST: squads ", squads.size(), " emp thrown")
+	if _autotest_t > 120.0 and _autotest_t - dt <= 120.0:
+		var lv := 0
+		for b0: Bot in all_bots:
+			lv += b0.level
+		print("AUTOTEST: revives ", revive_total, " downed now ", downed.size(), " radars ", radars.size(), " ammo packs ", ammo_packs.size(), " avg bot level ", lv / maxi(all_bots.size(), 1))
 	if _autotest_t > 34.0 and _autotest_t - dt <= 34.0:
 		var engaged := 0
 		for sq: Dictionary in squads:
@@ -741,6 +775,276 @@ func _node_in(b: Bot, f0: float, f1: float, edge: bool) -> int:
 				continue
 		return i
 	return rng.randi() % n
+
+
+# ------------------------------------------------------------------ class gear: revives, ammo packs, radar
+## Is a support player/bot of this team alive and close enough to come and help?
+func _medic_near(team: int, p: Vector3, for_player: bool = false) -> bool:
+	if team == 0 and player.alive and player.pclass == "support" and player.pos.distance_to(p) < 70.0 and not for_player:
+		return true
+	for m: Bot in teams[team]:
+		if m.alive and m.cls == "support" and m.pos.distance_to(p) < 70.0:
+			return true
+	return false
+
+
+## Downed teammate the player (a support) is close enough to revive.
+func revive_candidate(p: Vector3):
+	for d in downed:
+		if d is Bot and (d as Bot).team == 0 and (d as Bot).downed_t > 0.0 and ((d as Bot).pos.distance_to(p) < 2.4):
+			return d
+	return null
+
+
+func revive(who, by) -> void:
+	if who is Bot:
+		var b := who as Bot
+		if b.downed_t <= 0.0:
+			return
+		b.downed_t = 0.0
+		b.alive = true
+		b.hp = b.max_hp * 0.45
+		b.last_hit = elapsed
+		b.fall = 0.0
+		b.death_t = 0.0
+		b.settled = false
+		b.pos.y = b.base_y
+		b.target = null
+		b.hold_t = 1.0
+		alive_count[b.team] = int(alive_count[b.team]) + 1
+		downed.erase(b)
+		revive_total += 1
+		hud.add_killfeed(str(by.callsign), int(by.team), "REVIVE", b.callsign, b.team, false)
+		if bool(by.is_player):
+			hud.popup("+150  REVIVE", Color(0.5, 1.0, 0.6))
+			stats["revives"] = int(stats.get("revives", 0)) + 1
+	elif who == player and not player.alive:
+		player_down = {}
+		player.revived()
+		hud.add_killfeed(str(by.callsign), 0, "REVIVE", "YOU", 0, false)
+		spec_bot = null
+
+
+## Support bot reviving: walk over, kneel for 3 s (exposed), get them up. Returns true while busy.
+func _bot_revive_step(b: Bot, dt: float) -> bool:
+	var t = b.revive_tgt
+	var tp: Vector3
+	var still_down := false
+	if t is Bot:
+		still_down = (t as Bot).downed_t > 0.0
+		tp = (t as Bot).pos
+	else:
+		still_down = not player.alive and player.downed_t > 0.0
+		tp = player.pos
+	if not still_down or (b.target != null and b.target.pos.distance_to(b.pos) < 12.0):
+		b.revive_tgt = null
+		b.revive_t = 0.0
+		return false
+	var to := tp - b.pos
+	to.y = 0.0
+	var d := to.length()
+	if d > 1.6:
+		if d < 8.0:
+			var step := minf(b.speed * 1.2 * dt, d - 1.4)
+			b.pos += to / d * step
+			b.moving = true
+			b.yaw = atan2(-to.x, -to.z)
+			b.walk_phase += dt * 11.0
+			b.swing = sin(b.walk_phase) * 0.6
+			return true
+		b.goal = city.nearest_node(tp)
+		b.hold_t = 0.0
+		return false
+	b.crouching = true
+	b.moving = false
+	b.swing = 0.0
+	b.revive_t += dt
+	if b.revive_t >= 3.0:
+		revive(t, b)
+		b.revive_tgt = null
+		b.revive_t = 0.0
+	return true
+
+
+func spawn_ammo_pack(p: Vector3, team: int) -> void:
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 2.0, 0), p + Vector3(0, -6.0, 0), 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var gp: Vector3 = hit["position"] if not hit.is_empty() else p
+	var n := Node3D.new()
+	add_child(n)
+	n.global_position = gp
+	var bx := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.55, 0.3, 0.38)
+	bx.mesh = bm
+	bx.material_override = Game.flat_mat(Color(0.25, 0.3, 0.22), 0.7, 0.3)
+	bx.position.y = 0.15
+	n.add_child(bx)
+	var band := MeshInstance3D.new()
+	var bb := BoxMesh.new()
+	bb.size = Vector3(0.56, 0.06, 0.39)
+	band.mesh = bb
+	band.material_override = Game.glow_mat(Color(0.3, 1.0, 0.5) if team == 0 else Color(1.0, 0.4, 0.3), 2.2)
+	band.position.y = 0.25
+	n.add_child(band)
+	var l := OmniLight3D.new()
+	l.light_color = Color(0.3, 1.0, 0.5) if team == 0 else Color(1.0, 0.4, 0.3)
+	l.light_energy = 0.8
+	l.omni_range = 3.0
+	l.position.y = 0.6
+	n.add_child(l)
+	ammo_packs.append({"pos": gp, "team": team, "node": n, "uses": 4, "t": 45.0})
+
+
+func deploy_radar(p: Vector3, team: int) -> void:
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 2.0, 0), p + Vector3(0, -6.0, 0), 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var gp: Vector3 = hit["position"] if not hit.is_empty() else p
+	var col := Color(0.3, 0.8, 1.0) if team == 0 else Color(1.0, 0.3, 0.35)
+	var n := Node3D.new()
+	add_child(n)
+	n.global_position = gp
+	var mast := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.04
+	cm.bottom_radius = 0.18
+	cm.height = 1.1
+	mast.mesh = cm
+	mast.material_override = Game.flat_mat(Color(0.15, 0.16, 0.18), 0.6, 0.5)
+	mast.position.y = 0.55
+	n.add_child(mast)
+	var dish := MeshInstance3D.new()
+	var dm := BoxMesh.new()
+	dm.size = Vector3(0.7, 0.18, 0.04)
+	dish.mesh = dm
+	dish.material_override = Game.glow_mat(col, 2.0)
+	dish.position.y = 1.15
+	dish.name = "dish"
+	n.add_child(dish)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.96
+	tm.outer_radius = 1.0
+	tm.rings = 48
+	ring.mesh = tm
+	var rm := StandardMaterial3D.new()
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	rm.albedo_color = Color(col.r, col.g, col.b, 0.8)
+	ring.material_override = rm
+	ring.position.y = 0.15
+	ring.visible = false
+	n.add_child(ring)
+	radars.append({"pos": gp, "team": team, "node": n, "t": 40.0, "sweep": 0.5, "ring": ring, "ring_t": 9.0})
+
+
+const RADAR_R := 45.0
+
+
+func _update_class_gear(dt: float) -> void:
+	# downed bleed-out timers
+	for i: int in range(downed.size() - 1, -1, -1):
+		var b: Bot = downed[i]
+		b.downed_t -= dt
+		if b.downed_t <= 0.0:
+			b.downed_t = 0.0
+			downed.remove_at(i)
+	if not player_down.is_empty():
+		player.downed_t -= dt
+		if player.downed_t <= 0.0:
+			var pd := player_down
+			player_down = {}
+			player.downed_t = 0.0
+			player_bled = true
+			_player_killed(pd["killer"], pd["w"], bool(pd["head"]))
+	# support bots go for downed teammates (player too)
+	if int(elapsed * 2.0) != int((elapsed - dt) * 2.0):
+		for d in downed:
+			_call_medic(d as Bot, (d as Bot).team, (d as Bot).pos)
+		if not player_down.is_empty():
+			_call_medic(null, 0, player.pos)
+	# ammo packs
+	for i2: int in range(ammo_packs.size() - 1, -1, -1):
+		var a: Dictionary = ammo_packs[i2]
+		a["t"] = float(a["t"]) - dt
+		var n: Node3D = a["node"]
+		n.rotation.y += dt * 0.8
+		if int(a["team"]) == 0 and player.alive and player.pos.distance_to(a["pos"]) < 2.0 and player.resupply():
+			a["uses"] = int(a["uses"]) - 1
+			Game.sfx("reload", -2.0, 1.2)
+			hud.popup("AMMO RESUPPLIED", Color(0.5, 1.0, 0.6))
+		if float(a["t"]) <= 0.0 or int(a["uses"]) <= 0:
+			n.queue_free()
+			ammo_packs.remove_at(i2)
+	# radar sweeps
+	for i3: int in range(radars.size() - 1, -1, -1):
+		var r: Dictionary = radars[i3]
+		r["t"] = float(r["t"]) - dt
+		var n2: Node3D = r["node"]
+		(n2.get_node("dish") as Node3D).rotation.y += dt * 3.0
+		var ring: MeshInstance3D = r["ring"]
+		r["ring_t"] = float(r["ring_t"]) + dt
+		var rk := float(r["ring_t"]) / 1.2
+		ring.visible = rk < 1.0
+		if ring.visible:
+			ring.scale = Vector3.ONE * maxf(rk * RADAR_R, 0.1)
+			(ring.material_override as StandardMaterial3D).albedo_color.a = 0.8 * (1.0 - rk)
+		r["sweep"] = float(r["sweep"]) - dt
+		if float(r["sweep"]) <= 0.0:
+			r["sweep"] = 3.0
+			r["ring_t"] = 0.0
+			_radar_sweep(r)
+		if float(r["t"]) <= 0.0 or _in_emp(r["pos"]):
+			if float(r["t"]) <= 0.0:
+				n2.queue_free()
+				radars.remove_at(i3)
+	for i4: int in range(pings.size() - 1, -1, -1):
+		if elapsed - float((pings[i4] as Dictionary)["t"]) > 3.5:
+			pings.remove_at(i4)
+
+
+func _call_medic(d: Bot, team: int, p: Vector3) -> void:
+	var best: Bot = null
+	var bd := 45.0
+	for m: Bot in teams[team]:
+		if not m.alive or m.cls != "support" or m.revive_tgt != null or m.on_roof or m.flying:
+			continue
+		if m.target != null and m.target.pos.distance_to(m.pos) < 15.0:
+			continue
+		var dd := m.pos.distance_to(p)
+		if dd < bd:
+			bd = dd
+			best = m
+	if best != null:
+		best.revive_tgt = d if d != null else player
+		best.revive_t = 0.0
+		best.goal = city.nearest_node(p)
+		best.hold_t = 0.0
+
+
+func _radar_sweep(r: Dictionary) -> void:
+	var team := int(r["team"])
+	var p: Vector3 = r["pos"]
+	Game.sfx3d("ui_move", p, -6.0, 0.5)
+	var found: Array = []
+	for e: Bot in teams[1 - team]:
+		if e.alive and e.pos.distance_to(p) < RADAR_R:
+			found.append(e.pos)
+	if team == 1 and player.alive and player.pos.distance_to(p) < RADAR_R:
+		found.append(player.pos)
+		detected_t = elapsed
+	for fp: Vector3 in found:
+		pings.append({"pos": fp, "t": elapsed, "team": team})
+	# the radar's team acts on it: nearby squads get a contact
+	if not found.is_empty():
+		for sq: Dictionary in squads:
+			if int(sq["team"]) == team and not (sq["members"] as Array).is_empty() and ((sq["leader"] as Bot).pos.distance_to(p) < 120.0):
+				var best: Vector3 = found[0]
+				for fp2: Vector3 in found:
+					if fp2.distance_to((sq["leader"] as Bot).pos) < best.distance_to((sq["leader"] as Bot).pos):
+						best = fp2
+				_squad_contact(sq, best)
 
 
 # ------------------------------------------------------------------ squads
@@ -879,6 +1183,16 @@ func _squad_think(sq: Dictionary) -> void:
 				m4.goal = (best["leader"] as Bot).cur_node
 			members.clear()
 			return
+	# class gear: recon drops a radar near the fight, support throws ammo for the team
+	for m6: Bot in members:
+		if m6.tac_left <= 0 or m6.on_roof or m6.in_spawn:
+			continue
+		if m6.cls == "recon" and (str(sq["state"]) == "engage" or rng.randf() < 0.02) and rng.randf() < 0.25:
+			m6.tac_left -= 1
+			deploy_radar(m6.pos, m6.team)
+		elif m6.cls == "support" and str(sq["state"]) == "engage" and rng.randf() < 0.08:
+			m6.tac_left -= 1
+			spawn_ammo_pack(m6.pos + Vector3(rng.randf_range(-1.5, 1.5), 0, rng.randf_range(-1.5, 1.5)), m6.team)
 	# grenades: soften up a dug-in enemy instead of charging it
 	sq["nade_cd"] = float(sq["nade_cd"]) - 0.5
 	if str(sq["state"]) == "engage" and float(sq["nade_cd"]) <= 0.0:
@@ -934,8 +1248,11 @@ func _bot_update(b: Bot, dt: float) -> void:
 		_bot_think(b)
 	if b.flash_t > 0.0:
 		b.flash_t -= dt
-	if b.hp < 100.0 and elapsed - b.last_hit > 6.0:
-		b.hp = minf(100.0, b.hp + 12.0 * dt)
+	if b.hp < b.max_hp and elapsed - b.last_hit > 6.0:
+		b.hp = minf(b.max_hp, b.hp + 12.0 * dt * b.max_hp / 100.0)
+	if b.revive_tgt != null:
+		if _bot_revive_step(b, dt):
+			return
 	if b.emp_t > 0.0:
 		b.emp_t -= dt
 	if b.pinned_t > 0.0:
@@ -995,7 +1312,7 @@ func _bot_update(b: Bot, dt: float) -> void:
 		b.swing = lerpf(b.swing, 0.0, clampf(dt * 10.0, 0.0, 1.0))
 		return
 	# rusher jet hops
-	if b.role == Bot.RUSHER and not b.in_spawn and b.pinned_t <= 0.0:
+	if b.role == Bot.RUSHER and not b.in_spawn and b.pinned_t <= 0.0 and b.armor != "heavy":
 		if b.hop_t >= 0.0:
 			b.hop_t += dt
 			b.pos.y = b.base_y + sin(clampf(b.hop_t, 0.0, 1.0) * PI) * 3.6
@@ -1293,6 +1610,11 @@ func _damage(t, dmg: float, attacker, head: bool, w: Dictionary) -> void:
 
 func _bot_killed(b: Bot, killer, w: Dictionary, head: bool) -> void:
 	b.alive = false
+	b.revive_tgt = null
+	b.revive_t = 0.0
+	if not b.on_roof and not b.flying and _medic_near(b.team, b.pos):
+		b.downed_t = 10.0
+		downed.append(b)
 	b.death_t = 0.0
 	b.target = null
 	b.moving = false
@@ -1320,7 +1642,7 @@ func _bot_killed(b: Bot, killer, w: Dictionary, head: bool) -> void:
 		if b.team == 1 and b.player_dmg >= 25.0:
 			stats["assists"] = int(stats["assists"]) + 1
 			hud.popup("+40  ASSIST", Color(0.8, 0.85, 1.0))
-	hud.add_killfeed(str(killer.callsign), ktm, str(w.get("name", "")), b.callsign, b.team, head)
+	hud.add_killfeed(str(killer.callsign), ktm, str(w.get("name", "")), b.callsign + (" (down)" if b.downed_t > 0.0 else ""), b.team, head)
 	_check_end()
 
 
@@ -1363,6 +1685,15 @@ func _track_challenges(gid: String, b: Bot, head: bool) -> void:
 
 
 func _player_killed(killer, w: Dictionary, head: bool) -> void:
+	if player_down.is_empty() and not player_bled and _medic_near(0, player.pos, true):
+		# bleed out for up to 10 s - a support teammate can still get you up
+		player_down = {"killer": killer, "w": w, "head": head}
+		player.downed_t = 10.0
+		player.head.position.y = 0.35
+		hud.add_killfeed(str(killer.callsign), int(killer.team), str(w.get("name", "")), "YOU (down)", 0, head)
+		return
+	player_down = {}
+	player.downed_t = 0.0
 	alive_count[0] = int(alive_count[0]) - 1
 	killed_by = str(killer.callsign)
 	if not bool(killer.is_player):
@@ -1866,6 +2197,7 @@ func _finish() -> void:
 		"kills": int(stats["kills"]),
 		"headshots": int(stats["headshots"]),
 		"assists": int(stats["assists"]),
+		"revives": int(stats.get("revives", 0)),
 		"damage": float(stats["damage"]),
 		"accuracy": float(stats["hits"]) / maxf(1.0, float(stats["shots"])),
 		"survived": player.time_alive,
