@@ -720,10 +720,28 @@ func _emp_and_squads(m, p: PlayerController) -> void:
 		var fwd := -p.cam.global_transform.basis.z
 		fwd.y = 0.0
 		fwd = fwd.normalized()
-		m.spawn_grenade(p.global_position + fwd * 7.0 + Vector3(0, 1.5, 0), Vector3(0, -1, 0), red, "emp")
+		# a hologram billboard first: before / after an EMP pops next to it
+		if not (m.city.banner_xf as Array).is_empty():
+			var bxf: Transform3D = (m.city.banner_xf[0] as Array)[0]
+			var bp := bxf.origin
+			var c0 := _free_cam(m)
+			var view := bp + bxf.basis.z.normalized() * 22.0 + Vector3(0, -4.0, 0)
+			await _cam_snap(c0, view, bp, "21c_holo_before_emp")
+			m._emp(bp + Vector3(0, -3.0, 0), red)
+			await _wait(0.9)
+			await _snap("21d_holo_emp")
+			for k0: int in 24:
+				for j0: int in 2:
+					await get_tree().physics_frame
+				await RenderingServer.frame_post_draw
+				_save_frame("emp_holo", k0)
+			c0.queue_free()
+			p.cam.make_current()
+		m._emp(p.global_position + fwd * 5.0 + Vector3(0, 0.3, 0), red)
+		print("SHOT emp player_t=", p.emp_t)
 		p.force_ads = true
 		await _settle(p, true)
-		await _wait(1.6)
+		await _wait(0.6)
 		await _snap("21_emp_hit_ads")
 		p.force_ads = false
 		await _settle(p, false)
