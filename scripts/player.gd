@@ -42,6 +42,8 @@ var cur: int = 0
 var fire_cd: float = 0.0
 var reload_t: float = 0.0
 var switch_t: float = 0.0
+var sprint_out: float = 0.0      # sprint-to-fire delay left after leaving a sprint
+var was_sprinting := false
 var ads_amt: float = 0.0
 var kick: float = 0.0
 var bloom: float = 0.0
@@ -93,6 +95,31 @@ render_mode unshaded, cull_disabled, depth_draw_opaque;
 uniform sampler2D scope_tex : source_color, filter_linear;
 uniform int style = 0;
 uniform float glitch = 0.0;
+uniform float ammo_on = 0.0;
+uniform int ammo_n = 30;
+uniform float ammo_frac = 1.0;
+uniform float ammo_segs = 30.0;
+uniform float ammo_reload = 0.0;
+// seven-segment digit for the in-scope holo counter; p is 0..1 across, 0..1 down the cell
+float seg7(vec2 p, int dg) {
+	int m = 63;
+	if (dg == 1) { m = 6; } else if (dg == 2) { m = 91; } else if (dg == 3) { m = 79; } else if (dg == 4) { m = 102; }
+	else if (dg == 5) { m = 109; } else if (dg == 6) { m = 125; } else if (dg == 7) { m = 7; } else if (dg == 8) { m = 127; }
+	else if (dg == 9) { m = 111; } else if (dg == 10) { m = 64; }
+	float t = 0.14;
+	float r = 0.0;
+	float hx = step(0.12, p.x) * step(p.x, 0.88);
+	float vt = step(0.08, p.y) * step(p.y, 0.48);
+	float vb = step(0.52, p.y) * step(p.y, 0.92);
+	if ((m & 1) != 0) { r += hx * step(abs(p.y - 0.04), t * 0.5); }
+	if ((m & 2) != 0) { r += vt * step(abs(p.x - 0.93), t * 0.5); }
+	if ((m & 4) != 0) { r += vb * step(abs(p.x - 0.93), t * 0.5); }
+	if ((m & 8) != 0) { r += hx * step(abs(p.y - 0.96), t * 0.5); }
+	if ((m & 16) != 0) { r += vb * step(abs(p.x - 0.07), t * 0.5); }
+	if ((m & 32) != 0) { r += vt * step(abs(p.x - 0.07), t * 0.5); }
+	if ((m & 64) != 0) { r += hx * step(abs(p.y - 0.5), t * 0.5); }
+	return clamp(r, 0.0, 1.0);
+}
 float hsh(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float ln(float v, float w) { return 1.0 - smoothstep(w * 0.6, w, abs(v)); }
 void fragment() {
@@ -171,6 +198,38 @@ void fragment() {
 	float stat = hsh(uv * 300.0 + tt);
 	c = mix(c, vec3(stat) * 0.6, glitch * 0.45 * step(0.3, hsh(vec2(tt, 9.0))));
 	c *= smoothstep(0.5, 0.42, d);
+	// holo ammo readout projected along the bottom of the sight picture (4x and up)
+	if (ammo_on > 0.5) {
+		float tt2 = floor(TIME * 24.0);
+		float lowa = 1.0 - smoothstep(0.15, 0.35, ammo_frac);
+		vec3 hc = mix(vec3(0.35, 1.0, 1.0), vec3(1.0, 0.25, 0.35), lowa);
+		float flick = (0.85 + 0.15 * sin(TIME * 41.0)) * (1.0 - step(1.0 - glitch * 0.8, hsh(vec2(tt2, 9.0))));
+		vec2 hq = q;
+		hq.x += (hsh(vec2(floor(hq.y * 60.0), tt2)) - 0.5) * 0.05 * glitch;
+		float ha = 0.0;
+		// two digits
+		vec2 cell = vec2(0.026, 0.044);
+		vec2 o = vec2(-0.082, 0.276);  // left of the bottom post
+		for (int k = 0; k < 2; k++) {
+			vec2 p = (hq - o - vec2(float(k) * 0.034, 0.0)) / cell;
+			if (p.x >= 0.0 && p.x <= 1.0 && p.y >= 0.0 && p.y <= 1.0) {
+				int dg = (k == 0) ? (ammo_n / 10) % 10 : ammo_n % 10;
+				if (ammo_reload > 0.5) { dg = 10; }
+				ha += seg7(p, dg);
+			}
+		}
+		// segmented magazine bar, right of the bottom post
+		if (hq.y > 0.291 && hq.y < 0.305 && hq.x > 0.018 && hq.x < 0.138) {
+			float bx = (hq.x - 0.018) / 0.12;
+			float n = clamp(ammo_segs, 1.0, 40.0);
+			float cl = fract(bx * n);
+			float on = step(floor(bx * n) + 0.5, ammo_frac * n);
+			ha += step(0.2, cl) * step(cl, 0.85) * (on * 0.95 + (1.0 - on) * 0.18);
+		}
+		// thin underline tying the two halves together
+		ha += step(abs(hq.y - 0.328), 0.0012) * step(0.012, abs(hq.x)) * step(abs(hq.x), 0.14) * 0.5;
+		c = mix(c, c * 0.6 + hc * 1.5, clamp(ha, 0.0, 1.0) * flick);
+	}
 	ALBEDO = c;
 }
 """
@@ -579,6 +638,11 @@ func _end_wallrun() -> void:
 func _weapon(dt: float, st: Dictionary) -> void:
 	fire_cd -= dt
 	flash_t -= dt
+	if was_sprinting and not sprinting:
+		sprint_out = float(st.get("sprint_fire", 0.2))
+	was_sprinting = sprinting
+	if sprint_out > 0.0:
+		sprint_out -= dt
 	if switch_t > 0.0:
 		switch_t -= dt
 	if reload_t > 0.0:
@@ -602,7 +666,7 @@ func _weapon(dt: float, st: Dictionary) -> void:
 		guns[cur].visible = false
 		cur = (cur + 1) % guns.size()
 		guns[cur].visible = true
-		switch_t = 0.45
+		switch_t = float(weapons_st[cur].get("swap", 0.45))
 		reload_t = 0.0
 		ads_amt = 0.0
 		Game.sfx("ui_move", -6.0, 0.7)
@@ -639,7 +703,11 @@ func _weapon(dt: float, st: Dictionary) -> void:
 	var trigger := pressed if bool(st["auto"]) else Input.is_action_just_pressed("fire")
 	if not pressed:
 		empty_clicked = false
-	if trigger and fire_cd <= 0.0 and reload_t <= 0.0 and switch_t <= 0.0:
+	if trigger and sprinting:
+		sprinting = false          # firing breaks the sprint; the gun comes up after the sprint-to-fire time
+		was_sprinting = false
+		sprint_out = float(st.get("sprint_fire", 0.2))
+	if trigger and fire_cd <= 0.0 and reload_t <= 0.0 and switch_t <= 0.0 and sprint_out <= 0.0:
 		if int(ammo[cur]) > 0:
 			_fire(st)
 		else:
@@ -799,7 +867,15 @@ func _update_counter() -> void:
 	if c == null:
 		return
 	var mag := int(weapons_st[cur]["mag"])
-	GunModel.update_holo(c as Node3D, int(ammo[cur]), mag, reload_t > 0.0, emp_amt(), lerpf(1.0, 0.55, ads_amt))
+	GunModel.update_holo(c as Node3D, int(ammo[cur]), mag, reload_t > 0.0, emp_amt(), lerpf(1.0, 0.55, ads_amt), int(reserve[cur]))
+	var lens = scope_quads[cur] if cur < scope_quads.size() else null
+	if lens != null:
+		var lm := (lens as MeshInstance3D).material_override as ShaderMaterial
+		lm.set_shader_parameter("ammo_on", 1.0 if float(weapons_st[cur]["zoom"]) >= 3.9 else 0.0)
+		lm.set_shader_parameter("ammo_n", int(ammo[cur]))
+		lm.set_shader_parameter("ammo_frac", clampf(float(ammo[cur]) / float(maxi(mag, 1)), 0.0, 1.0))
+		lm.set_shader_parameter("ammo_segs", float(mini(mag, 40)))
+		lm.set_shader_parameter("ammo_reload", 1.0 if reload_t > 0.0 else 0.0)
 
 
 ## Replaces weapon slot i (used by the screenshot tool to show different sights).

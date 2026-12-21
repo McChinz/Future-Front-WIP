@@ -1112,7 +1112,8 @@ const DATA = {
     "pistol"
    ],
    "mods": {
-    "zoom": 1.35
+    "zoom": 1.35,
+    "ads_time": 1.02
    },
    "desc": "Tiny tube dot, clear sight picture.",
    "price": 400
@@ -1128,9 +1129,10 @@ const DATA = {
    ],
    "mods": {
     "zoom": 4.0,
-    "ads_time": 1.12
+    "ads_time": 1.14,
+    "sprint_fire": 1.08
    },
-   "desc": "Classic 4x hunting-style scope.",
+   "desc": "Classic 4x hunting-style scope with a holo ammo readout.",
    "price": 500
   },
   {
@@ -1146,9 +1148,10 @@ const DATA = {
    ],
    "mods": {
     "zoom": 1.3,
-    "ads_time": 0.97
+    "ads_time": 0.97,
+    "ads_spread": 1.05
    },
-   "desc": "Open reflex sight, fast to aim.",
+   "desc": "Open reflex sight: fast to aim, less steady.",
    "price": 700
   },
   {
@@ -1165,7 +1168,7 @@ const DATA = {
    ],
    "mods": {
     "zoom": 1.45,
-    "ads_time": 1.03
+    "ads_time": 1.04
    },
    "desc": "Holographic window, quick target pickup.",
    "price": 950
@@ -1184,7 +1187,8 @@ const DATA = {
    ],
    "mods": {
     "zoom": 1.4,
-    "hip_spread": 0.97
+    "hip_spread": 0.97,
+    "ads_time": 1.03
    },
    "desc": "Wide-field tube dot.",
    "price": 1250
@@ -1199,9 +1203,11 @@ const DATA = {
    ],
    "mods": {
     "zoom": 7.0,
-    "ads_time": 1.2
+    "ads_time": 1.22,
+    "move": 0.985,
+    "sprint_fire": 1.12
    },
-   "desc": "High magnification.",
+   "desc": "High magnification with a holo ammo readout.",
    "price": 1350
   },
   {
@@ -1217,7 +1223,8 @@ const DATA = {
    ],
    "mods": {
     "zoom": 2.0,
-    "ads_time": 1.07
+    "ads_time": 1.08,
+    "sprint_fire": 1.04
    },
    "desc": "Compact etched-reticle prism.",
    "price": 1550
@@ -1236,7 +1243,8 @@ const DATA = {
    "mods": {
     "zoom": 2.5,
     "ads_time": 1.12,
-    "move": 0.99
+    "move": 0.99,
+    "sprint_fire": 1.06
    },
    "desc": "Battle-proven 3x optic.",
    "price": 1900
@@ -1253,7 +1261,9 @@ const DATA = {
    ],
    "mods": {
     "zoom": 3.2,
-    "ads_time": 1.15
+    "ads_time": 1.16,
+    "move": 0.985,
+    "sprint_fire": 1.08
    },
    "desc": "Low-power variable scope.",
    "price": 2300
@@ -1268,10 +1278,12 @@ const DATA = {
    ],
    "mods": {
     "zoom": 10.0,
-    "ads_time": 1.28,
-    "move": 0.98
+    "ads_time": 1.3,
+    "move": 0.97,
+    "sprint_fire": 1.16,
+    "swap": 1.1
    },
-   "desc": "Extreme range glass.",
+   "desc": "Extreme range glass with a holo ammo readout.",
    "price": 2650
   },
   {
@@ -1300,7 +1312,8 @@ const DATA = {
    ],
    "mods": {
     "hip_spread": 0.97,
-    "recoil": 0.97
+    "recoil": 0.97,
+    "ads_time": 1.01
    },
    "desc": "Hides flash, slight control.",
    "price": 400
@@ -1320,9 +1333,9 @@ const DATA = {
    ],
    "mods": {
     "recoil": 0.85,
-    "hip_spread": 1.05
+    "hip_spread": 1.08
    },
-   "desc": "Less muzzle rise.",
+   "desc": "Less muzzle rise, wider hip fire.",
    "price": 600
   },
   {
@@ -1336,7 +1349,8 @@ const DATA = {
    "mods": {
     "hip_spread": 0.7,
     "ads_spread": 0.7,
-    "range": 1.2
+    "range": 1.2,
+    "ads_time": 1.04
    },
    "desc": "Tighter pellet spread.",
    "price": 600
@@ -1355,7 +1369,7 @@ const DATA = {
    "mods": {
     "recoil": 0.9,
     "hip_spread": 0.9,
-    "ads_spread": 1.05
+    "ads_spread": 1.06
    },
    "desc": "Pushes blast forward.",
    "price": 850
@@ -1388,7 +1402,8 @@ const DATA = {
     "suppressed": true,
     "range": 0.85,
     "max_range": 0.9,
-    "recoil": 0.94
+    "recoil": 0.94,
+    "ads_time": 1.04
    },
    "desc": "Hidden from radar, bots hear you less.",
    "price": 1150
@@ -1406,10 +1421,44 @@ const DATA = {
    ],
    "mods": {
     "recoil": 0.78,
-    "ads_time": 1.04
+    "ads_time": 1.04,
+    "hip_spread": 1.05
    },
    "desc": "Big recoil reduction.",
    "price": 1450
+  },
+  {
+   "id": "booster",
+   "name": "Muzzle Booster",
+   "slot": "muzzle",
+   "unlock": 16,
+   "classes": [
+    "smg",
+    "pistol"
+   ],
+   "mods": {
+    "rpm": 1.08,
+    "recoil": 1.07
+   },
+   "desc": "Boosts the bolt: faster fire, more kick.",
+   "price": 1700
+  },
+  {
+   "id": "spreader",
+   "name": "Spreader Choke",
+   "slot": "muzzle",
+   "unlock": 18,
+   "classes": [
+    "shotgun"
+   ],
+   "mods": {
+    "add_pellets": 2,
+    "damage": 0.85,
+    "range": 0.9,
+    "hip_spread": 1.15
+   },
+   "desc": "Two extra pellets in a wide, weaker cone.",
+   "price": 1900
   },
   {
    "id": "tacbrake",
@@ -1426,7 +1475,8 @@ const DATA = {
    ],
    "mods": {
     "recoil": 0.74,
-    "hip_spread": 1.1
+    "hip_spread": 1.12,
+    "ads_time": 1.02
    },
    "desc": "Aggressive ported brake.",
    "price": 2000
@@ -1443,8 +1493,9 @@ const DATA = {
    ],
    "mods": {
     "suppressed": true,
-    "range": 0.9,
-    "ads_time": 0.97
+    "range": 0.88,
+    "ads_time": 0.98,
+    "recoil": 1.03
    },
    "desc": "Offset oval can, light and quiet.",
    "price": 2500
@@ -1463,11 +1514,75 @@ const DATA = {
    "mods": {
     "suppressed": true,
     "recoil": 0.85,
-    "ads_time": 1.1,
+    "range": 1.05,
+    "ads_time": 1.12,
     "move": 0.97
    },
-   "desc": "Long can: quiet and stable.",
+   "desc": "Long can: quiet, stable and slow.",
    "price": 3050
+  },
+  {
+   "id": "tripleport",
+   "name": "Triple-Port Comp",
+   "slot": "muzzle",
+   "unlock": 36,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "sniper"
+   ],
+   "mods": {
+    "recoil": 0.68,
+    "hip_spread": 1.2,
+    "ads_spread": 1.08,
+    "sprint_fire": 1.05
+   },
+   "desc": "Three huge ports: recoil nearly gone, accuracy suffers.",
+   "price": 3600
+  },
+  {
+   "id": "monocore",
+   "name": "Monocore Can",
+   "slot": "muzzle",
+   "unlock": 42,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr"
+   ],
+   "mods": {
+    "suppressed": true,
+    "damage": 1.04,
+    "rpm": 1.05,
+    "recoil": 1.1,
+    "ads_time": 1.06
+   },
+   "desc": "Back-pressure can: quiet, faster and harder hitting, but jumpy.",
+   "price": 4200
+  },
+  {
+   "id": "plasmabrake",
+   "name": "Plasma Vent Brake",
+   "slot": "muzzle",
+   "unlock": 52,
+   "classes": [
+    "ar",
+    "lmg",
+    "dmr",
+    "sniper"
+   ],
+   "mods": {
+    "recoil": 0.7,
+    "damage": 1.03,
+    "range": 0.9,
+    "hip_spread": 1.15,
+    "move": 0.98
+   },
+   "desc": "Superheated vents: huge recoil cut, shorter effective range.",
+   "price": 5150
   },
   {
    "id": "stockbarrel",
@@ -1499,7 +1614,8 @@ const DATA = {
     "max_range": 1.2,
     "ads_time": 1.08,
     "move": 0.98,
-    "hip_spread": 0.95
+    "hip_spread": 0.95,
+    "sprint_fire": 1.05
    },
    "desc": "More range, slower handling.",
    "price": 700
@@ -1518,11 +1634,12 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "range": 0.85,
-    "max_range": 0.9,
+    "range": 0.82,
+    "max_range": 0.88,
     "ads_time": 0.86,
     "move": 1.03,
-    "hip_spread": 0.85
+    "hip_spread": 0.85,
+    "recoil": 1.05
    },
    "desc": "Fast handling, less range.",
    "price": 1050
@@ -1543,7 +1660,8 @@ const DATA = {
     "min_damage": 1.08,
     "ads_time": 1.1,
     "move": 0.96,
-    "recoil": 0.95
+    "recoil": 0.95,
+    "sprint_fire": 1.06
    },
    "desc": "More damage, heavy.",
    "price": 1550
@@ -1563,10 +1681,34 @@ const DATA = {
     "move": 1.02,
     "recoil": 0.95,
     "ads_time": 0.96,
-    "range": 0.97
+    "range": 0.97,
+    "max_range": 0.96
    },
    "desc": "Lighter, cools fast.",
    "price": 2100
+  },
+  {
+   "id": "intsup",
+   "name": "Integral Suppressor Barrel",
+   "slot": "barrel",
+   "unlock": 21,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "sniper"
+   ],
+   "mods": {
+    "suppressed": true,
+    "blocks": "muzzle",
+    "range": 0.9,
+    "max_range": 0.95,
+    "ads_time": 1.06,
+    "move": 0.985
+   },
+   "desc": "Built-in can: always suppressed, no muzzle device fits.",
+   "price": 2200
   },
   {
    "id": "matchbarrel",
@@ -1583,10 +1725,98 @@ const DATA = {
     "hip_spread": 0.9,
     "ads_spread": 0.6,
     "range": 1.15,
-    "damage": 1.03
+    "damage": 1.03,
+    "rpm": 0.94,
+    "ads_time": 1.05
    },
-   "desc": "Precision-cut, very accurate.",
+   "desc": "Precision-cut, very accurate, slower cycling.",
    "price": 2750
+  },
+  {
+   "id": "intsup_cqb",
+   "name": "Integral CQB Can",
+   "slot": "barrel",
+   "unlock": 34,
+   "classes": [
+    "ar",
+    "smg"
+   ],
+   "mods": {
+    "suppressed": true,
+    "blocks": "muzzle",
+    "ads_time": 0.94,
+    "move": 1.02,
+    "range": 0.8,
+    "max_range": 0.85,
+    "recoil": 1.05
+   },
+   "desc": "Stubby integral can: quiet and quick, short range.",
+   "price": 3450
+  },
+  {
+   "id": "polygonal",
+   "name": "Polygonal Barrel",
+   "slot": "barrel",
+   "unlock": 40,
+   "classes": [
+    "ar",
+    "lmg",
+    "dmr",
+    "sniper"
+   ],
+   "mods": {
+    "max_range": 1.15,
+    "min_damage": 1.08,
+    "hip_spread": 1.06,
+    "ads_time": 1.03
+   },
+   "desc": "Polygonal rifling keeps velocity: hits harder far away.",
+   "price": 4000
+  },
+  {
+   "id": "intsup_dmr",
+   "name": "Whisper Long Barrel",
+   "slot": "barrel",
+   "unlock": 48,
+   "classes": [
+    "ar",
+    "dmr",
+    "sniper"
+   ],
+   "mods": {
+    "suppressed": true,
+    "blocks": "muzzle",
+    "range": 1.15,
+    "max_range": 1.1,
+    "damage": 1.02,
+    "ads_time": 1.14,
+    "move": 0.96,
+    "sprint_fire": 1.08
+   },
+   "desc": "Long integral suppressor: quiet, long reach, very heavy.",
+   "price": 4750
+  },
+  {
+   "id": "railbarrel",
+   "name": "Coil-Assist Barrel",
+   "slot": "barrel",
+   "unlock": 58,
+   "classes": [
+    "ar",
+    "lmg",
+    "dmr",
+    "sniper"
+   ],
+   "mods": {
+    "damage": 1.12,
+    "min_damage": 1.12,
+    "range": 1.2,
+    "rpm": 0.88,
+    "recoil": 1.12,
+    "ads_time": 1.08
+   },
+   "desc": "Magnetic coils push every round harder. Slower and kicks hard.",
+   "price": 5700
   },
   {
    "id": "nounder",
@@ -1614,7 +1844,8 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "recoil": 0.87
+    "recoil": 0.87,
+    "ads_time": 1.03
    },
    "desc": "Steadier sustained fire.",
    "price": 400
@@ -1628,7 +1859,8 @@ const DATA = {
     "pistol"
    ],
    "mods": {
-    "hip_spread": 0.85
+    "hip_spread": 0.85,
+    "swap": 1.05
    },
    "desc": "Rail light, tighter hip fire.",
    "price": 600
@@ -1667,7 +1899,8 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "hip_spread": 0.9
+    "hip_spread": 0.9,
+    "ads_time": 1.01
    },
    "desc": "Side-mounted light.",
    "price": 950
@@ -1687,7 +1920,7 @@ const DATA = {
    ],
    "mods": {
     "ads_time": 0.9,
-    "recoil": 0.95
+    "recoil": 0.98
    },
    "desc": "Faster aim down sights.",
    "price": 1150
@@ -1706,10 +1939,26 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "hip_spread": 0.65
+    "hip_spread": 0.65,
+    "ads_time": 1.03
    },
-   "desc": "Tighter hip fire.",
+   "desc": "Much tighter hip fire.",
    "price": 1350
+  },
+  {
+   "id": "plaser",
+   "name": "Pistol Laser",
+   "slot": "underbarrel",
+   "unlock": 14,
+   "classes": [
+    "pistol"
+   ],
+   "mods": {
+    "hip_spread": 0.7,
+    "ads_time": 1.04
+   },
+   "desc": "Frame laser for snap shots.",
+   "price": 1550
   },
   {
    "id": "handstop",
@@ -1727,10 +1976,32 @@ const DATA = {
    "mods": {
     "ads_time": 0.93,
     "hip_spread": 0.95,
-    "recoil": 0.97
+    "recoil": 0.97,
+    "move": 0.99
    },
    "desc": "C-clamp style control.",
    "price": 1600
+  },
+  {
+   "id": "cobragrip",
+   "name": "Cobra Grip",
+   "slot": "underbarrel",
+   "unlock": 20,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "recoil": 0.9,
+    "sprint_fire": 0.9,
+    "ads_time": 1.02
+   },
+   "desc": "Swept-back grip: quick out of a sprint.",
+   "price": 2100
   },
   {
    "id": "grippod",
@@ -1761,11 +2032,74 @@ const DATA = {
    ],
    "mods": {
     "recoil": 0.78,
-    "ads_time": 1.06,
-    "move": 0.96
+    "ads_time": 1.08,
+    "move": 0.96,
+    "sprint_fire": 1.06
    },
    "desc": "Heavy recoil control.",
    "price": 2850
+  },
+  {
+   "id": "halfangle",
+   "name": "Half-Angle Grip",
+   "slot": "underbarrel",
+   "unlock": 31,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "ads_time": 0.86,
+    "sprint_fire": 0.92,
+    "recoil": 1.04
+   },
+   "desc": "Fastest aim, less recoil control.",
+   "price": 3150
+  },
+  {
+   "id": "barricade",
+   "name": "Barricade Stop",
+   "slot": "underbarrel",
+   "unlock": 44,
+   "classes": [
+    "ar",
+    "lmg",
+    "dmr",
+    "sniper"
+   ],
+   "mods": {
+    "ads_spread": 0.82,
+    "recoil": 0.9,
+    "move": 0.96,
+    "ads_time": 1.06
+   },
+   "desc": "Braces on cover: pinpoint aim, heavy.",
+   "price": 4400
+  },
+  {
+   "id": "dualbeam",
+   "name": "Dual-Beam Laser",
+   "slot": "underbarrel",
+   "unlock": 54,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "hip_spread": 0.55,
+    "sprint_fire": 0.9,
+    "ads_spread": 1.08
+   },
+   "desc": "Twin lasers: hip fire like aiming, scope shakes.",
+   "price": 5350
   },
   {
    "id": "stdmag",
@@ -1781,7 +2115,7 @@ const DATA = {
   },
   {
    "id": "lightmag",
-   "name": "Lightweight Mag",
+   "name": "Short Polymer Mag",
    "slot": "magazine",
    "unlock": 3,
    "classes": [
@@ -1789,10 +2123,11 @@ const DATA = {
    ],
    "mods": {
     "ads_time": 0.95,
-    "reload": 0.95,
-    "move": 1.01
+    "reload": 0.92,
+    "move": 1.01,
+    "mag_mult": 0.85
    },
-   "desc": "Polymer, quicker handling.",
+   "desc": "Lighter and quicker, fewer rounds.",
    "price": 500
   },
   {
@@ -1820,7 +2155,9 @@ const DATA = {
     "all"
    ],
    "mods": {
-    "reload": 0.7
+    "reload": 0.7,
+    "ads_time": 1.03,
+    "move": 0.99
    },
    "desc": "Two mags clamped: 30% faster reloads.",
    "price": 1350
@@ -1846,6 +2183,25 @@ const DATA = {
    "price": 2200
   },
   {
+   "id": "hpmag",
+   "name": "Overpressure Mag",
+   "slot": "magazine",
+   "unlock": 28,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "pistol"
+   ],
+   "mods": {
+    "damage": 1.06,
+    "mag_mult": 0.8,
+    "recoil": 1.06
+   },
+   "desc": "Hot-loaded follower: harder hits, fewer rounds.",
+   "price": 2850
+  },
+  {
    "id": "quad",
    "name": "Quad-Stack Mag",
    "slot": "magazine",
@@ -1858,10 +2214,44 @@ const DATA = {
     "mag_mult": 2.4,
     "reload": 1.45,
     "move": 0.93,
-    "ads_time": 1.1
+    "ads_time": 1.1,
+    "sprint_fire": 1.08
    },
    "desc": "Huge capacity box mag.",
    "price": 3350
+  },
+  {
+   "id": "slimext",
+   "name": "Slim Extended Mag",
+   "slot": "magazine",
+   "unlock": 39,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "mag_mult": 1.3,
+    "reload": 1.05,
+    "move": 0.99
+   },
+   "desc": "A few extra rounds without the bulk.",
+   "price": 3900
+  },
+  {
+   "id": "smartmag",
+   "name": "Printer-Fed Mag",
+   "slot": "magazine",
+   "unlock": 50,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "reserve": 1.5,
+    "mag_mult": 1.2,
+    "reload": 1.1,
+    "ads_time": 1.03
+   },
+   "desc": "Prints spare rounds: far more reserve ammo.",
+   "price": 4950
   },
   {
    "id": "stdstock",
@@ -1932,7 +2322,8 @@ const DATA = {
    ],
    "mods": {
     "recoil": 0.82,
-    "ads_time": 1.09,
+    "ads_spread": 0.9,
+    "ads_time": 1.1,
     "move": 0.97
    },
    "desc": "Adjustable cheek riser.",
@@ -1952,11 +2343,33 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "recoil": 0.9,
-    "ads_time": 0.95
+    "recoil": 0.92,
+    "ads_time": 0.96,
+    "sprint_fire": 1.03
    },
    "desc": "Balanced all-rounder.",
    "price": 2600
+  },
+  {
+   "id": "foldstock",
+   "name": "Folding Stock",
+   "slot": "stock",
+   "unlock": 29,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "swap": 0.8,
+    "sprint_fire": 0.9,
+    "recoil": 1.06
+   },
+   "desc": "Folds out of the way: fast swaps.",
+   "price": 2950
   },
   {
    "id": "nostock",
@@ -1975,10 +2388,56 @@ const DATA = {
     "move": 1.08,
     "ads_time": 0.82,
     "recoil": 1.35,
-    "hip_spread": 0.9
+    "hip_spread": 0.9,
+    "ads_spread": 1.2,
+    "sprint_fire": 0.85
    },
    "desc": "Stripped for speed.",
    "price": 3500
+  },
+  {
+   "id": "mmstock",
+   "name": "Mag-Lev Stock",
+   "slot": "stock",
+   "unlock": 46,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "recoil": 0.75,
+    "move": 0.95,
+    "ads_time": 1.1,
+    "swap": 1.1
+   },
+   "desc": "Magnetic buffer soaks recoil. Very heavy.",
+   "price": 4550
+  },
+  {
+   "id": "buffertube",
+   "name": "Bare Buffer Tube",
+   "slot": "stock",
+   "unlock": 55,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "move": 1.06,
+    "ads_time": 0.86,
+    "recoil": 1.2,
+    "sprint_fire": 0.88
+   },
+   "desc": "Just the tube: almost as fast as no stock.",
+   "price": 5400
   },
   {
    "id": "noside",
@@ -2006,7 +2465,8 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "hip_spread": 0.82
+    "hip_spread": 0.82,
+    "ads_time": 1.02
    },
    "desc": "IR/visible laser module: tighter hip fire.",
    "price": 600
@@ -2026,7 +2486,8 @@ const DATA = {
    ],
    "mods": {
     "hip_spread": 0.9,
-    "ads_time": 0.98
+    "ads_time": 0.98,
+    "swap": 1.03
    },
    "desc": "Offset light, slim and quick.",
    "price": 1050
@@ -2046,7 +2507,8 @@ const DATA = {
    ],
    "mods": {
     "ads_spread": 0.9,
-    "rangefinder": true
+    "rangefinder": true,
+    "ads_time": 1.02
    },
    "desc": "Shows target range while aiming.",
    "price": 1700
@@ -2066,10 +2528,31 @@ const DATA = {
    ],
    "mods": {
     "assist": 1.25,
-    "ads_time": 1.02
+    "ads_time": 1.03
    },
    "desc": "Projects a lock-on halo: stronger aim assist.",
    "price": 2750
+  },
+  {
+   "id": "strobe",
+   "name": "Strobe Module",
+   "slot": "siderail",
+   "unlock": 33,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "hip_spread": 0.85,
+    "swap": 0.95,
+    "ads_time": 1.04
+   },
+   "desc": "Blinding strobe for room clearing.",
+   "price": 3350
   },
   {
    "id": "smartlink",
@@ -2087,10 +2570,55 @@ const DATA = {
    "mods": {
     "assist": 1.35,
     "hip_spread": 0.85,
-    "ads_spread": 0.9
+    "ads_spread": 0.9,
+    "ads_time": 1.06,
+    "move": 0.98
    },
-   "desc": "Neural fire-control: assist and accuracy.",
+   "desc": "Neural fire-control: assist and accuracy, heavy.",
    "price": 4100
+  },
+  {
+   "id": "thermalpip",
+   "name": "Thermal Piggyback",
+   "slot": "siderail",
+   "unlock": 50,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "assist": 1.15,
+    "ads_spread": 0.88,
+    "ads_time": 1.08,
+    "move": 0.98
+   },
+   "desc": "Clip-on thermal: targets pop, slower aim.",
+   "price": 4950
+  },
+  {
+   "id": "recoilfield",
+   "name": "Recoil Field Emitter",
+   "slot": "siderail",
+   "unlock": 62,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "recoil": 0.85,
+    "hip_spread": 1.08,
+    "ads_time": 1.05
+   },
+   "desc": "Projected field damps recoil, scatters hip fire.",
+   "price": 6100
   },
   {
    "id": "nostockmod",
@@ -2118,7 +2646,8 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "recoil": 0.93
+    "recoil": 0.93,
+    "ads_time": 1.01
    },
    "desc": "Thick rubber butt pad.",
    "price": 500
@@ -2138,7 +2667,7 @@ const DATA = {
    ],
    "mods": {
     "ads_spread": 0.88,
-    "ads_time": 1.02
+    "ads_time": 1.03
    },
    "desc": "Consistent cheek weld, steadier aim.",
    "price": 950
@@ -2157,10 +2686,31 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "reload": 0.9
+    "reload": 0.9,
+    "move": 0.99
    },
    "desc": "Spare rounds on the stock: faster reloads.",
    "price": 1450
+  },
+  {
+   "id": "slingswivel",
+   "name": "QD Sling Swivel",
+   "slot": "stockmod",
+   "unlock": 18,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "swap": 0.85,
+    "sprint_fire": 0.95
+   },
+   "desc": "Quick-detach sling: faster swaps.",
+   "price": 1900
   },
   {
    "id": "counterweight",
@@ -2198,10 +2748,52 @@ const DATA = {
    "mods": {
     "recoil": 0.82,
     "ads_spread": 0.9,
-    "ads_time": 1.05
+    "ads_time": 1.07,
+    "move": 0.98
    },
    "desc": "Spinning gyro cancels recoil.",
    "price": 3800
+  },
+  {
+   "id": "buttpack",
+   "name": "Battery Butt Pack",
+   "slot": "stockmod",
+   "unlock": 52,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "rpm": 1.04,
+    "assist": 1.1,
+    "move": 0.97,
+    "ads_time": 1.03
+   },
+   "desc": "Powers the smart systems: faster cycling, more assist.",
+   "price": 5150
+  },
+  {
+   "id": "monopod",
+   "name": "Rear Monopod",
+   "slot": "stockmod",
+   "unlock": 60,
+   "classes": [
+    "lmg",
+    "dmr",
+    "sniper"
+   ],
+   "mods": {
+    "ads_spread": 0.78,
+    "recoil": 0.9,
+    "ads_time": 1.08,
+    "sprint_fire": 1.08
+   },
+   "desc": "Rear leg for dead-steady aim.",
+   "price": 5900
   },
   {
    "id": "stdhand",
@@ -2230,7 +2822,8 @@ const DATA = {
    ],
    "mods": {
     "move": 1.02,
-    "ads_time": 0.96
+    "ads_time": 0.96,
+    "recoil": 1.02
    },
    "desc": "Slim and light: quicker handling.",
    "price": 600
@@ -2272,10 +2865,32 @@ const DATA = {
    "mods": {
     "move": 1.03,
     "ads_time": 0.93,
-    "recoil": 1.03
+    "recoil": 1.04
    },
    "desc": "Featherweight weave: fastest handling.",
    "price": 1900
+  },
+  {
+   "id": "shortguard",
+   "name": "Short CQB Handguard",
+   "slot": "handguard",
+   "unlock": 23,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "ads_time": 0.92,
+    "sprint_fire": 0.92,
+    "recoil": 1.05,
+    "hip_spread": 0.95
+   },
+   "desc": "Cut down for close quarters.",
+   "price": 2400
   },
   {
    "id": "heatsink",
@@ -2292,10 +2907,33 @@ const DATA = {
    ],
    "mods": {
     "rpm": 1.03,
-    "hip_spread": 0.95
+    "hip_spread": 0.95,
+    "move": 0.99
    },
    "desc": "Glowing cooling fins dump barrel heat.",
    "price": 2650
+  },
+  {
+   "id": "extguard",
+   "name": "Extended Free-Float",
+   "slot": "handguard",
+   "unlock": 36,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "ads_spread": 0.85,
+    "range": 1.05,
+    "ads_time": 1.05,
+    "move": 0.985
+   },
+   "desc": "Long free-floated rail: very accurate, front heavy.",
+   "price": 3600
   },
   {
    "id": "magguard",
@@ -2312,10 +2950,33 @@ const DATA = {
    ],
    "mods": {
     "recoil": 0.85,
-    "ads_time": 1.06
+    "ads_time": 1.06,
+    "move": 0.98
    },
    "desc": "Floating magnetic barrel damping.",
    "price": 3900
+  },
+  {
+   "id": "coolant",
+   "name": "Liquid-Cooled Shroud",
+   "slot": "handguard",
+   "unlock": 57,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "rpm": 1.08,
+    "recoil": 1.04,
+    "move": 0.96,
+    "ads_time": 1.05
+   },
+   "desc": "Coolant loop lets the gun run hot and fast. Heavy.",
+   "price": 5600
   },
   {
    "id": "stdgrip",
@@ -2352,7 +3013,8 @@ const DATA = {
     "all"
    ],
    "mods": {
-    "ads_time": 0.94
+    "ads_time": 0.94,
+    "recoil": 1.02
    },
    "desc": "Contoured palm swell: faster aiming.",
    "price": 1050
@@ -2383,10 +3045,41 @@ const DATA = {
    ],
    "mods": {
     "recoil": 0.92,
-    "hip_spread": 0.95
+    "hip_spread": 0.95,
+    "ads_time": 1.02
    },
    "desc": "Aggressive texture, locked-in hold.",
    "price": 2500
+  },
+  {
+   "id": "vertgrip",
+   "name": "Vertical-Angle Grip",
+   "slot": "grip",
+   "unlock": 30,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "sprint_fire": 0.88,
+    "ads_time": 1.03
+   },
+   "desc": "Upright grip: snaps up out of a sprint.",
+   "price": 3050
+  },
+  {
+   "id": "palmshelf",
+   "name": "Palm Shelf Grip",
+   "slot": "grip",
+   "unlock": 37,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "ads_spread": 0.88,
+    "ads_time": 1.04
+   },
+   "desc": "Shelf locks your hand: steadier aim.",
+   "price": 3700
   },
   {
    "id": "biogrip",
@@ -2399,10 +3092,29 @@ const DATA = {
    "mods": {
     "ads_time": 0.9,
     "recoil": 0.92,
-    "reload": 0.95
+    "reload": 0.95,
+    "sprint_fire": 1.06,
+    "swap": 1.05
    },
-   "desc": "Reads your pulse and steadies the gun.",
+   "desc": "Reads your pulse and steadies the gun. Slow to wake up.",
    "price": 4400
+  },
+  {
+   "id": "servogrip",
+   "name": "Servo-Lock Grip",
+   "slot": "grip",
+   "unlock": 64,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "recoil": 0.82,
+    "sprint_fire": 1.1,
+    "move": 0.97,
+    "ads_time": 1.04
+   },
+   "desc": "Servos lock your wrist: huge control, sluggish.",
+   "price": 6300
   },
   {
    "id": "stdcharge",
@@ -2450,7 +3162,8 @@ const DATA = {
    ],
    "mods": {
     "reload": 0.9,
-    "ads_time": 0.98
+    "ads_time": 0.98,
+    "swap": 1.03
    },
    "desc": "Latches both sides.",
    "price": 1550
@@ -2469,10 +3182,32 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "reload": 0.88
+    "reload": 0.88,
+    "move": 0.99
    },
    "desc": "Wide ambidextrous wings.",
    "price": 2300
+  },
+  {
+   "id": "lightbolt",
+   "name": "Lightweight Bolt Carrier",
+   "slot": "charging",
+   "unlock": 26,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "rpm": 1.08,
+    "recoil": 1.08,
+    "ads_spread": 1.05
+   },
+   "desc": "Light bolt: faster fire, bouncier.",
+   "price": 2650
   },
   {
    "id": "gascharge",
@@ -2489,10 +3224,31 @@ const DATA = {
    ],
    "mods": {
     "rpm": 1.04,
-    "reload": 0.92
+    "reload": 0.92,
+    "recoil": 1.04
    },
    "desc": "Tuned gas system cycles faster.",
    "price": 3350
+  },
+  {
+   "id": "heavybolt",
+   "name": "Heavy Buffer Bolt",
+   "slot": "charging",
+   "unlock": 41,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "rpm": 0.9,
+    "recoil": 0.85
+   },
+   "desc": "Heavy bolt: slower, much smoother.",
+   "price": 4100
   },
   {
    "id": "autocharge",
@@ -2510,10 +3266,33 @@ const DATA = {
    "mods": {
     "reload": 0.82,
     "rpm": 1.03,
-    "move": 0.98
+    "move": 0.98,
+    "recoil": 1.03
    },
    "desc": "Motorised bolt: chambers by itself.",
    "price": 4650
+  },
+  {
+   "id": "quickcharge",
+   "name": "Quick-Strip Latch",
+   "slot": "charging",
+   "unlock": 59,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "reload": 0.78,
+    "swap": 0.9,
+    "recoil": 1.05,
+    "ads_time": 1.03
+   },
+   "desc": "Strip-and-go latch for the fastest reloads.",
+   "price": 5800
   },
   {
    "id": "stdtrigger",
@@ -2536,7 +3315,8 @@ const DATA = {
     "all"
    ],
    "mods": {
-    "rpm": 1.04
+    "rpm": 1.04,
+    "hip_spread": 1.02
    },
    "desc": "Lighter pull: slightly faster fire.",
    "price": 700
@@ -2551,7 +3331,8 @@ const DATA = {
    ],
    "mods": {
     "ads_spread": 0.92,
-    "recoil": 0.97
+    "recoil": 0.97,
+    "rpm": 0.98
    },
    "desc": "Straight-back pull, cleaner shots.",
    "price": 1350
@@ -2566,10 +3347,27 @@ const DATA = {
    ],
    "mods": {
     "rpm": 1.09,
-    "hip_spread": 1.06
+    "hip_spread": 1.08,
+    "ads_spread": 1.05
    },
    "desc": "Hair-light break: faster, twitchier.",
    "price": 2000
+  },
+  {
+   "id": "matchtrigger",
+   "name": "Two-Stage Match",
+   "slot": "trigger",
+   "unlock": 25,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "ads_spread": 0.85,
+    "headshot": 1.05,
+    "rpm": 0.95
+   },
+   "desc": "Crisp second stage for precise headshots.",
+   "price": 2600
   },
   {
    "id": "binary",
@@ -2584,10 +3382,26 @@ const DATA = {
    ],
    "mods": {
     "rpm": 1.3,
-    "recoil": 1.08
+    "recoil": 1.12,
+    "ads_spread": 1.1
    },
    "desc": "Fires on pull and release.",
    "price": 3150
+  },
+  {
+   "id": "governor",
+   "name": "Burst Governor",
+   "slot": "trigger",
+   "unlock": 43,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "recoil": 0.8,
+    "rpm": 0.85
+   },
+   "desc": "Caps the cyclic rate for control.",
+   "price": 4300
   },
   {
    "id": "smarttrigger",
@@ -2600,10 +3414,27 @@ const DATA = {
    "mods": {
     "ads_spread": 0.82,
     "hip_spread": 0.9,
-    "rpm": 0.96
+    "rpm": 0.94
    },
    "desc": "Fire-control chip times each shot.",
    "price": 4500
+  },
+  {
+   "id": "overclock",
+   "name": "Overclock Sear",
+   "slot": "trigger",
+   "unlock": 65,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "rpm": 1.18,
+    "recoil": 1.15,
+    "hip_spread": 1.12,
+    "reload": 1.05
+   },
+   "desc": "Illegal sear mod: blistering fire rate, wild recoil.",
+   "price": 6400
   },
   {
    "id": "fmj",
@@ -2632,9 +3463,10 @@ const DATA = {
    ],
    "mods": {
     "damage": 1.1,
+    "min_damage": 0.9,
     "max_range": 0.85
    },
-   "desc": "More damage up close.",
+   "desc": "More damage up close, falls off fast.",
    "price": 750
   },
   {
@@ -2652,7 +3484,8 @@ const DATA = {
     "range": 3.5,
     "max_range": 3.0,
     "hip_spread": 0.5,
-    "ads_spread": 0.1
+    "ads_spread": 0.1,
+    "recoil": 1.15
    },
    "desc": "Single heavy slug.",
    "price": 1150
@@ -2667,6 +3500,7 @@ const DATA = {
    ],
    "mods": {
     "range": 0.9,
+    "min_damage": 0.95,
     "recoil": 0.9
    },
    "desc": "Softer recoil, pairs with suppressors.",
@@ -2683,10 +3517,48 @@ const DATA = {
    "mods": {
     "min_damage": 1.25,
     "damage": 1.02,
-    "recoil": 1.05
+    "recoil": 1.05,
+    "reserve": 0.85
    },
    "desc": "Keeps damage at range.",
    "price": 1700
+  },
+  {
+   "id": "flechette",
+   "name": "Flechette Shells",
+   "slot": "ammo",
+   "unlock": 22,
+   "classes": [
+    "shotgun"
+   ],
+   "mods": {
+    "range": 1.4,
+    "max_range": 1.4,
+    "damage": 0.82
+   },
+   "desc": "Darts carry further but hit softer.",
+   "price": 2300
+  },
+  {
+   "id": "plusp",
+   "name": "+P+ Overpressure",
+   "slot": "ammo",
+   "unlock": 23,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "pistol",
+    "sniper"
+   ],
+   "mods": {
+    "damage": 1.12,
+    "min_damage": 1.05,
+    "recoil": 1.15
+   },
+   "desc": "Hot loads: much harder hits, harder kick.",
+   "price": 2400
   },
   {
    "id": "incendiary",
@@ -2698,10 +3570,31 @@ const DATA = {
    ],
    "mods": {
     "damage": 1.06,
-    "min_damage": 1.1
+    "min_damage": 1.1,
+    "recoil": 1.05,
+    "reserve": 0.8
    },
-   "desc": "Burning rounds.",
+   "desc": "Burning rounds, fewer spares.",
    "price": 2950
+  },
+  {
+   "id": "frangible",
+   "name": "Frangible",
+   "slot": "ammo",
+   "unlock": 34,
+   "classes": [
+    "ar",
+    "smg",
+    "pistol",
+    "shotgun"
+   ],
+   "mods": {
+    "damage": 1.15,
+    "min_damage": 0.7,
+    "headshot": 0.9
+   },
+   "desc": "Shatters on impact: brutal close, weak far.",
+   "price": 3450
   },
   {
    "id": "matchammo",
@@ -2714,10 +3607,61 @@ const DATA = {
    "mods": {
     "hip_spread": 0.9,
     "ads_spread": 0.7,
-    "range": 1.1
+    "range": 1.1,
+    "reserve": 0.8
    },
-   "desc": "Precision loads.",
+   "desc": "Precision loads, fewer spares.",
    "price": 3700
+  },
+  {
+   "id": "dragon",
+   "name": "Dragon's Breath",
+   "slot": "ammo",
+   "unlock": 40,
+   "classes": [
+    "shotgun"
+   ],
+   "mods": {
+    "damage": 1.1,
+    "range": 0.7,
+    "max_range": 0.7,
+    "hip_spread": 1.1
+   },
+   "desc": "Fire shells: scorching up close, short reach.",
+   "price": 4000
+  },
+  {
+   "id": "headhunter",
+   "name": "Hydra-Shock HS",
+   "slot": "ammo",
+   "unlock": 49,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "headshot": 1.25,
+    "damage": 0.92
+   },
+   "desc": "Rewards headshots, punishes body shots.",
+   "price": 4850
+  },
+  {
+   "id": "tungsten",
+   "name": "Tungsten Core",
+   "slot": "ammo",
+   "unlock": 63,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "min_damage": 1.35,
+    "range": 1.15,
+    "damage": 0.96,
+    "reserve": 0.7,
+    "recoil": 1.08
+   },
+   "desc": "Dense core: barely loses damage at range. Rare.",
+   "price": 6200
   },
   {
    "id": "fin_black",

@@ -3,13 +3,20 @@ extends RefCounted
 ## Builds realistic gun models (imported .glb) with the selected attachments, plus first-person arms.
 
 const BARREL_KEYS := {"stockbarrel": "std", "longbarrel": "long", "shortbarrel": "short", "heavybarrel": "heavy",
-	"fluted": "fluted", "matchbarrel": "match"}
-const MAG_KEYS := {"stdmag": "mag_std", "lightmag": "mag_std", "extmag": "mag_ext", "fastmag": "mag_fast", "drum": "mag_drum", "quad": "mag_quad"}
+	"fluted": "fluted", "matchbarrel": "match", "intsup": "std", "intsup_cqb": "short", "intsup_dmr": "long",
+	"polygonal": "fluted", "railbarrel": "heavy"}
+# integral suppressor barrels: [length behind the muzzle, length past it, radius]
+const INTEGRAL := {"intsup": [0.17, 0.06, 0.0165], "intsup_cqb": [0.1, 0.075, 0.02], "intsup_dmr": [0.25, 0.085, 0.0155]}
+const MAG_KEYS := {"stdmag": "mag_std", "lightmag": "mag_std", "extmag": "mag_ext", "fastmag": "mag_fast", "drum": "mag_drum", "quad": "mag_quad",
+	"hpmag": "mag_std", "slimext": "mag_ext", "smartmag": "mag_ext"}
 const STOCK_KEYS := {"stdstock": "stock_std", "lightstock": "stock_light", "heavystock": "stock_heavy", "precision": "stock_heavy",
-	"tactical": "stock_std", "nostock": ""}
+	"tactical": "stock_std", "nostock": "", "foldstock": "stock_light", "mmstock": "stock_heavy", "buffertube": ""}
+# newer parts reuse a base model shape (plus procedural extras added in build)
+const MODEL_ALIAS := {"tripleport": "comp", "monocore": "suppressor", "plasmabrake": "tacbrake", "booster": "linear",
+	"spreader": "duckbill", "cobragrip": "stubby", "halfangle": "agrip", "barricade": "handstop", "dualbeam": "laser", "plaser": "plight"}
 const MUZZLE_LEN := {"comp": 0.052, "suppressor": 0.185, "suppressor_pistol": 0.13, "brake": 0.066, "choke": 0.045,
 	"flashhider": 0.05, "linear": 0.06, "duckbill": 0.07, "tacbrake": 0.07, "osprey": 0.17, "heavysup": 0.24}
-const SIDE_MOUNT := ["laser", "light"]
+const SIDE_MOUNT := ["laser", "light", "dualbeam"]
 const SURFACE := {
 	"steel": [Color(0.21, 0.21, 0.22), 0.9, 0.3, "gun_metal_n"],
 	"polymer": [Color(0.15, 0.15, 0.155), 0.0, 0.6, "polymer_n"],
@@ -120,6 +127,7 @@ static func _vec(a) -> Vector3:
 
 
 static func _attachment(aname: String) -> Node3D:
+	aname = str(MODEL_ALIAS.get(aname, aname))
 	if _att_scene == null:
 		var scn: PackedScene = load("res://models/attachments/attachments.glb")
 		if scn == null:
@@ -242,7 +250,9 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 	if model.find_child(mag_key, false, false) == null:
 		mag_key = "mag_ext" if mag_key == "mag_quad" and model.find_child("mag_ext", false, false) != null else "mag_std"
 	var stock_key: String = STOCK_KEYS.get(str(atts.get("stock", "stdstock")), "stock_std")
-	var muz := str(atts.get("muzzle", "nomuzzle"))
+	var bar_id := str(atts.get("barrel", "stockbarrel"))
+	var integral: Array = INTEGRAL.get(bar_id, [])
+	var muz := str(atts.get("muzzle", "nomuzzle")) if integral.is_empty() else "nomuzzle"
 	var slide: Node3D = null
 	for c in model.get_children():
 		var n := str(c.name)
@@ -250,7 +260,7 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 		if n.begins_with("barrel_"):
 			vis = n == "barrel_" + bar_key
 		elif n.begins_with("muzzledev_"):
-			vis = n == "muzzledev_" + bar_key and muz == "nomuzzle"
+			vis = n == "muzzledev_" + bar_key and muz == "nomuzzle" and integral.is_empty()
 		elif n.begins_with("mag_"):
 			vis = n == mag_key
 		elif n.begins_with("stock_"):
@@ -284,7 +294,38 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 			md.position = Vector3(0, 0, mz)
 			md.set_meta("slot", "muzzle")
 			body.add_child(md)
-			flash_z = mz - float(MUZZLE_LEN.get(mname, 0.05))
+			flash_z = mz - float(MUZZLE_LEN.get(str(MODEL_ALIAS.get(mname, mname)), 0.05))
+			if muz == "plasmabrake" or muz == "monocore" or muz == "tripleport":
+				var gc := {"plasmabrake": Color(1.0, 0.45, 0.1), "monocore": Color(0.3, 0.9, 1.0), "tripleport": Color(1.0, 0.2, 0.6)}
+				var ring := MeshInstance3D.new()
+				var tm := TorusMesh.new()
+				tm.inner_radius = 0.0125
+				tm.outer_radius = 0.0145
+				ring.mesh = tm
+				ring.material_override = Game.glow_mat(gc[muz], 2.4)
+				ring.rotation = Vector3(PI * 0.5, 0, 0)
+				ring.position = Vector3(0, 0, -float(MUZZLE_LEN.get(str(MODEL_ALIAS.get(mname, mname)), 0.05)) * 0.55)
+				md.add_child(ring)
+	if not integral.is_empty():
+		var shroud := _integral_shroud(bar_id, integral)
+		shroud.position = Vector3(0, 0, mz)
+		body.add_child(shroud)
+		flash_z = mz - float(integral[1])
+	elif bar_id == "railbarrel":
+		var coils := Node3D.new()
+		coils.name = "barrel_coils"
+		for k: int in 4:
+			var cr := MeshInstance3D.new()
+			var ct := TorusMesh.new()
+			ct.inner_radius = 0.0105
+			ct.outer_radius = 0.0145
+			ct.rings = 20
+			cr.mesh = ct
+			cr.material_override = Game.glow_mat(Color(0.4, 0.6, 1.0), 2.0)
+			cr.rotation = Vector3(PI * 0.5, 0, 0)
+			cr.position = Vector3(0, 0, mz + 0.035 + k * 0.03)
+			coils.add_child(cr)
+		body.add_child(coils)
 	var ub := str(atts.get("underbarrel", "nounder"))
 	if ub != "nounder" and ub != "":
 		var u := _attachment(ub)
@@ -299,6 +340,15 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 		var sm := _side_module(side)
 		sm.position = Vector3(-absf(ml.x) - 0.002, ml.y, ml.z + 0.035)
 		body.add_child(sm)
+	if str(atts.get("stock", "")) == "buffertube":
+		var sst := model.find_child("stock_std", false, false)
+		if sst != null:
+			var tb := _node_aabb(sst as Node3D, model)
+			var tl := maxf(tb.size.z * 0.85, 0.08)
+			var tube := _cyl_mi(0.0125, tl, surface_material("steel"), Vector3(0, tb.end.y - 0.016, tb.position.z + tl * 0.5), Vector3(PI * 0.5, 0, 0), 18)
+			tube.name = "stock_tube"
+			body.add_child(tube)
+			body.add_child(_cyl_mi(0.014, 0.006, surface_material("rubber"), Vector3(0, tb.end.y - 0.016, tb.position.z + tl), Vector3(PI * 0.5, 0, 0), 18))
 	var smod := str(atts.get("stockmod", "nostockmod"))
 	if smod != "nostockmod" and smod != "" and stock_key != "":
 		var sn := model.find_child(stock_key, false, false)
@@ -494,6 +544,12 @@ static func _ammo_holo(gm: Dictionary, eye: Vector3, pistol: bool) -> Node3D:
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	cap.position = Vector3(w * 0.42, h * 0.06, 0.0005)
 	root.add_child(cap)
+	var res := cap.duplicate() as Label3D
+	res.name = "res"
+	res.text = "+90"
+	res.font_size = 22
+	res.position = Vector3(w * 0.42, h * 0.31, 0.0005)
+	root.add_child(res)
 	# projector beam from the emitter on the receiver to the panel edges
 	var local_emit := root.transform.affine_inverse() * emit
 	var corners := [Vector3(-w * 0.5, -h * 0.5, 0), Vector3(w * 0.5, -h * 0.5, 0), Vector3(w * 0.5, h * 0.5, 0), Vector3(-w * 0.5, h * 0.5, 0)]
@@ -535,9 +591,10 @@ static func _ammo_holo(gm: Dictionary, eye: Vector3, pistol: bool) -> Node3D:
 
 
 ## Updates a holo counter: rounds, magazine size, reloading, EMP glitch (0..1) and fade (0..1).
-static func update_holo(holo: Node3D, n: int, mag: int, reloading: bool, glitch: float, fade: float) -> void:
+static func update_holo(holo: Node3D, n: int, mag: int, reloading: bool, glitch: float, fade: float, reserve: int = -1) -> void:
 	if holo == null:
 		return
+	var res := holo.get_node_or_null("res") as Label3D
 	var num: Label3D = holo.get_node("num")
 	var cap: Label3D = holo.get_node("cap")
 	var panel: MeshInstance3D = holo.get_node("panel")
@@ -556,6 +613,12 @@ static func update_holo(holo: Node3D, n: int, mag: int, reloading: bool, glitch:
 	var vis := 1.0 - glitch * (1.0 if randf() < glitch * 0.6 else 0.3)
 	num.modulate = Color(col.r, col.g, col.b, vis * fade)
 	cap.modulate = Color(col.r, col.g, col.b, 0.6 * vis * fade)
+	if res != null:
+		res.visible = reserve >= 0
+		var rt := "+%d" % reserve
+		if res.text != rt:
+			res.text = rt
+		res.modulate = Color(col.r, col.g, col.b, 0.45 * vis * fade) if reserve > 0 else Color(1.0, 0.3, 0.4, 0.7 * vis * fade)
 	num.position.x = -0.024 + (randf() - 0.5) * 0.006 * glitch
 	var pm := panel.material_override as ShaderMaterial
 	pm.set_shader_parameter("frac", frac if not reloading else 0.0)
@@ -619,6 +682,31 @@ static func _cyl_mi(r: float, h: float, mat: Material, pos: Vector3, rot: Vector
 	return mi
 
 
+## Integral suppressor shroud around the end of the barrel (origin at the bare muzzle, -Z forward).
+static func _integral_shroud(kind: String, dims: Array) -> Node3D:
+	var n := Node3D.new()
+	n.name = "barrel_integral"
+	var back := float(dims[0])
+	var fwd := float(dims[1])
+	var r := float(dims[2])
+	var ln := back + fwd
+	var zc := (back - fwd) * 0.5
+	var Z := Vector3(PI * 0.5, 0, 0)
+	n.add_child(_cyl_mi(r, ln, surface_material("steel"), Vector3(0, 0, zc), Z, 22))
+	n.add_child(_cyl_mi(r * 1.08, 0.012, surface_material("rubber"), Vector3(0, 0, back - 0.006), Z, 22))     # rear collar
+	n.add_child(_cyl_mi(r * 1.04, 0.008, surface_material("steel"), Vector3(0, 0, -fwd + 0.004), Z, 22))     # end cap
+	n.add_child(_cyl_mi(r * 0.35, 0.002, Game.flat_mat(Color(0.02, 0.02, 0.02), 0.0, 1.0), Vector3(0, 0, -fwd - 0.0005), Z, 12))
+	# vent slots / glow lines so each can reads differently
+	var glow := Game.glow_mat(Color(0.3, 0.95, 1.0) if kind != "intsup_cqb" else Color(1.0, 0.35, 0.7), 1.8)
+	var lines := 3 if kind == "intsup_cqb" else (5 if kind == "intsup_dmr" else 4)
+	for k: int in lines:
+		var z := back - 0.025 - k * (ln - 0.04) / float(lines)
+		n.add_child(_cyl_mi(r * 1.015, 0.0025, glow, Vector3(0, 0, z), Z, 22))
+	for s: float in [-1.0, 1.0]:
+		n.add_child(_bx_mi(Vector3(0.0015, r * 0.6, ln * 0.55), surface_material("polymer"), Vector3(s * r * 0.98, 0, zc)))
+	return n
+
+
 ## Left-side rail modules (built at the mount, pointing down -Z).
 static func _side_module(kind: String) -> Node3D:
 	var n := Node3D.new()
@@ -664,6 +752,28 @@ static func _side_module(kind: String) -> Node3D:
 				n.add_child(_bx_mi(Vector3(0.0015, 0.022, 0.003), neon_material(), Vector3(-0.0255, 0.003, -0.026 + k2 * 0.016)))
 			n.add_child(_cyl_mi(0.004, 0.06, surface_material("rubber"), Vector3(-0.012, -0.012, 0.055), Vector3(0.6, 0, 0), 10))   # data cable
 			n.add_child(_bx_mi(Vector3(0.012, 0.012, 0.012), Game.glow_mat(Color(0.3, 0.9, 1.0), 2.0), Vector3(-0.014, 0.02, -0.025)))
+		"strobe":
+			n.add_child(_cyl_mi(0.012, 0.07, body_m, Vector3(-0.017, 0.0, -0.005), Z, 6))      # hex body
+			n.add_child(_cyl_mi(0.0135, 0.012, metal, Vector3(-0.017, 0.0, -0.045), Z, 6))
+			n.add_child(_cyl_mi(0.012, 0.002, Game.glow_mat(Color(0.85, 0.9, 1.0), 4.0), Vector3(-0.017, 0.0, -0.052), Z, 6))
+			n.add_child(_bx_mi(Vector3(0.006, 0.006, 0.006), Game.glow_mat(Color(1.0, 0.2, 0.2), 2.0), Vector3(-0.017, 0.013, 0.02)))
+		"thermalpip":
+			n.add_child(_bx_mi(Vector3(0.03, 0.036, 0.07), body_m, Vector3(-0.019, 0.006, 0.0)))
+			n.add_child(_cyl_mi(0.012, 0.016, metal, Vector3(-0.019, 0.006, -0.042), Z, 18))
+			n.add_child(_cyl_mi(0.0105, 0.002, Game.glow_mat(Color(1.0, 0.5, 0.1), 1.6), Vector3(-0.019, 0.006, -0.0505), Z, 18))
+			n.add_child(_bx_mi(Vector3(0.0015, 0.02, 0.04), Game.glow_mat(Color(1.0, 0.75, 0.2), 1.4), Vector3(-0.0345, 0.006, 0.004)))
+		"recoilfield":
+			n.add_child(_bx_mi(Vector3(0.018, 0.022, 0.05), metal, Vector3(-0.012, 0.0, 0.0)))
+			for k3: int in 3:
+				var rr := MeshInstance3D.new()
+				var rt := TorusMesh.new()
+				rt.inner_radius = 0.006 + k3 * 0.004
+				rt.outer_radius = 0.0075 + k3 * 0.004
+				rr.mesh = rt
+				rr.material_override = Game.glow_mat(Color(0.6, 0.4, 1.0), 2.2 - k3 * 0.5)
+				rr.position = Vector3(-0.023 - k3 * 0.004, 0.0, -0.01 + k3 * 0.012)
+				rr.rotation = Vector3(0, 0, PI * 0.5)
+				n.add_child(rr)
 	return n
 
 
@@ -705,6 +815,28 @@ static func _stock_mod(kind: String, bb: AABB) -> Node3D:
 			ring.position = gp + Vector3(-0.007, 0, 0)
 			ring.rotation = Vector3(0, 0, PI * 0.5)
 			n.add_child(ring)
+		"slingswivel":
+			var sp := Vector3(bb.position.x - 0.004, bb.position.y + 0.01, rear - 0.03)
+			n.add_child(_bx_mi(Vector3(0.006, 0.012, 0.016), surface_material("steel"), sp))
+			var loop := MeshInstance3D.new()
+			var lt := TorusMesh.new()
+			lt.inner_radius = 0.007
+			lt.outer_radius = 0.009
+			loop.mesh = lt
+			loop.material_override = surface_material("steel")
+			loop.position = sp + Vector3(-0.006, -0.008, 0)
+			loop.rotation = Vector3(0, 0, PI * 0.5)
+			n.add_child(loop)
+			n.add_child(_bx_mi(Vector3(0.003, 0.05, 0.012), Game.flat_mat(Color(0.25, 0.27, 0.2), 0.0, 0.95), sp + Vector3(-0.007, -0.035, 0.004), Vector3(0.3, 0, 0)))
+		"buttpack":
+			n.add_child(_bx_mi(Vector3(maxf(bb.size.x * 1.25, 0.03), bb.size.y * 0.55, 0.05), surface_material("polymer"), Vector3(c.x, c.y - bb.size.y * 0.1, rear - 0.07)))
+			for k4: int in 5:
+				n.add_child(_bx_mi(Vector3(0.004, 0.004, 0.006), Game.glow_mat(Color(0.3, 1.0, 0.5) if k4 < 4 else Color(1.0, 0.4, 0.2), 2.0), Vector3(c.x - maxf(bb.size.x * 0.625, 0.015) - 0.001, c.y - bb.size.y * 0.1, rear - 0.088 + k4 * 0.009)))
+		"monopod":
+			var mp := Vector3(c.x, bb.position.y - 0.005, rear - 0.03)
+			n.add_child(_bx_mi(Vector3(0.016, 0.012, 0.022), surface_material("steel"), mp))
+			n.add_child(_cyl_mi(0.0055, 0.08, surface_material("steel"), mp + Vector3(0, -0.045, 0), Vector3.ZERO, 12))
+			n.add_child(_cyl_mi(0.0085, 0.012, surface_material("rubber"), mp + Vector3(0, -0.088, 0), Vector3.ZERO, 12))
 	return n
 
 
@@ -760,6 +892,25 @@ static func _handguard_mod(kind: String, gm: Dictionary) -> Node3D:
 				ring.rotation = Vector3(PI * 0.5, 0, 0)
 				n.add_child(ring)
 				n.add_child(_bx_mi(Vector3(0.006, 0.01, 0.02), surface_material("steel"), Vector3(-hw - 0.003, yc + hh * 0.8, z5)))
+		"shortguard":
+			var ln2 := ln * 0.55
+			var zc2 := z0 - ln2 * 0.5
+			for s6: float in [-1.0, 1.0]:
+				n.add_child(_bx_mi(Vector3(0.004, hh * 1.7, ln2), surface_material("polymer"), Vector3(s6 * hw, yc, zc2)))
+			n.add_child(_bx_mi(Vector3(hw * 2.3, hh * 1.9, 0.008), surface_material("steel"), Vector3(0, yc, z0 - ln2)))      # end cap
+		"extguard":
+			var ext := 0.06
+			for s7: float in [-1.0, 1.0]:
+				n.add_child(_bx_mi(Vector3(0.0035, hh * 1.7, ln + ext), surface_material("steel"), Vector3(s7 * hw, yc, zc - ext * 0.5)))
+				for k7: int in int((ln + ext) / 0.04):
+					n.add_child(_bx_mi(Vector3(0.004, hh * 0.9, 0.018), Game.flat_mat(Color(0.03, 0.03, 0.035), 0.0, 1.0), Vector3(s7 * (hw + 0.0004), yc, z0 - 0.02 - k7 * 0.04)))
+			n.add_child(_bx_mi(Vector3(0.012, 0.004, ln + ext), surface_material("steel"), Vector3(0, yc + hh * 0.95, zc - ext * 0.5)))
+		"coolant":
+			var tube := Game.glow_mat(Color(0.2, 1.0, 0.75), 1.4)
+			for s8: float in [-1.0, 1.0]:
+				n.add_child(_bx_mi(Vector3(0.005, hh * 1.8, ln), surface_material("steel"), Vector3(s8 * hw, yc, zc)))
+				n.add_child(_cyl_mi(0.0045, ln * 0.95, tube, Vector3(s8 * (hw + 0.004), yc - hh * 0.4, zc), Vector3(PI * 0.5, 0, 0), 10))
+			n.add_child(_cyl_mi(0.009, 0.03, surface_material("polymer"), Vector3(-hw - 0.01, yc + hh * 0.3, z0 - 0.02), Vector3(PI * 0.5, 0, 0), 14))   # pump
 	return n
 
 
@@ -790,6 +941,17 @@ static func _grip_mod(kind: String, grip: Vector3, pistol: bool) -> Node3D:
 			for s2: float in [-1.0, 1.0]:
 				n.add_child(_bx_mi(Vector3(0.0015, sz.y * 0.7, 0.004), neon_material(), g + Vector3(s2 * (sz.x * 0.5 + 0.0005), 0, 0.008), rake))
 			n.add_child(_bx_mi(Vector3(0.008, 0.008, 0.002), Game.glow_mat(Color(1.0, 0.25, 0.4), 2.5), g + Vector3(-sz.x * 0.5 - 0.001, 0.02, 0.0), rake))
+		"vertgrip":
+			n.add_child(_bx_mi(sz * Vector3(1.0, 1.05, 0.95), surface_material("polymer"), g + Vector3(0, -0.002, 0.004), Vector3(-0.06, 0, 0)))
+			n.add_child(_bx_mi(Vector3(sz.x * 1.04, 0.006, sz.z), surface_material("rubber"), g + Vector3(0, -sz.y * 0.52, 0.004), Vector3(-0.06, 0, 0)))
+		"palmshelf":
+			n.add_child(_bx_mi(sz, surface_material("polymer"), g, rake))
+			n.add_child(_bx_mi(Vector3(sz.x * 1.6, 0.008, sz.z * 1.3), surface_material("polymer"), g + Vector3(0, -sz.y * 0.5, 0.006), rake))
+		"servogrip":
+			n.add_child(_bx_mi(sz * Vector3(1.1, 1.0, 1.05), surface_material("steel"), g, rake))
+			for k3: int in 3:
+				n.add_child(_cyl_mi(0.005, sz.x * 1.25, surface_material("rubber"), g + Vector3(0, 0.018 - k3 * 0.018, -sz.z * 0.45), Vector3(0, 0, PI * 0.5), 10))
+			n.add_child(_bx_mi(Vector3(0.0015, sz.y * 0.8, 0.003), Game.glow_mat(Color(1.0, 0.6, 0.1), 2.2), g + Vector3(-sz.x * 0.56, 0, 0.0), rake))
 	return n
 
 
@@ -819,6 +981,15 @@ static func _charging_mod(kind: String, gm: Dictionary) -> Node3D:
 			n.add_child(_cyl_mi(0.006, 0.012, steel, p + Vector3(-0.04, -0.006, -0.004), Vector3(0, 0, PI * 0.5), 14))
 			for k: int in 3:
 				n.add_child(_bx_mi(Vector3(0.002, 0.003, 0.004), neon_material(), p + Vector3(-0.0395, 0.004, -0.014 + k * 0.009)))
+		"lightbolt":
+			n.add_child(_bx_mi(Vector3(0.026, 0.005, 0.01), Game.flat_mat(Color(0.75, 0.55, 0.25), 0.9, 0.3), p + Vector3(-0.02, 0, 0)))
+			n.add_child(_bx_mi(Vector3(0.002, 0.007, 0.05), Game.flat_mat(Color(0.75, 0.55, 0.25), 0.9, 0.3), p + Vector3(-0.026, -0.014, -0.04)))
+		"heavybolt":
+			n.add_child(_bx_mi(Vector3(0.03, 0.009, 0.016), steel, p + Vector3(-0.02, 0, 0)))
+			n.add_child(_cyl_mi(0.007, 0.03, steel, p + Vector3(0, 0.0, 0.03), Vector3(PI * 0.5, 0, 0), 14))      # buffer cap
+		"quickcharge":
+			n.add_child(_bx_mi(Vector3(0.04, 0.006, 0.01), steel, p + Vector3(-0.03, 0, 0)))
+			n.add_child(_cyl_mi(0.006, 0.012, Game.glow_mat(Color(1.0, 0.3, 0.3), 1.8), p + Vector3(-0.05, 0, 0), Vector3(0, 0, PI * 0.5), 12))
 	return n
 
 
@@ -827,12 +998,13 @@ static func _trigger_mod(kind: String, grip: Vector3, pistol: bool) -> Node3D:
 	var n := Node3D.new()
 	n.name = "trigger_" + kind
 	var tcol := {"lighttrigger": Color(0.3, 0.7, 1.0), "flattrigger": Color(0.85, 0.85, 0.9), "hairtrigger": Color(1.0, 0.25, 0.3),
-		"binary": Color(1.0, 0.8, 0.2), "smarttrigger": Color(0.3, 1.0, 0.9)}
+		"binary": Color(1.0, 0.8, 0.2), "smarttrigger": Color(0.3, 1.0, 0.9), "matchtrigger": Color(0.75, 0.55, 0.25),
+		"governor": Color(0.4, 1.0, 0.4), "overclock": Color(1.0, 0.1, 0.1)}
 	var c: Color = tcol.get(kind, Color.WHITE)
 	var tp := grip + (Vector3(0, 0.024, -0.072) if not pistol else Vector3(0, 0.03, -0.05))
 	var shoe := _bx_mi(Vector3(0.0062, 0.016 if kind != "flattrigger" else 0.018, 0.005), Game.glow_mat(c, 1.2), tp, Vector3(-0.25 if kind != "flattrigger" else 0.0, 0, 0))
 	n.add_child(shoe)
-	if kind == "smarttrigger" or kind == "binary":
+	if kind == "smarttrigger" or kind == "binary" or kind == "overclock" or kind == "governor":
 		for s: float in [-1.0, 1.0]:
 			n.add_child(_bx_mi(Vector3(0.0012, 0.008, 0.014), Game.glow_mat(c, 2.4), tp + Vector3(s * 0.012, 0.016, -0.006)))
 	return n

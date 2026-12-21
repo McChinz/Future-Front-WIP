@@ -141,16 +141,16 @@ func run() -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	# A mid-progress profile so the menus show levels and unlocks
 	Game.save["player_xp"] = 9500
-	Game.save["gun_xp"] = {"m4": 5200, "vector": 1600, "m1911": 900, "glock18": 300, "m870": 400}
+	Game.save["gun_xp"] = {"m4": 62000, "vector": 1600, "m1911": 900, "glock18": 300, "m870": 400}
 	Game.set_loadout_gun("primary", "m4")
 	Game.set_loadout_gun("secondary", "m1911")
 	Game.save["credits"] = 12850
-	Game.save["owned"] = {"m4": {"holo": true, "comp": true, "longbarrel": true, "vgrip": true, "extmag": true, "fin_tan": true, "reddot": true, "kobra": true, "peq": true, "ergogrip": true}}
+	Game.save["owned"] = {"m4": {"holo": true, "comp": true, "longbarrel": true, "vgrip": true, "extmag": true, "fin_tan": true, "reddot": true, "kobra": true, "peq": true, "ergogrip": true, "intsup": true, "halfangle": true, "matchtrigger": true}}
 	Game.set_class("assault")
 	Game.set_armor("light")
 	Game.set_att("m4", "optic", "holo")
 	Game.set_att("m4", "muzzle", "comp")
-	Game.set_att("m4", "barrel", "longbarrel")
+	Game.set_att("m4", "barrel", "intsup")      # integral suppressor: the muzzle slot shows as blocked
 	Game.set_att("m4", "underbarrel", "vgrip")
 	Game.set_att("m4", "magazine", "extmag")
 	Game.set_att("m4", "finish", "fin_tan")
@@ -191,8 +191,19 @@ func run() -> void:
 			_save_frame("explode", 18 + k2 / 2)
 	await _wait(0.6)
 	await _snap("02h_cosmetics_assembled")
+	main_ref.menu._set_tab(2)
+	await _wait(1.0)
+	await _snap("02i_advanced_stats")
+	main_ref.menu.adv_scroll.scroll_vertical = 520
+	await _wait(0.5)
+	await _snap("02j_advanced_stats_2")
 	main_ref.menu._set_cosmetics(false)
 	await _wait(1.0)
+	main_ref.menu._open_picker("m4", "barrel")
+	await _wait(0.6)
+	main_ref.menu._preview("railbarrel")
+	await _wait(0.5)
+	await _snap("02k_tradeoff_preview")
 	main_ref.menu._open_picker("m4", "optic")
 	await _wait(1.0)
 	await _snap("02b_attachment_picker")
@@ -310,6 +321,24 @@ func run() -> void:
 	p.select_weapon(0)
 	await _settle(p, false)
 	await _snap("06w3_hip_new_attachments")
+	p.rebuild_weapon(0, "m14", ["scope4", "intsup_dmr", "monopod", "extmag"])
+	p.select_weapon(0)
+	await _settle(p, false)
+	await _snap("06w4_hip_integral_can")
+	p.ammo[0] = 5
+	p.force_ads = true
+	await _settle(p, true)
+	await _wait(0.4)
+	await _snap("06s_scope_holo_counter")
+	p.ammo[0] = 3
+	p.rebuild_weapon(0, "l115", ["scope8", "intsup_dmr"])
+	p.select_weapon(0)
+	p.ammo[0] = 2
+	await _settle(p, true)
+	await _wait(0.4)
+	await _snap("06s2_scope8_holo_counter")
+	p.force_ads = false
+	await _settle(p, false)
 	await _emp_and_squads(m, p)
 	# jetpack view: hovering above the street
 	var keep := p.global_position
@@ -398,46 +427,17 @@ func _gun_range() -> void:
 	cam.fov = 32.0
 	studio.add_child(cam)
 	cam.make_current()
+	# earlier gun-range shots are already in the repo: this pass shows the new trade-off parts
 	var setups := [
-		["m4", {"optic": "holo", "muzzle": "comp", "barrel": "longbarrel", "underbarrel": "vgrip", "magazine": "extmag", "stock": "lightstock"}, Color("#8a7550")],
-		["m4", {"optic": "acog", "muzzle": "suppressor", "underbarrel": "laser", "magazine": "drum", "stock": "heavystock"}, Color("#232427")],
-		["m4", {"optic": "lpvo", "muzzle": "heavysup", "barrel": "fluted", "underbarrel": "light", "magazine": "fastmag", "stock": "precision"}, Color("#2e3238")],
-		["m4", {"optic": "mro", "muzzle": "tacbrake", "barrel": "shortbarrel", "underbarrel": "handstop", "magazine": "quad", "stock": "nostock"}, Color("#d5d9dc")],
-		["ak74", {}, Color("#232427")],
-		["ak74", {"optic": "kobra", "muzzle": "osprey", "underbarrel": "stubby"}, Color("#232427")],
-		["rpk", {}, Color("#232427")],
-		["scarh", {"optic": "prism", "muzzle": "linear", "underbarrel": "grippod"}, Color("#8a7550")],
-		["m14", {"optic": "scope4", "underbarrel": "bipod"}, Color("#4c5a3a")],
-		["l115", {"optic": "scope12", "muzzle": "heavysup", "underbarrel": "bipod"}, Color("#4c5a3a")],
-		["mp5", {"optic": "reddot", "muzzle": "suppressor"}, Color("#232427")],
-		["vector", {"optic": "holo", "muzzle": "suppressor", "underbarrel": "agrip"}, Color("#6f747a")],
-		["p90", {}, Color("#232427")],
-		["m870", {"optic": "reddot", "muzzle": "duckbill"}, Color("#232427")],
-		["aa12", {"magazine": "drum"}, Color("#232427")],
-		["m1911", {}, Color("#6f747a")],
-		["glock18", {"optic": "reddot", "muzzle": "suppressor", "magazine": "extmag", "underbarrel": "plight"}, Color("#232427")],
-		["deagle", {}, Color("#d4ab4a")],
-		["aug", {"muzzle": "flashhider"}, Color("#4c5a3a")],
-		["g36c", {"optic": "reddot"}, Color("#232427")],
-		["mcx", {"optic": "holo", "muzzle": "suppressor"}, Color("#232427")],
-		["ump45", {"optic": "mro"}, Color("#232427")],
-		["mp7", {"optic": "rmr", "muzzle": "suppressor"}, Color("#232427")],
-		["svd", {}, Color("#232427")],
-		["m82", {"underbarrel": "bipod"}, Color("#8a7550")],
-		["m249", {"optic": "acog"}, Color("#232427")],
-		["spas12", {}, Color("#232427")],
-		["ksg", {"optic": "reddot"}, Color("#232427")],
-		["usp", {}, Color("#232427")],
-		["python", {}, Color("#6f747a")],
-		["m4", {"optic": "holo", "siderail": "peq", "stockmod": "cheekriser", "trigger": "smarttrigger", "magazine": "extmag"}, Color("#232427"), true],
-		["scarh", {"optic": "acog", "siderail": "smartlink", "stockmod": "gyro", "trigger": "binary"}, Color("#8a7550"), true],
-		["ak74", {"optic": "kobra", "siderail": "sidelight", "stockmod": "shellcuff", "trigger": "hairtrigger"}, Color("#232427"), true],
-		["m14", {"optic": "scope4", "siderail": "rangefinder", "stockmod": "recoilpad", "trigger": "flattrigger"}, Color("#4c5a3a"), true],
-		["vector", {"optic": "reddot", "siderail": "holomarker", "stockmod": "counterweight", "trigger": "lighttrigger"}, Color("#6f747a"), true],
-		["m4", {"optic": "mro", "handguard": "heatsink", "grip": "biogrip", "charging": "raptor", "stockmod": "recoilpad"}, Color("#232427"), true],
-		["scarh", {"optic": "holo", "handguard": "magguard", "grip": "ergogrip", "charging": "autocharge"}, Color("#2e3238"), true],
-		["ak74", {"optic": "reddot", "handguard": "carbonguard", "grip": "stipplegrip", "charging": "gascharge"}, Color("#232427"), true],
-		["mp5", {"handguard": "quadrail", "grip": "skelgrip", "charging": "ambicharge"}, Color("#232427"), true],
+		["m4", {"optic": "holo", "barrel": "intsup", "underbarrel": "halfangle", "handguard": "shortguard", "grip": "vertgrip", "charging": "lightbolt", "trigger": "matchtrigger"}, Color("#232427"), true],
+		["scarh", {"optic": "lpvo", "barrel": "intsup_dmr", "underbarrel": "barricade", "handguard": "extguard", "stock": "mmstock", "siderail": "thermalpip"}, Color("#8a7550"), true],
+		["mp5", {"optic": "reddot", "barrel": "intsup_cqb", "siderail": "strobe", "grip": "palmshelf", "stock": "foldstock"}, Color("#232427"), true],
+		["ak74", {"optic": "kobra", "muzzle": "tripleport", "handguard": "coolant", "grip": "servogrip", "trigger": "overclock", "stockmod": "buttpack", "underbarrel": "dualbeam"}, Color("#232427"), true],
+		["m14", {"optic": "scope4", "barrel": "railbarrel", "siderail": "recoilfield", "stockmod": "monopod", "charging": "heavybolt"}, Color("#4c5a3a"), true],
+		["l115", {"optic": "scope12", "barrel": "intsup_dmr", "stockmod": "monopod", "trigger": "governor"}, Color("#4c5a3a"), true],
+		["m4", {"optic": "mro", "muzzle": "monocore", "underbarrel": "cobragrip", "stock": "buffertube", "stockmod": "slingswivel", "magazine": "smartmag", "charging": "quickcharge"}, Color("#2e3238"), true],
+		["m4", {"optic": "acog", "muzzle": "plasmabrake", "barrel": "polygonal", "magazine": "slimext"}, Color("#6f747a"), true],
+		["vector", {"optic": "holo", "muzzle": "booster", "magazine": "hpmag"}, Color("#6f747a"), true],
 	]
 	var idx := 0
 	for su in setups:

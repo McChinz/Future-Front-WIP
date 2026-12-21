@@ -155,14 +155,17 @@ func _ready() -> void:
 	root.add_child(wbox)
 	weapon_lbl = _label(wbox, "", 26, HORIZONTAL_ALIGNMENT_RIGHT)
 	weapon_lbl.size = Vector2(430, 30)
-	ammo_lbl = _label(wbox, "30", 72, HORIZONTAL_ALIGNMENT_RIGHT)
+	# rounds are shown on the gun's holo counter (and inside 4x+ scopes), not on the HUD
+	ammo_lbl = _label(wbox, "", 72, HORIZONTAL_ALIGNMENT_RIGHT)
+	ammo_lbl.visible = false
 	ammo_lbl.position = Vector2(0, 26)
 	ammo_lbl.size = Vector2(300, 80)
-	reserve_lbl = _label(wbox, "/ 120", 34, HORIZONTAL_ALIGNMENT_LEFT)
+	reserve_lbl = _label(wbox, "", 34, HORIZONTAL_ALIGNMENT_LEFT)
+	reserve_lbl.visible = false
 	reserve_lbl.position = Vector2(310, 60)
 	reserve_lbl.size = Vector2(120, 40)
 	nade_lbl = _label(wbox, "", 22, HORIZONTAL_ALIGNMENT_RIGHT)
-	nade_lbl.position = Vector2(0, 112)
+	nade_lbl.position = Vector2(0, 112)  # bottom of the box, under the weapon name
 	nade_lbl.size = Vector2(430, 30)
 
 	# --- killfeed
@@ -359,9 +362,6 @@ func _process(dt: float) -> void:
 	if p.alive:
 		var st := p.cur_stats()
 		weapon_lbl.text = str(st["name"])
-		ammo_lbl.text = str(p.ammo[p.cur])
-		ammo_lbl.modulate = Color(1, 0.4, 0.3) if int(p.ammo[p.cur]) <= int(st["mag"]) / 4 else Color.WHITE
-		reserve_lbl.text = "/ %d" % int(p.reserve[p.cur])
 		var tac_names := {"emp": "EMP", "ammo": "AMMO PACK", "radar": "RADAR"}
 		nade_lbl.text = ("FRAG x%d    %s x%d" % [p.grenades, tac_names.get(p.tac_kind, "TAC"), p.tac_left]) + ("     RELOADING" if p.reload_t > 0.0 else "")
 		_rangefinder(p, st)

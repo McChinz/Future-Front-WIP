@@ -5,7 +5,7 @@ const GameData = preload("res://scripts/game_data.gd")
 const SAVE_PATH := "user://save.json"
 const PACK_DIR_NAME := "FutureFront"
 const MAX_PLAYER_LEVEL := 30
-const MAX_GUN_LEVEL := 50
+const MAX_GUN_LEVEL := 70
 const START_CREDITS := 1500
 const SLOT_ORDER := ["optic", "muzzle", "barrel", "handguard", "underbarrel", "siderail", "magazine", "grip", "stock", "stockmod", "charging", "trigger", "ammo"]
 const SLOT_NAMES := {"optic": "Optic", "muzzle": "Muzzle", "barrel": "Barrel", "underbarrel": "Underbarrel",
@@ -623,6 +623,8 @@ func equipped_atts(gun_id: String) -> Array:
 	var cap := att_limit()
 	for s in gun_slots(gun_id):
 		var a := get_att(gun_id, s)
+		if slot_blocked(gun_id, s):
+			a = default_att(gun_id, s)
 		if a != "" and a != default_att(gun_id, s):
 			if used >= cap:
 				a = default_att(gun_id, s)     # over the class cap: extra mods don't fit
@@ -641,7 +643,7 @@ func att_count(gun_id: String) -> int:
 	var n := 0
 	for s in gun_slots(gun_id):
 		var a := get_att(gun_id, s)
-		if a != "" and a != default_att(gun_id, s):
+		if a != "" and a != default_att(gun_id, s) and not slot_blocked(gun_id, s):
 			n += 1
 	return n
 
@@ -654,7 +656,7 @@ func random_build(gun_id: String, level: int, limit: int, r: RandomNumberGenerat
 	order.shuffle()
 	var picks := {}
 	var used := 0
-	var want := clampi(int(round(float(limit) * clampf(0.25 + float(level) / 55.0, 0.25, 1.0))), 0, limit)
+	var want := clampi(int(round(float(limit) * clampf(0.25 + float(level) / 75.0, 0.25, 1.0))), 0, limit)
 	for s in order:
 		if used >= want:
 			break
@@ -667,6 +669,8 @@ func random_build(gun_id: String, level: int, limit: int, r: RandomNumberGenerat
 			continue
 		picks[s] = opts[r.randi() % opts.size()]
 		used += 1
+	if picks.has("barrel") and picks.has("muzzle") and blocks_muzzle(str(picks["barrel"])):
+		picks.erase("muzzle")
 	for s2 in slots:
 		out.append(str(picks.get(s2, default_att(gun_id, str(s2)))))
 	var fins: Array = []
@@ -745,6 +749,23 @@ func category_name(cls: String) -> String:
 	return str(names.get(cls, cls))
 
 
+## Base sprint-to-fire and weapon swap times (seconds) per weapon class.
+const SPRINT_FIRE := {"pistol": 0.12, "smg": 0.15, "ar": 0.21, "shotgun": 0.22, "dmr": 0.26, "lmg": 0.32, "sniper": 0.36}
+const SWAP_TIME := {"pistol": 0.32, "smg": 0.4, "ar": 0.45, "shotgun": 0.48, "dmr": 0.52, "lmg": 0.62, "sniper": 0.6}
+
+
+## True when this barrel has an integral suppressor that takes over the muzzle slot.
+func blocks_muzzle(barrel_id: String) -> bool:
+	if not attachments.has(barrel_id):
+		return false
+	return str((attachments[barrel_id] as Dictionary).get("mods", {}).get("blocks", "")) == "muzzle"
+
+
+## The slot is fitted but locked out by another part (integral suppressor barrel blocks the muzzle).
+func slot_blocked(gun_id: String, slot: String) -> bool:
+	return slot == "muzzle" and blocks_muzzle(get_att(gun_id, "barrel"))
+
+
 ## Final weapon stats after attachments. Pass att_ids=null to use the saved loadout.
 func compute_stats(gun_id: String, att_ids = null) -> Dictionary:
 	var w: Dictionary = weapons[gun_id]
@@ -753,7 +774,11 @@ func compute_stats(gun_id: String, att_ids = null) -> Dictionary:
 			"ads_spread", "recoil", "ads_time", "move", "zoom", "pellets", "headshot"]:
 		s[k] = float(w.get(k, 0.0))
 	s["auto"] = bool(w.get("auto", true))
+	s["sprint_fire"] = float(SPRINT_FIRE.get(str(w["cls"]), 0.22))
+	s["swap"] = float(SWAP_TIME.get(str(w["cls"]), 0.45))
+	s["reserve_mult"] = 1.0
 	s["suppressed"] = false
+	s["integral"] = false
 	s["assist"] = 1.0
 	s["rangefinder"] = false
 	s["cls"] = str(w["cls"])
@@ -763,10 +788,18 @@ func compute_stats(gun_id: String, att_ids = null) -> Dictionary:
 	s["finish"] = Color(0.14, 0.14, 0.15)
 	s["atts"] = {}
 	var list: Array = equipped_atts(gun_id) if att_ids == null else att_ids
+	var blocked := false
+	for aid0 in list:
+		if blocks_muzzle(str(aid0)):
+			blocked = true
+	var add_pel := 0
+	var set_pel := 0
 	for aid in list:
 		if not attachments.has(aid):
 			continue
 		var a: Dictionary = attachments[aid]
+		if blocked and str(a["slot"]) == "muzzle":
+			continue        # an integral suppressor barrel leaves no room for a muzzle device
 		s["atts"][str(a["slot"])] = str(aid)
 		var mods: Dictionary = a.get("mods", {})
 		for k in mods.keys():
@@ -780,13 +813,23 @@ func compute_stats(gun_id: String, att_ids = null) -> Dictionary:
 			elif k == "rangefinder":
 				s["rangefinder"] = bool(v)
 			elif k == "set_pellets":
-				s["pellets"] = float(v)
+				set_pel = int(v)
+			elif k == "add_pellets":
+				add_pel += int(v)
+			elif k == "blocks":
+				s["integral"] = true
+			elif k == "reserve":
+				s["reserve_mult"] = float(s["reserve_mult"]) * float(v)
 			elif k == "color":
 				s["finish"] = Color(str(v))
 			elif s.has(k):
 				s[k] = float(s[k]) * float(v)
+	if set_pel > 0:
+		s["pellets"] = float(set_pel)
+	elif add_pel > 0:
+		s["pellets"] = float(s["pellets"]) + float(add_pel)
 	s["mag"] = maxi(1, int(s["mag"]))
-	s["reserve"] = int(s["reserve"])
+	s["reserve"] = maxi(1, int(roundf(float(s["reserve"]) * float(s["reserve_mult"]))))
 	s["pellets"] = maxi(1, int(s["pellets"]))
 	s["ads_time"] = maxf(0.06, float(s["ads_time"]))
 	return s

@@ -491,7 +491,7 @@ func _spawn_bots() -> void:
 					b.role = Bot.RIFLEMAN
 			b.gun_id = _weapon_for(b.role)
 			# every bot is its own player: a level, a class, an armour type and a custom-built gun
-			b.level = clampi(int(round(pow(rng.randf(), 0.8) * 49.0)) + 1, 1, 50)
+			b.level = clampi(int(round(pow(rng.randf(), 0.8) * float(Game.MAX_GUN_LEVEL - 1))) + 1, 1, Game.MAX_GUN_LEVEL)
 			var cr := rng.randf()
 			b.cls = "assault" if cr < 0.45 else ("support" if cr < 0.75 else "recon")
 			if b.role == Bot.ROOF:
@@ -866,6 +866,14 @@ func _bot_revive_step(b: Bot, dt: float) -> bool:
 	return true
 
 
+## A friendly ammo pack already sits within r metres (so support bots don't pile them up).
+func _pack_near(p: Vector3, team: int, r: float) -> bool:
+	for a: Dictionary in ammo_packs:
+		if int(a["team"]) == team and (a["pos"] as Vector3).distance_squared_to(p) < r * r:
+			return true
+	return false
+
+
 func spawn_ammo_pack(p: Vector3, team: int) -> void:
 	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 2.0, 0), p + Vector3(0, -6.0, 0), 1)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
@@ -1190,7 +1198,7 @@ func _squad_think(sq: Dictionary) -> void:
 		if m6.cls == "recon" and (str(sq["state"]) == "engage" or rng.randf() < 0.02) and rng.randf() < 0.25:
 			m6.tac_left -= 1
 			deploy_radar(m6.pos, m6.team)
-		elif m6.cls == "support" and str(sq["state"]) == "engage" and rng.randf() < 0.08:
+		elif m6.cls == "support" and str(sq["state"]) == "engage" and rng.randf() < 0.08 and not _pack_near(m6.pos, m6.team, 25.0):
 			m6.tac_left -= 1
 			spawn_ammo_pack(m6.pos + Vector3(rng.randf_range(-1.5, 1.5), 0, rng.randf_range(-1.5, 1.5)), m6.team)
 	# grenades: soften up a dug-in enemy instead of charging it

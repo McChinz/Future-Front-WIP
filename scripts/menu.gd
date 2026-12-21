@@ -170,7 +170,14 @@ func _unhandled_input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 					return
 	if current == "customize" and (event.is_action_pressed("spec_prev") or event.is_action_pressed("spec_next")):
-		_set_cosmetics(event.is_action_pressed("spec_next"))
+		var tab := 2 if adv_stats else (1 if cosmetics else 0)
+		tab = clampi(tab + (1 if event.is_action_pressed("spec_next") else -1), 0, 2)
+		_set_tab(tab)
+		get_viewport().set_input_as_handled()
+		return
+	if current == "customize" and adv_stats and adv_scroll != null and is_instance_valid(adv_scroll) \
+			and (event.is_action_pressed("ui_down") or event.is_action_pressed("ui_up")):
+		adv_scroll.scroll_vertical += 90 if event.is_action_pressed("ui_down") else -90
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("ui_cancel") and (current == "customize" or current == "weaponselect"):
@@ -326,6 +333,9 @@ var point_layer: Control = null
 var leader_pts: Array = []
 var tab_att: Button = null
 var tab_cos: Button = null
+var tab_adv: Button = null
+var adv_stats := false
+var adv_scroll: ScrollContainer = null
 var cap_lbl: Label = null
 
 
@@ -785,6 +795,7 @@ func _choose_weapon(gid: String) -> void:
 func show_customize(gid: String) -> void:
 	current = "customize"
 	cosmetics = false
+	adv_stats = false
 	_clear()
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 8)
@@ -795,6 +806,7 @@ func show_customize(gid: String) -> void:
 	_lbl(hrow, "CUSTOMIZE", 44, Color(1, 1, 1))
 	tab_att = _btn(hrow, "ATTACHMENTS", func() -> void: _set_cosmetics(false), 230.0, 48.0)
 	tab_cos = _btn(hrow, "COSMETICS", func() -> void: _set_cosmetics(true), 210.0, 48.0)
+	tab_adv = _btn(hrow, "ADVANCED STATS", func() -> void: _set_tab(2), 250.0, 48.0)
 	cap_lbl = _lbl(hrow, "", 24, ACCENT)
 	credits_lbl = _lbl(hrow, "CREDITS  " + _cr(Game.credits()), 26, Color(0.55, 0.9, 0.55))
 	var h := HBoxContainer.new()
@@ -826,7 +838,7 @@ func show_customize(gid: String) -> void:
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 30)
 	outer.add_child(foot)
-	for t: String in ["A  Select point", "B  Back", "LB / RB  Attachments / Cosmetics"]:
+	for t: String in ["A  Select point", "B  Back", "LB / RB  Attachments / Cosmetics / Advanced Stats"]:
 		_lbl(foot, t, 20, Color(0.8, 0.82, 0.86))
 	edit_gun = gid
 	_show_gun(custom_prev, gid, false)
@@ -885,7 +897,7 @@ func _update_stage(dt: float) -> void:
 		return
 	if stage_gun == null or not is_instance_valid(stage_gun):
 		_stage_gun()
-	var target := 0.0 if cosmetics else 1.0
+	var target := 0.0 if cosmetics or adv_stats else 1.0
 	explode_amt = move_toward(explode_amt, target, dt / 0.7)
 	GunModel.set_explode(explode_parts, explode_amt)
 	if stage_gun != null and is_instance_valid(stage_gun):
@@ -897,7 +909,7 @@ func _update_stage(dt: float) -> void:
 		var b: Button = point_buttons[sl]
 		if not is_instance_valid(b):
 			continue
-		b.visible = not cosmetics and picker_slot == ""
+		b.visible = not cosmetics and not adv_stats and picker_slot == ""
 		if not b.visible:
 			continue
 		var a2 := cam.unproject_position(_slot_anchor(str(sl)))
@@ -919,9 +931,36 @@ func _draw_leaders() -> void:
 		point_layer.draw_circle(lp[0], 5.0 if hot else 3.5, ACCENT if hot else Color(0.7, 0.9, 1.0, 0.8))
 
 
+func _set_tab(i: int) -> void:
+	if current != "customize":
+		return
+	if i == 2:
+		cosmetics = false
+		adv_stats = true
+		picker_slot = ""
+		picker_gun = ""
+		Game.sfx("ui_select", -6.0, 1.4)
+		_show_adv_stats(edit_gun)
+		_tab_marks()
+	else:
+		_set_cosmetics(i == 1)
+
+
+func _tab_marks() -> void:
+	var on := 2 if adv_stats else (1 if cosmetics else 0)
+	var tabs := [tab_att, tab_cos, tab_adv]
+	for k: int in tabs.size():
+		var t = tabs[k]
+		if t != null and is_instance_valid(t):
+			(t as Button).modulate = ACCENT.lerp(Color.WHITE, 0.3) if k == on else Color(0.75, 0.77, 0.8)
+
+
 func _set_cosmetics(on: bool) -> void:
 	if current != "customize":
 		return
+	adv_stats = false
+	if stats_box != null and is_instance_valid(stats_box):
+		stats_box.visible = true
 	cosmetics = on
 	Game.sfx("reload" if not on else "ui_select", -6.0, 1.2 if on else 0.8)
 	if on:
@@ -930,6 +969,7 @@ func _set_cosmetics(on: bool) -> void:
 		picker_slot = ""
 		picker_gun = ""
 		_set_edit(edit_gun)
+	_tab_marks()
 
 
 func _refresh_weapon_buttons() -> void:
@@ -1029,6 +1069,10 @@ func _slot_text(b: Button, gid: String, slot: String) -> void:
 		elif Game.is_att_unlocked(gid, str(o)):
 			avail += 1
 	var extra := ("  +%d" % avail) if avail > 0 else ""
+	if Game.slot_blocked(gid, slot):
+		b.text = "%s\nBLOCKED - INTEGRAL CAN" % Game.SLOT_NAMES[slot].to_upper()
+		b.modulate = Color(0.6, 0.62, 0.66)
+		return
 	b.text = "%s%s\n%s" % [Game.SLOT_NAMES[slot].to_upper(), extra, Game.attachments[cur]["name"]]
 	b.modulate = Color.WHITE if cur == Game.default_att(gid, slot) else ACCENT.lerp(Color.WHITE, 0.5)
 
@@ -1037,7 +1081,10 @@ func _describe(gid: String, slot: String) -> void:
 	if desc_lbl == null or not is_instance_valid(desc_lbl):
 		return
 	var cur := Game.get_att(gid, slot)
-	var txt := str(Game.attachments[cur]["desc"])
+	if Game.slot_blocked(gid, slot):
+		desc_lbl.text = "The %s barrel has an integral suppressor: no muzzle device fits. Fit another barrel to use the muzzle slot." % str(Game.attachments[Game.get_att(gid, "barrel")]["name"])
+		return
+	var txt := str(Game.attachments[cur]["desc"]) + _mod_text(cur)
 	var next_txt := ""
 	for o in Game.options_for(gid, slot):
 		var a: Dictionary = Game.attachments[o]
@@ -1048,6 +1095,10 @@ func _describe(gid: String, slot: String) -> void:
 
 
 func _open_picker(gid: String, slot: String) -> void:
+	if Game.slot_blocked(gid, slot):
+		Game.sfx("empty")
+		_describe(gid, slot)
+		return
 	picker_gun = gid
 	picker_slot = slot
 	Game.sfx("ui_select", -6.0)
@@ -1128,7 +1179,10 @@ func _preview(aid: String) -> void:
 	elif not Game.is_owned(picker_gun, aid):
 		extra = "\nPrice %s  (you have %s)" % [_cr(Game.att_price(aid)), _cr(Game.credits())]
 	if desc_lbl != null and is_instance_valid(desc_lbl):
-		desc_lbl.text = str(a["desc"]) + extra
+		var warn := ""
+		if picker_slot == "barrel" and Game.blocks_muzzle(aid) and Game.get_att(picker_gun, "muzzle") != Game.default_att(picker_gun, "muzzle"):
+			warn = "\nReplaces your %s: the muzzle slot is blocked." % str(Game.attachments[Game.get_att(picker_gun, "muzzle")]["name"])
+		desc_lbl.text = str(a["desc"]) + _mod_text(aid) + extra + warn
 	_refresh_stats(Game.atts_with(picker_gun, picker_slot, aid))
 
 
@@ -1215,6 +1269,180 @@ func _refresh_stats(preview = null) -> void:
 	_lbl(stats_box, "Magazine  %d   (+%d spare)" % [int(s["mag"]), int(s["mag"]) * int(s["reserve"])], 24)
 	_lbl(stats_box, "Reload  %.1fs     Zoom  %.1fx" % [float(s["reload"]), float(s["zoom"])], 24)
 	_lbl(stats_box, "Fire mode  %s%s" % ["Full auto" if bool(s["auto"]) else "Semi / bolt", "     SUPPRESSED" if bool(s["suppressed"]) else ""], 24)
+
+
+const MOD_NAMES := {"damage": ["Damage", true], "min_damage": ["Far damage", true], "range": ["Full-dmg range", true],
+	"max_range": ["Drop-off range", true], "rpm": ["Fire rate", true], "reload": ["Reload time", false],
+	"hip_spread": ["Hip spread", false], "ads_spread": ["ADS spread", false], "recoil": ["Recoil", false],
+	"ads_time": ["ADS time", false], "move": ["Move speed", true], "mag_mult": ["Mag size", true], "assist": ["Aim assist", true],
+	"sprint_fire": ["Sprint-to-fire", false], "swap": ["Swap time", false], "headshot": ["Headshot mult", true],
+	"reserve": ["Spare mags", true]}
+
+
+## "+ 15% Recoil control  - 8% ADS speed ..." for an attachment's stat changes (green pros first, then red cons).
+func _mod_text(aid: String) -> String:
+	if not Game.attachments.has(aid):
+		return ""
+	var mods: Dictionary = Game.attachments[aid].get("mods", {})
+	var pros: Array = []
+	var cons: Array = []
+	for k in mods.keys():
+		var key := str(k)
+		var v = mods[k]
+		if key == "suppressed":
+			pros.append("Suppressed")
+		elif key == "blocks":
+			cons.append("Blocks muzzle slot")
+		elif key == "rangefinder":
+			pros.append("Rangefinder")
+		elif key == "add_pellets":
+			pros.append("+%d pellets" % int(v))
+		elif key == "set_pellets" or key == "zoom" or key == "color":
+			continue
+		elif MOD_NAMES.has(key):
+			var nm: Array = MOD_NAMES[key]
+			var pct := (float(v) - 1.0) * 100.0
+			if absf(pct) < 0.5:
+				continue
+			var good: bool = (pct > 0.0) == bool(nm[1])
+			var t := "%s%d%% %s" % ["+" if pct > 0.0 else "-", int(roundf(absf(pct))), str(nm[0])]
+			if good:
+				pros.append(t)
+			else:
+				cons.append(t)
+	if pros.is_empty() and cons.is_empty():
+		return ""
+	var out := "\n"
+	if not pros.is_empty():
+		out += "[+] " + ",  ".join(PackedStringArray(pros))
+	if not cons.is_empty():
+		out += ("\n" if not pros.is_empty() else "") + "[-] " + ",  ".join(PackedStringArray(cons))
+	return out
+
+
+## Shots to kill a target with `hp` when every pellet lands.
+func _stk(per_shot: float, hp: float) -> int:
+	return int(ceil(hp / maxf(per_shot, 0.01)))
+
+
+func _ttk_ms(per_shot: float, hp: float, rpm: float) -> float:
+	return float(_stk(per_shot, hp) - 1) * 60000.0 / maxf(rpm, 1.0)
+
+
+## Advanced stats tab: every number behind the gun, base vs current build.
+func _show_adv_stats(gid: String) -> void:
+	for c in mid_box.get_children():
+		c.queue_free()
+	stats_box.visible = false
+	var fo := get_viewport().gui_get_focus_owner()
+	if fo != null:
+		fo.release_focus()
+	var s := Game.compute_stats(gid)
+	var b := Game.compute_stats(gid, [])
+	var arm: Dictionary = Game.ARMORS[Game.player_armor()]
+	_lbl(mid_box, "ADVANCED STATS  -  %s" % str(Game.weapons[gid]["name"]).to_upper(), 30, Color(1, 1, 1))
+	_lbl(mid_box, "Factory  vs  your build.  Up/Down to scroll.", 18, Color(0.65, 0.68, 0.72))
+	adv_scroll = ScrollContainer.new()
+	adv_scroll.custom_minimum_size = Vector2(600, 760)
+	adv_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	mid_box.add_child(adv_scroll)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 2)
+	adv_scroll.add_child(list)
+	var hdr := HBoxContainer.new()
+	list.add_child(hdr)
+	for col: Array in [["STAT", 270], ["FACTORY", 120], ["BUILD", 120], ["", 80]]:
+		var l := _lbl(hdr, str(col[0]), 17, ACCENT)
+		l.custom_minimum_size = Vector2(float(col[1]), 0)
+	var ps := float(s["damage"]) * float(s["pellets"])
+	var pb := float(b["damage"]) * float(b["pellets"])
+	var fs := float(s["min_damage"]) * float(s["pellets"])
+	var fb := float(b["min_damage"]) * float(b["pellets"])
+	var mhp := 110.0
+	var sections := [
+		["DAMAGE", [
+			["Damage (close)", ps, pb, "%.0f", true],
+			["Damage (far)", fs, fb, "%.0f", true],
+			["Pellets", float(s["pellets"]), float(b["pellets"]), "%.0f", true],
+			["Headshot multiplier", float(s["headshot"]), float(b["headshot"]), "x%.2f", true],
+			["Headshot damage", ps * float(s["headshot"]), pb * float(b["headshot"]), "%.0f", true],
+			["Damage per second", ps * float(s["rpm"]) / 60.0, pb * float(b["rpm"]) / 60.0, "%.0f", true],
+		]],
+		["RANGE & DROP-OFF", [
+			["Full-damage range", float(s["range"]), float(b["range"]), "%.0f m", true],
+			["Min-damage range", float(s["max_range"]), float(b["max_range"]), "%.0f m", true],
+			["Damage drop-off", (1.0 - fs / maxf(ps, 0.01)) * 100.0, (1.0 - fb / maxf(pb, 0.01)) * 100.0, "%.0f%%", false],
+		]],
+		["TIME TO KILL  (body, every pellet hits)", [
+			["TTK close vs Medium", _ttk_ms(ps, mhp, float(s["rpm"])), _ttk_ms(pb, mhp, float(b["rpm"])), "%.0f ms", false],
+			["TTK far vs Medium", _ttk_ms(fs, mhp, float(s["rpm"])), _ttk_ms(fb, mhp, float(b["rpm"])), "%.0f ms", false],
+			["Shots to kill Light (80)", float(_stk(ps, 80.0)), float(_stk(pb, 80.0)), "%.0f", false],
+			["Shots to kill Medium (110)", float(_stk(ps, 110.0)), float(_stk(pb, 110.0)), "%.0f", false],
+			["Shots to kill Heavy (170)", float(_stk(ps, 170.0)), float(_stk(pb, 170.0)), "%.0f", false],
+			["Headshots to kill Medium", float(_stk(ps * float(s["headshot"]), mhp)), float(_stk(pb * float(b["headshot"]), mhp)), "%.0f", false],
+		]],
+		["FIRE & AMMO", [
+			["Fire rate", float(s["rpm"]), float(b["rpm"]), "%.0f rpm", true],
+			["Magazine", float(s["mag"]), float(b["mag"]), "%.0f", true],
+			["Spare rounds", float(s["mag"] * s["reserve"]), float(b["mag"] * b["reserve"]), "%.0f", true],
+			["Reload time", float(s["reload"]), float(b["reload"]), "%.2f s", false],
+			["Mag dump time", float(s["mag"]) * 60.0 / float(s["rpm"]), float(b["mag"]) * 60.0 / float(b["rpm"]), "%.2f s", true],
+		]],
+		["ACCURACY", [
+			["Hip-fire spread", float(s["hip_spread"]), float(b["hip_spread"]), "%.2f deg", false],
+			["ADS spread", float(s["ads_spread"]), float(b["ads_spread"]), "%.2f deg", false],
+			["Recoil", float(s["recoil"]), float(b["recoil"]), "%.2f", false],
+			["Aim assist", float(s["assist"]) * 100.0, float(b["assist"]) * 100.0, "%.0f%%", true],
+			["Zoom", float(s["zoom"]), float(b["zoom"]), "%.1fx", true],
+		]],
+		["HANDLING  (%s armor)" % str(arm["name"]), [
+			["ADS time", float(s["ads_time"]) * 1000.0, float(b["ads_time"]) * 1000.0, "%.0f ms", false],
+			["Sprint-to-fire", float(s["sprint_fire"]) * 1000.0, float(b["sprint_fire"]) * 1000.0, "%.0f ms", false],
+			["Weapon swap", float(s["swap"]) * 1000.0, float(b["swap"]) * 1000.0, "%.0f ms", false],
+			["Move speed", 5.2 * float(s["move"]) * float(arm["speed"]), 5.2 * float(b["move"]) * float(arm["speed"]), "%.2f m/s", true],
+			["Sprint speed", 5.2 * float(s["move"]) * float(arm["speed"]) * float(arm["sprint"]), 5.2 * float(b["move"]) * float(arm["speed"]) * float(arm["sprint"]), "%.2f m/s", true],
+			["ADS move speed", 3.12 * float(s["move"]) * float(arm["speed"]), 3.12 * float(b["move"]) * float(arm["speed"]), "%.2f m/s", true],
+		]],
+	]
+	for sec: Array in sections:
+		var sp := Control.new()
+		sp.custom_minimum_size = Vector2(0, 6)
+		list.add_child(sp)
+		_lbl(list, str(sec[0]), 19, ACCENT)
+		for r: Array in sec[1]:
+			_adv_row(list, str(r[0]), float(r[1]), float(r[2]), str(r[3]), bool(r[4]))
+	var sp2 := Control.new()
+	sp2.custom_minimum_size = Vector2(0, 6)
+	list.add_child(sp2)
+	_lbl(list, "OTHER", 19, ACCENT)
+	var flags: Array = ["Fire mode: %s" % ("Full auto" if bool(s["auto"]) else "Semi / bolt")]
+	if bool(s["suppressed"]):
+		flags.append("Suppressed" + (" (integral)" if bool(s["integral"]) else ""))
+	if bool(s["rangefinder"]):
+		flags.append("Rangefinder")
+	flags.append("Mods %d / %d" % [Game.att_count(gid), Game.att_limit()])
+	_lbl(list, "   ".join(PackedStringArray(flags)), 18, Color(0.85, 0.87, 0.9))
+
+
+func _adv_row(parent: Node, label: String, cur: float, base: float, fmt: String, higher_better: bool) -> void:
+	var row := HBoxContainer.new()
+	parent.add_child(row)
+	var nl := _lbl(row, label, 18, Color(0.86, 0.88, 0.9))
+	nl.custom_minimum_size = Vector2(270, 0)
+	var bl := _lbl(row, fmt % base, 18, Color(0.6, 0.62, 0.66))
+	bl.custom_minimum_size = Vector2(120, 0)
+	var col := Color(0.9, 0.9, 0.92)
+	var diff := cur - base
+	var rel := diff / maxf(absf(base), 0.0001)
+	if absf(rel) > 0.004:
+		col = GOOD if (diff > 0.0) == higher_better else BAD
+	var cl := _lbl(row, fmt % cur, 18, col)
+	cl.custom_minimum_size = Vector2(120, 0)
+	var dt := ""
+	if absf(rel) > 0.004 and absf(base) > 0.0001:
+		dt = "%s%d%%" % ["+" if diff > 0.0 else "-", int(roundf(absf(rel) * 100.0))]
+	var dl := _lbl(row, dt, 16, col)
+	dl.custom_minimum_size = Vector2(80, 0)
 
 
 func _f_dmg(s: Dictionary) -> float:
