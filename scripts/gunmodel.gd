@@ -32,7 +32,7 @@ static var _reticle_tex: Dictionary = {}
 # dot-sight reticles: [style, z offset from the optic mount (inside the front glass)]
 const RETICLES := {"reddot": ["dot", -0.012, Color(1.0, 0.15, 0.55)], "rmr": ["tri", -0.011, Color(0.2, 1.0, 0.6)],
 	"mro": ["circledot", -0.024, Color(1.0, 0.65, 0.1)], "holo": ["holo", -0.028, Color(0.25, 0.9, 1.0)],
-	"kobra": ["kobra", -0.012, Color(0.5, 1.0, 0.2)], "glassdot": ["dot", -0.0085, Color(1.0, 0.2, 0.3)],
+	"kobra": ["kobra", -0.012, Color(0.5, 1.0, 0.2)], "glassdot": ["circledot", -0.0085, Color(1.0, 0.15, 0.25)],
 	"holopane": ["holo", -0.0205, Color(0.3, 1.0, 0.85)], "projector": ["circledot", -0.014, Color(1.0, 0.3, 0.9)],
 	"dataglass": ["chevron", -0.0225, Color(1.0, 0.7, 0.2)]}
 const SCOPE_STYLE := {"acog": 1, "lpvo": 2, "scope4": 0, "scope8": 3, "scope12": 4, "prism": 5}
@@ -498,7 +498,7 @@ static func _readouts(optic: String, gm: Dictionary, body: Node3D, slide) -> Arr
 		var l := Label3D.new()
 		l.text = "30"
 		l.font_size = int(r[4])
-		l.pixel_size = 0.000075
+		l.pixel_size = 0.00014
 		l.outline_size = 0
 		l.shaded = false
 		l.double_sided = true
