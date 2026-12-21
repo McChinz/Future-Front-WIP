@@ -6,7 +6,7 @@ const BARREL_KEYS := {"stockbarrel": "std", "longbarrel": "long", "shortbarrel":
 	"fluted": "fluted", "matchbarrel": "match", "intsup": "std", "intsup_cqb": "short", "intsup_dmr": "long",
 	"polygonal": "fluted", "railbarrel": "heavy"}
 # integral suppressor barrels: [length behind the muzzle, length past it, radius]
-const INTEGRAL := {"intsup": [0.17, 0.06, 0.0165], "intsup_cqb": [0.1, 0.075, 0.02], "intsup_dmr": [0.25, 0.085, 0.0155]}
+const INTEGRAL := {"intsup": [0.17, 0.06, 0.021], "intsup_cqb": [0.1, 0.075, 0.025], "intsup_dmr": [0.25, 0.085, 0.0195]}
 const MAG_KEYS := {"stdmag": "mag_std", "lightmag": "mag_std", "extmag": "mag_ext", "fastmag": "mag_fast", "drum": "mag_drum", "quad": "mag_quad",
 	"hpmag": "mag_std", "slimext": "mag_ext", "smartmag": "mag_ext"}
 const STOCK_KEYS := {"stdstock": "stock_std", "lightstock": "stock_light", "heavystock": "stock_heavy", "precision": "stock_heavy",

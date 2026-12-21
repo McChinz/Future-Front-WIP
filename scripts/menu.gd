@@ -905,6 +905,8 @@ func _update_stage(dt: float) -> void:
 	var cam: Camera3D = custom_prev["cam"]
 	var centre := cam.unproject_position(stage_gun.global_position) if stage_gun != null and is_instance_valid(stage_gun) else Vector2(580, 350)
 	leader_pts.clear()
+	var tg := {}
+	var anchors := {}
 	for sl in point_buttons.keys():
 		var b: Button = point_buttons[sl]
 		if not is_instance_valid(b):
@@ -916,11 +918,42 @@ func _update_stage(dt: float) -> void:
 		var out := a2 - centre
 		if out.length() < 1.0:
 			out = Vector2(0, -1)
-		var bp := a2 + out.normalized() * 85.0 + Vector2(-b.size.x * 0.5, -b.size.y * 0.5)
-		bp.x = clampf(bp.x, 4.0, 1160.0 - b.size.x - 4.0)
-		bp.y = clampf(bp.y, 4.0, 700.0 - b.size.y - 4.0)
-		b.position = b.position.lerp(bp, clampf(dt * 12.0, 0.0, 1.0))
-		leader_pts.append([a2, b.position + b.size * 0.5, b.has_focus()])
+		anchors[sl] = a2
+		tg[sl] = a2 + out.normalized() * 85.0 + Vector2(-b.size.x * 0.5, -b.size.y * 0.5)
+	# push overlapping labels apart so every point stays readable
+	var keys: Array = tg.keys()
+	for it: int in 12:
+		for i: int in keys.size():
+			for j: int in range(i + 1, keys.size()):
+				var bi: Button = point_buttons[keys[i]]
+				var bj: Button = point_buttons[keys[j]]
+				var pi: Vector2 = tg[keys[i]]
+				var pj: Vector2 = tg[keys[j]]
+				var ri := Rect2(pi, bi.size).grow(5.0)
+				var rj := Rect2(pj, bj.size)
+				if not ri.intersects(rj):
+					continue
+				var ov := ri.intersection(rj)
+				var ci := pi + bi.size * 0.5
+				var cj := pj + bj.size * 0.5
+				if ov.size.y <= ov.size.x:
+					var dy := ov.size.y * 0.5 + 1.0
+					var sgn := 1.0 if cj.y >= ci.y else -1.0
+					tg[keys[i]] = pi - Vector2(0, dy * sgn)
+					tg[keys[j]] = pj + Vector2(0, dy * sgn)
+				else:
+					var dx := ov.size.x * 0.5 + 1.0
+					var sgx := 1.0 if cj.x >= ci.x else -1.0
+					tg[keys[i]] = pi - Vector2(dx * sgx, 0)
+					tg[keys[j]] = pj + Vector2(dx * sgx, 0)
+		for k2 in keys:
+			var bk: Button = point_buttons[k2]
+			var q: Vector2 = tg[k2]
+			tg[k2] = Vector2(clampf(q.x, 4.0, 1160.0 - bk.size.x - 4.0), clampf(q.y, 4.0, 700.0 - bk.size.y - 4.0))
+	for sl2 in keys:
+		var b2: Button = point_buttons[sl2]
+		b2.position = b2.position.lerp(tg[sl2], clampf(dt * 12.0, 0.0, 1.0))
+		leader_pts.append([anchors[sl2], b2.position + b2.size * 0.5, b2.has_focus()])
 	point_layer.queue_redraw()
 
 

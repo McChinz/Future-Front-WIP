@@ -203,15 +203,18 @@ void fragment() {
 		float tt2 = floor(TIME * 24.0);
 		float lowa = 1.0 - smoothstep(0.15, 0.35, ammo_frac);
 		vec3 hc = mix(vec3(0.35, 1.0, 1.0), vec3(1.0, 0.25, 0.35), lowa);
-		float flick = (0.85 + 0.15 * sin(TIME * 41.0)) * (1.0 - step(1.0 - glitch * 0.8, hsh(vec2(tt2, 9.0))));
+		float flick = (0.88 + 0.12 * sin(TIME * 41.0)) * (1.0 - step(1.0 - glitch * 0.8, hsh(vec2(tt2, 9.0))));
 		vec2 hq = q;
 		hq.x += (hsh(vec2(floor(hq.y * 60.0), tt2)) - 0.5) * 0.05 * glitch;
+		// dark glass strip behind the readout so it reads on bright scenes
+		float strip = step(0.205, hq.y) * step(hq.y, 0.345) * step(abs(hq.x), 0.3);
+		c = mix(c, c * 0.3, strip * 0.75 * flick);
 		float ha = 0.0;
-		// two digits
-		vec2 cell = vec2(0.026, 0.044);
-		vec2 o = vec2(-0.082, 0.276);  // left of the bottom post
+		// two big digits, left of the bottom post
+		vec2 cell = vec2(0.062, 0.1);
+		vec2 o = vec2(-0.165, 0.225);
 		for (int k = 0; k < 2; k++) {
-			vec2 p = (hq - o - vec2(float(k) * 0.034, 0.0)) / cell;
+			vec2 p = (hq - o - vec2(float(k) * 0.075, 0.0)) / cell;
 			if (p.x >= 0.0 && p.x <= 1.0 && p.y >= 0.0 && p.y <= 1.0) {
 				int dg = (k == 0) ? (ammo_n / 10) % 10 : ammo_n % 10;
 				if (ammo_reload > 0.5) { dg = 10; }
@@ -219,16 +222,16 @@ void fragment() {
 			}
 		}
 		// segmented magazine bar, right of the bottom post
-		if (hq.y > 0.291 && hq.y < 0.305 && hq.x > 0.018 && hq.x < 0.138) {
-			float bx = (hq.x - 0.018) / 0.12;
+		if (hq.y > 0.255 && hq.y < 0.29 && hq.x > 0.025 && hq.x < 0.24) {
+			float bx = (hq.x - 0.025) / 0.215;
 			float n = clamp(ammo_segs, 1.0, 40.0);
 			float cl = fract(bx * n);
 			float on = step(floor(bx * n) + 0.5, ammo_frac * n);
-			ha += step(0.2, cl) * step(cl, 0.85) * (on * 0.95 + (1.0 - on) * 0.18);
+			ha += step(0.18, cl) * step(cl, 0.85) * (on * 1.0 + (1.0 - on) * 0.2);
 		}
-		// thin underline tying the two halves together
-		ha += step(abs(hq.y - 0.328), 0.0012) * step(0.012, abs(hq.x)) * step(abs(hq.x), 0.14) * 0.5;
-		c = mix(c, c * 0.6 + hc * 1.5, clamp(ha, 0.0, 1.0) * flick);
+		// frame lines top and bottom of the strip
+		ha += (step(abs(hq.y - 0.205), 0.0015) + step(abs(hq.y - 0.345), 0.0015)) * step(abs(hq.x), 0.28) * 0.55;
+		c = mix(c, hc * 1.7, clamp(ha, 0.0, 1.0) * flick);
 	}
 	ALBEDO = c;
 }
