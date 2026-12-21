@@ -773,6 +773,9 @@ func compute_stats(gun_id: String, att_ids = null) -> Dictionary:
 	for k in ["damage", "min_damage", "range", "max_range", "rpm", "mag", "reserve", "reload", "hip_spread",
 			"ads_spread", "recoil", "ads_time", "move", "zoom", "pellets", "headshot"]:
 		s[k] = float(w.get(k, 0.0))
+	s["recoil_v"] = float(w.get("recoil_v", s["recoil"]))
+	s["recoil_h"] = float(w.get("recoil_h", s["recoil"] * 0.4))
+	var h_ratio := float(s["recoil_h"]) / maxf(float(s["recoil_v"]), 0.001)
 	s["auto"] = bool(w.get("auto", true))
 	s["sprint_fire"] = float(SPRINT_FIRE.get(str(w["cls"]), 0.22))
 	s["swap"] = float(SWAP_TIME.get(str(w["cls"]), 0.45))
@@ -822,6 +825,9 @@ func compute_stats(gun_id: String, att_ids = null) -> Dictionary:
 				s["reserve_mult"] = float(s["reserve_mult"]) * float(v)
 			elif k == "color":
 				s["finish"] = Color(str(v))
+			elif k == "recoil":         # overall recoil scales both axes
+				s["recoil_v"] = float(s["recoil_v"]) * float(v)
+				s["recoil_h"] = float(s["recoil_h"]) * float(v)
 			elif s.has(k):
 				s[k] = float(s[k]) * float(v)
 	if set_pel > 0:
@@ -832,6 +838,8 @@ func compute_stats(gun_id: String, att_ids = null) -> Dictionary:
 	s["reserve"] = maxi(1, int(roundf(float(s["reserve"]) * float(s["reserve_mult"]))))
 	s["pellets"] = maxi(1, int(s["pellets"]))
 	s["ads_time"] = maxf(0.06, float(s["ads_time"]))
+	# combined figure for summaries: vertical counts most, horizontal measured against this gun's own sway
+	s["recoil"] = float(s["recoil_v"]) * 0.6 + float(s["recoil_h"]) / maxf(h_ratio, 0.05) * 0.4
 	return s
 
 
@@ -1016,6 +1024,7 @@ func setup_input() -> void:
 	_set_action("scoreboard", [_key(KEY_TAB), _jb(JOY_BUTTON_BACK)])
 	_set_action("fast_forward", [_key(KEY_F), _jb(JOY_BUTTON_Y)])
 	_set_action("ui_modify", [_key(KEY_X), _jb(JOY_BUTTON_X)])
+	_set_action("firing_range", [_key(KEY_TAB), _jb(JOY_BUTTON_BACK)])
 	# Make sure menus work with the controller.
 	_add_events("ui_accept", [_jb(JOY_BUTTON_A)])
 	_add_events("ui_cancel", [_jb(JOY_BUTTON_B)])

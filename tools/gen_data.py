@@ -14,9 +14,27 @@ def w(id, name, slot, cls, unlock, damage, min_damage, rng, max_range, rpm, auto
     return dict(id=id, name=name, slot=slot, cls=cls, unlock=unlock, damage=damage, min_damage=min_damage,
                 range=rng, max_range=max_range, rpm=rpm, auto=auto, mag=mag, reserve=reserve, reload=reload,
                 hip_spread=hip, ads_spread=ads, recoil=recoil, ads_time=ads_time, move=move, zoom=zoom,
+                recoil_v=recoil, recoil_h=round(recoil * H_RECOIL.get(id, 0.4), 3),
                 pellets=pellets, headshot=headshot, sound=sound,
                 slots=PRI_SLOTS if slot == "primary" else SEC_SLOTS)
 
+# horizontal recoil as a fraction of vertical, per gun (how much the muzzle wanders side to side)
+H_RECOIL = {"m4": 0.35, "vector": 0.55, "m870": 0.3, "ak74": 0.6, "rpk": 0.5, "mp5": 0.35, "m14": 0.3, "scarh": 0.45,
+            "l115": 0.15, "p90": 0.4, "aa12": 0.6, "m1911": 0.35, "glock18": 0.8, "deagle": 0.45, "ump45": 0.3, "g36c": 0.3,
+            "spas12": 0.35, "mp7": 0.6, "aug": 0.3, "svd": 0.35, "m249": 0.55, "ksg": 0.3, "mcx": 0.4, "m82": 0.2,
+            "usp": 0.3, "python": 0.35}
+# attachments whose recoil effect is split: id -> (vertical, horizontal) multipliers (replaces their "recoil")
+RECOIL_SPLIT = {
+    "flashhider": (0.97, 0.96), "comp": (0.8, 1.05), "linear": (0.97, 0.85), "brake": (0.9, 0.7), "tacbrake": (0.82, 0.7),
+    "tripleport": (0.6, 0.85), "plasmabrake": (0.75, 0.68), "monocore": (1.12, 1.04), "booster": (1.03, 1.1),
+    "vgrip": (0.82, 0.97), "stubby": (0.95, 0.9), "agrip": (1.0, 0.92), "handstop": (0.95, 1.0), "cobragrip": (0.97, 0.85),
+    "grippod": (0.82, 0.9), "halfangle": (1.06, 1.0), "barricade": (0.95, 0.85), "heavystock": (0.85, 0.88),
+    "precision": (0.88, 0.8), "mmstock": (0.72, 0.85), "foldstock": (1.02, 1.1), "recoilpad": (0.92, 0.97),
+    "counterweight": (0.85, 1.0), "gyro": (0.92, 0.75), "quadrail": (0.98, 0.93), "magguard": (0.85, 0.9),
+    "shortguard": (1.02, 1.08), "rubbergrip": (0.99, 0.94), "stipplegrip": (0.96, 0.9), "servogrip": (0.88, 0.78),
+    "heavybolt": (0.82, 0.92), "lightbolt": (1.1, 1.04), "governor": (0.88, 0.75), "recoilfield": (0.92, 0.8),
+    "subsonic": (0.88, 0.95), "plusp": (1.18, 1.08),
+}
 DESCS = {
     "m4": "The M4 Carbine's versatility makes it a force to be reckoned with. Light, accurate and endlessly customizable.",
     "vector": "Its delayed-blowback system tames recoil, so it can lay down a blistering rate of fire up close.",
@@ -268,6 +286,12 @@ Torch Union Vex Wasp Axel Bandit Crow Diesel Edge Fury Gauge Husk Ivory Jolt Kes
 CHALLENGES = [dict(id=c[0], name=c[1], desc=c[2].format(g=c[3]), goal=c[3], level=c[4], finish=c[5]) for c in [('longshot', 'Marksman', 'Get {g} kills from 50 m or more', 10, 3, 'fin_tan', 'Desert Tan', '#8a7550'), ('headshot', 'Headhunter', 'Get {g} headshot kills', 15, 5, 'fin_olive', 'Olive Drab', '#4c5a3a'), ('jetkill', 'Sky Hunter', 'Get {g} kills while flying on your jetpack', 5, 8, 'fin_urban', 'Urban Grey', '#6f747a'), ('wallkill', 'Wall Runner', 'Get {g} kills while wall running', 3, 11, 'fin_woodland', 'Woodland', '#5d6a3e'), ('cqb', 'Close Quarters', 'Get {g} kills within 8 m', 15, 14, 'fin_arctic', 'Arctic White', '#d5d9dc'), ('hipfire', 'Hip Shooter', 'Get {g} kills without aiming down sights', 15, 17, 'fin_crimson', 'Crimson', '#7a1f1f'), ('double', 'Double Down', 'Get {g} double kills (2 kills within 3 s)', 5, 20, 'fin_carbon', 'Carbon', '#2e3238'), ('above', 'Death From Above', 'Get {g} kills on enemies at least 6 m below you', 5, 24, 'fin_cobalt', 'Cobalt', '#2a4a7a'), ('antiair', 'Anti-Air', 'Get {g} kills on enemies in mid-air', 5, 28, 'fin_damascus', 'Damascus Steel', '#8d9298'), ('clutch', 'Clutch', 'Get {g} kills with less than 35 health', 5, 32, 'fin_obsidian', 'Obsidian', '#0d0d10')]]
 for _w in WEAPONS:
     _w["desc"] = DESCS.get(_w["id"], ""); _w["category"] = CATS[_w["cls"]]
+for _a in ATTACHMENTS:
+    if _a["id"] in RECOIL_SPLIT:
+        _a["mods"].pop("recoil", None)
+        rv, rh = RECOIL_SPLIT[_a["id"]]
+        if abs(rv - 1.0) > 1e-6: _a["mods"]["recoil_v"] = rv
+        if abs(rh - 1.0) > 1e-6: _a["mods"]["recoil_h"] = rh
 DATA = dict(version=2, categories=["ar", "smg", "lmg", "shotgun", "dmr", "sniper", "pistol"], category_names=CATS, weapons=WEAPONS, attachments=ATTACHMENTS, challenges=CHALLENGES, bot_names=BOT_NAMES)
 
 os.makedirs(os.path.join(PROJ, "scripts"), exist_ok=True)

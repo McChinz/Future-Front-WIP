@@ -60,7 +60,7 @@ def ar_grip(m, z, y, half=0.0135):
 def trigger(m, z, y, guard_len=0.058, half=0.004):
     box(0, y - 0.018, z - 0.004, 0.008, 0.004, guard_len, "finish", 0.001, m)
     box(0, y - 0.010, z - guard_len / 2 - 0.002, 0.008, 0.018, 0.004, "finish", 0.001, m)
-    extrude([(z - 0.006, y), (z, y), (z - 0.001, y - 0.008), (z + 0.002, y - 0.014), (z - 0.001, y - 0.016), (z - 0.006, y - 0.008)],
+    extrude([(z, y), (z - 0.006, y), (z - 0.005, y - 0.008), (z - 0.008, y - 0.014), (z - 0.005, y - 0.016), (z, y - 0.008)],   # blade curls forward
             -0.002, 0.002, "steel", 0.0004, mesh=m)
 
 

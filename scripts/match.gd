@@ -12,7 +12,8 @@ signal finished(result: Dictionary)
 var TEAM_SIZE := 100          # set per map (100v100 city, 50v50 mountain)
 var MATCH_TIME := 900.0
 var HUNT_TIME := 200.0
-var map_id := 0               # 0 Neon District (city), 1 Summit Vault (mountain)
+var map_id := 0               # 0 Neon District (city), 1 Summit Vault (mountain), 2 firing range
+var is_range := false         # set by range.gd (no bots, no score, no rewards)
 var is_day := false
 var entries: Array = [[], []]
 var force_map := -1           # screenshot tool overrides

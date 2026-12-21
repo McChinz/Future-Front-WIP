@@ -349,15 +349,23 @@ func _process(dt: float) -> void:
 	if get_tree().paused:
 		return
 
-	var a := int(m.alive_count[0])
-	var r := int(m.alive_count[1])
-	team_lbl.text = "BLUE  %d          %d  RED" % [a, r]
-	var ts := float(m.TEAM_SIZE)
-	blue_bar.size.x = 250.0 * a / ts
-	red_bar.size.x = 250.0 * r / ts
-	red_bar.position.x = 400.0 + 250.0 - red_bar.size.x
-	var tl := maxf(0.0, float(m.time_left))
-	timer_lbl.text = "%d:%02d" % [int(tl) / 60, int(tl) % 60]
+	if bool(m.is_range):
+		team_lbl.text = "FIRING RANGE"
+		blue_bar.visible = false
+		red_bar.visible = false
+		timer_lbl.text = "SELECT: range menu"
+		timer_lbl.position = Vector2(180, 46)
+		timer_lbl.size = Vector2(300, 26)
+	else:
+		var a := int(m.alive_count[0])
+		var r := int(m.alive_count[1])
+		team_lbl.text = "BLUE  %d          %d  RED" % [a, r]
+		var ts := float(m.TEAM_SIZE)
+		blue_bar.size.x = 250.0 * a / ts
+		red_bar.size.x = 250.0 * r / ts
+		red_bar.position.x = 400.0 + 250.0 - red_bar.size.x
+		var tl := maxf(0.0, float(m.time_left))
+		timer_lbl.text = "%d:%02d" % [int(tl) / 60, int(tl) % 60]
 
 	if p.alive:
 		var st := p.cur_stats()
@@ -404,7 +412,7 @@ func _process(dt: float) -> void:
 			n.queue_free()
 			popup_items.remove_at(i)
 
-	score_panel.visible = Input.is_action_pressed("scoreboard")
+	score_panel.visible = Input.is_action_pressed("scoreboard") and not bool(m.is_range)
 	if score_panel.visible:
 		score_lbl.text = _score_text()
 

@@ -1002,7 +1002,7 @@ static func _trigger_mod(kind: String, grip: Vector3, pistol: bool) -> Node3D:
 		"governor": Color(0.4, 1.0, 0.4), "overclock": Color(1.0, 0.1, 0.1)}
 	var c: Color = tcol.get(kind, Color.WHITE)
 	var tp := grip + (Vector3(0, 0.024, -0.072) if not pistol else Vector3(0, 0.03, -0.05))
-	var shoe := _bx_mi(Vector3(0.0062, 0.016 if kind != "flattrigger" else 0.018, 0.005), Game.glow_mat(c, 1.2), tp, Vector3(-0.25 if kind != "flattrigger" else 0.0, 0, 0))
+	var shoe := _bx_mi(Vector3(0.0062, 0.016 if kind != "flattrigger" else 0.018, 0.005), Game.glow_mat(c, 1.2), tp, Vector3(0.25 if kind != "flattrigger" else 0.0, 0, 0))   # blade bottom leans forward
 	n.add_child(shoe)
 	if kind == "smarttrigger" or kind == "binary" or kind == "overclock" or kind == "governor":
 		for s: float in [-1.0, 1.0]:
@@ -1295,8 +1295,9 @@ static func soldier_hand() -> Vector3:
 
 
 # ------------------------------------------------------------------ exploded view (customize screen)
-const EXPLODE := {"optic": Vector3(0, 0.085, 0), "muzzle": Vector3(0, 0.0, -0.14), "barrel": Vector3(0, 0.0, -0.075),
-	"handguard": Vector3(0, 0.05, -0.03), "underbarrel": Vector3(0, -0.085, -0.02), "siderail": Vector3(-0.07, 0.045, 0.0),
+# the barrel drops out below the handguard so its full length shows; muzzle devices ride along in front of it
+const EXPLODE := {"optic": Vector3(0, 0.085, 0), "muzzle": Vector3(0, -0.065, -0.2), "barrel": Vector3(0, -0.065, -0.1),
+	"handguard": Vector3(0, 0.05, -0.03), "underbarrel": Vector3(0, -0.16, -0.03), "siderail": Vector3(-0.07, 0.045, 0.0),
 	"magazine": Vector3(0, -0.11, 0.015), "grip": Vector3(0, -0.07, 0.05), "stock": Vector3(0, 0.0, 0.13),
 	"stockmod": Vector3(0, 0.05, 0.16), "charging": Vector3(0, 0.06, 0.06), "trigger": Vector3(-0.05, -0.04, 0.0),
 	"rail": Vector3(0, 0.035, 0.0)}
@@ -1342,8 +1343,39 @@ static func explode_parts(gun: Node3D) -> Array:
 			if sl == "" or not EXPLODE.has(sl):
 				continue
 			var v: Vector3 = EXPLODE[sl]
-			out.append({"node": n, "slot": sl, "rest": (n as Node3D).position, "vec": v})
+			var part := {"node": n, "slot": sl, "rest": (n as Node3D).position, "vec": v}
+			if sl == "barrel" and str(n.name).begins_with("barrel_") and n.get_parent() != body:
+				part["core"] = _barrel_core(n as Node3D, n.get_parent() as Node3D)
+			out.append(part)
 	return out
+
+
+## The hidden part of the barrel (inside the receiver/handguard) back to the chamber, shown only while exploded.
+static func _barrel_core(bar: Node3D, model: Node3D) -> Node3D:
+	var bb := _node_aabb(bar, model)
+	var chamber := bb.end.z
+	for c in model.get_children():
+		if c is Node3D and (c as Node3D).visible and str(c.name).begins_with("mag_"):
+			chamber = maxf(chamber, _node_aabb(c as Node3D, model).position.z)
+	var rear := bb.end.z
+	if chamber - rear < 0.02:
+		chamber = rear + 0.02
+	var r := clampf(minf(bb.size.x, bb.size.y) * 0.5, 0.0075, 0.013)
+	var core := Node3D.new()
+	core.name = "core"
+	core.visible = false
+	var inv := bar.transform.affine_inverse()
+	var ln := chamber - rear + 0.01
+	var steel := surface_material("steel")
+	var Z := Vector3(PI * 0.5, 0, 0)
+	core.add_child(_cyl_mi(r, ln, steel, inv * Vector3(0, 0, rear + ln * 0.5 - 0.01), Z, 20))
+	core.add_child(_cyl_mi(r * 1.45, 0.022, steel, inv * Vector3(0, 0, chamber - 0.011), Z, 20))          # barrel extension / chamber
+	for k: int in 6:                                                                                       # locking lugs
+		var a := k * PI / 3.0
+		core.add_child(_bx_mi(Vector3(0.004, 0.004, 0.008), steel, inv * Vector3(cos(a) * r * 1.45, sin(a) * r * 1.45, chamber + 0.002)))
+	core.add_child(_cyl_mi(r * 1.3, 0.004, Game.glow_mat(Color(0.3, 0.95, 1.0), 1.6), inv * Vector3(0, 0, rear + 0.03), Z, 20))
+	bar.add_child(core)
+	return core
 
 
 ## amt 0 = assembled, 1 = fully exploded. Parts also tilt a little as they separate.
@@ -1352,4 +1384,6 @@ static func set_explode(parts: Array, amt: float) -> void:
 	for p: Dictionary in parts:
 		var n: Node3D = p["node"]
 		n.position = (p["rest"] as Vector3) + (p["vec"] as Vector3) * e
+		if p.has("core") and is_instance_valid(p["core"]):
+			(p["core"] as Node3D).visible = e > 0.04
 		n.rotation.z = 0.12 * e * signf((p["vec"] as Vector3).x + 0.001)

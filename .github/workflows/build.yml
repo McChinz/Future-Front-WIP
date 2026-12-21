@@ -132,6 +132,13 @@ jobs:
             exit 1
           fi
           grep -q "AUTOTEST DONE" smoke2.log || { echo "::error::Mountain smoke test did not finish"; exit 1; }
+          timeout 200 godot --headless --path . -- --autotest --range > smoke3.log 2>&1 || true
+          tail -n 30 smoke3.log
+          if grep -nE "SCRIPT ERROR|Parse Error|Failed to load script|Invalid call|Invalid get|Invalid set|Invalid access|Invalid operands|Cannot call|Nonexistent function" smoke3.log; then
+            echo "::error::Script errors in the firing range"
+            exit 1
+          fi
+          grep -q "AUTOTEST DONE" smoke3.log || { echo "::error::Range smoke test did not finish"; exit 1; }
           echo "Smoke test passed"
 
   screenshots:

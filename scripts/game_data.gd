@@ -43,6 +43,8 @@ const DATA = {
    "ads_time": 0.22,
    "move": 0.95,
    "zoom": 1.25,
+   "recoil_v": 0.9,
+   "recoil_h": 0.315,
    "pellets": 1,
    "headshot": 1.5,
    "sound": "ar_shot",
@@ -85,6 +87,8 @@ const DATA = {
    "ads_time": 0.16,
    "move": 1.03,
    "zoom": 1.15,
+   "recoil_v": 0.65,
+   "recoil_h": 0.358,
    "pellets": 1,
    "headshot": 1.5,
    "sound": "smg_shot",
@@ -127,6 +131,8 @@ const DATA = {
    "ads_time": 0.2,
    "move": 0.98,
    "zoom": 1.1,
+   "recoil_v": 3.0,
+   "recoil_h": 0.9,
    "pellets": 8,
    "headshot": 1.2,
    "sound": "shotgun_shot",
@@ -169,6 +175,8 @@ const DATA = {
    "ads_time": 0.25,
    "move": 0.93,
    "zoom": 1.25,
+   "recoil_v": 1.25,
+   "recoil_h": 0.75,
    "pellets": 1,
    "headshot": 1.5,
    "sound": "ak_shot",
@@ -211,6 +219,8 @@ const DATA = {
    "ads_time": 0.38,
    "move": 0.86,
    "zoom": 1.3,
+   "recoil_v": 1.05,
+   "recoil_h": 0.525,
    "pellets": 1,
    "headshot": 1.5,
    "sound": "lmg_shot",
@@ -253,6 +263,8 @@ const DATA = {
    "ads_time": 0.17,
    "move": 1.02,
    "zoom": 1.15,
+   "recoil_v": 0.55,
+   "recoil_h": 0.193,
    "pellets": 1,
    "headshot": 1.5,
    "sound": "smg_shot",
@@ -295,6 +307,8 @@ const DATA = {
    "ads_time": 0.3,
    "move": 0.92,
    "zoom": 1.6,
+   "recoil_v": 2.0,
+   "recoil_h": 0.6,
    "pellets": 1,
    "headshot": 1.75,
    "sound": "dmr_shot",
@@ -337,6 +351,8 @@ const DATA = {
    "ads_time": 0.26,
    "move": 0.92,
    "zoom": 1.25,
+   "recoil_v": 1.5,
+   "recoil_h": 0.675,
    "pellets": 1,
    "headshot": 1.5,
    "sound": "dmr_shot",
@@ -379,6 +395,8 @@ const DATA = {
    "ads_time": 0.4,
    "move": 0.88,
    "zoom": 3.5,
+   "recoil_v": 4.5,
+   "recoil_h": 0.675,
    "pellets": 1,
    "headshot": 2.0,
    "sound": "sniper_shot",
@@ -421,6 +439,8 @@ const DATA = {
    "ads_time": 0.2,
    "move": 1.0,
    "zoom": 1.15,
+   "recoil_v": 0.5,
+   "recoil_h": 0.2,
    "pellets": 1,
    "headshot": 1.5,
    "sound": "smg_shot",
@@ -463,6 +483,8 @@ const DATA = {
    "ads_time": 0.24,
    "move": 0.95,
    "zoom": 1.1,
+   "recoil_v": 2.0,
+   "recoil_h": 1.2,
    "pellets": 7,
    "headshot": 1.2,
    "sound": "shotgun_shot",
@@ -505,6 +527,8 @@ const DATA = {
    "ads_time": 0.18,
    "move": 1.02,
    "zoom": 1.15,
+   "recoil_v": 0.75,
+   "recoil_h": 0.225,
    "pellets": 1,
    "headshot": 1.5,
    "sound": "smg_shot",
@@ -547,6 +571,8 @@ const DATA = {
    "ads_time": 0.21,
    "move": 0.97,
    "zoom": 1.25,
+   "recoil_v": 0.8,
+   "recoil_h": 0.24,
    "pellets": 1,
    "headshot": 1.5,
    "sound": "ar_shot",
@@ -589,6 +615,8 @@ const DATA = {
    "ads_time": 0.22,
    "move": 0.97,
    "zoom": 1.1,
+   "recoil_v": 2.8,
+   "recoil_h": 0.98,
    "pellets": 8,
    "headshot": 1.2,
    "sound": "shotgun_shot",
@@ -631,6 +659,8 @@ const DATA = {
    "ads_time": 0.15,
    "move": 1.04,
    "zoom": 1.15,
+   "recoil_v": 0.55,
+   "recoil_h": 0.33,
    "pellets": 1,
    "headshot": 1.5,
    "sound": "smg_shot",
@@ -673,6 +703,8 @@ const DATA = {
    "ads_time": 0.26,
    "move": 0.94,
    "zoom": 1.6,
+   "recoil_v": 0.85,
+   "recoil_h": 0.255,
    "pellets": 1,
    "headshot": 1.5,
    "sound": "ar_shot",
@@ -715,6 +747,8 @@ const DATA = {
    "ads_time": 0.34,
    "move": 0.9,
    "zoom": 3.0,
+   "recoil_v": 3.0,
+   "recoil_h": 1.05,
    "pellets": 1,
    "headshot": 1.9,
    "sound": "dmr_shot",
@@ -757,6 +791,8 @@ const DATA = {
    "ads_time": 0.4,
    "move": 0.84,
    "zoom": 1.3,
+   "recoil_v": 1.0,
+   "recoil_h": 0.55,
    "pellets": 1,
    "headshot": 1.5,
    "sound": "lmg_shot",
@@ -799,6 +835,8 @@ const DATA = {
    "ads_time": 0.2,
    "move": 0.99,
    "zoom": 1.1,
+   "recoil_v": 2.6,
+   "recoil_h": 0.78,
    "pellets": 8,
    "headshot": 1.2,
    "sound": "shotgun_shot",
@@ -841,6 +879,8 @@ const DATA = {
    "ads_time": 0.27,
    "move": 0.91,
    "zoom": 1.25,
+   "recoil_v": 1.4,
+   "recoil_h": 0.56,
    "pellets": 1,
    "headshot": 1.5,
    "sound": "dmr_shot",
@@ -883,6 +923,8 @@ const DATA = {
    "ads_time": 0.48,
    "move": 0.84,
    "zoom": 3.5,
+   "recoil_v": 6.0,
+   "recoil_h": 1.2,
    "pellets": 1,
    "headshot": 2.0,
    "sound": "sniper_shot",
@@ -925,6 +967,8 @@ const DATA = {
    "ads_time": 0.13,
    "move": 1.06,
    "zoom": 1.1,
+   "recoil_v": 1.5,
+   "recoil_h": 0.45,
    "pellets": 1,
    "headshot": 1.5,
    "sound": "pistol_shot",
@@ -961,6 +1005,8 @@ const DATA = {
    "ads_time": 0.15,
    "move": 1.04,
    "zoom": 1.15,
+   "recoil_v": 3.5,
+   "recoil_h": 1.225,
    "pellets": 1,
    "headshot": 1.8,
    "sound": "magnum_shot",
@@ -997,6 +1043,8 @@ const DATA = {
    "ads_time": 0.12,
    "move": 1.07,
    "zoom": 1.1,
+   "recoil_v": 1.4,
+   "recoil_h": 0.49,
    "pellets": 1,
    "headshot": 1.5,
    "sound": "pistol_shot",
@@ -1033,6 +1081,8 @@ const DATA = {
    "ads_time": 0.12,
    "move": 1.07,
    "zoom": 1.1,
+   "recoil_v": 0.8,
+   "recoil_h": 0.64,
    "pellets": 1,
    "headshot": 1.5,
    "sound": "pistol_shot",
@@ -1069,6 +1119,8 @@ const DATA = {
    "ads_time": 0.15,
    "move": 1.04,
    "zoom": 1.15,
+   "recoil_v": 3.2,
+   "recoil_h": 1.44,
    "pellets": 1,
    "headshot": 1.6,
    "sound": "magnum_shot",
@@ -1312,8 +1364,9 @@ const DATA = {
    ],
    "mods": {
     "hip_spread": 0.97,
-    "recoil": 0.97,
-    "ads_time": 1.01
+    "ads_time": 1.01,
+    "recoil_v": 0.97,
+    "recoil_h": 0.96
    },
    "desc": "Hides flash, slight control.",
    "price": 400
@@ -1332,8 +1385,9 @@ const DATA = {
     "pistol"
    ],
    "mods": {
-    "recoil": 0.85,
-    "hip_spread": 1.08
+    "hip_spread": 1.08,
+    "recoil_v": 0.8,
+    "recoil_h": 1.05
    },
    "desc": "Less muzzle rise, wider hip fire.",
    "price": 600
@@ -1367,9 +1421,10 @@ const DATA = {
     "dmr"
    ],
    "mods": {
-    "recoil": 0.9,
     "hip_spread": 0.9,
-    "ads_spread": 1.06
+    "ads_spread": 1.06,
+    "recoil_v": 0.97,
+    "recoil_h": 0.85
    },
    "desc": "Pushes blast forward.",
    "price": 850
@@ -1420,9 +1475,10 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "recoil": 0.78,
     "ads_time": 1.04,
-    "hip_spread": 1.05
+    "hip_spread": 1.05,
+    "recoil_v": 0.9,
+    "recoil_h": 0.7
    },
    "desc": "Big recoil reduction.",
    "price": 1450
@@ -1438,7 +1494,8 @@ const DATA = {
    ],
    "mods": {
     "rpm": 1.08,
-    "recoil": 1.07
+    "recoil_v": 1.03,
+    "recoil_h": 1.1
    },
    "desc": "Boosts the bolt: faster fire, more kick.",
    "price": 1700
@@ -1474,9 +1531,10 @@ const DATA = {
     "pistol"
    ],
    "mods": {
-    "recoil": 0.74,
     "hip_spread": 1.12,
-    "ads_time": 1.02
+    "ads_time": 1.02,
+    "recoil_v": 0.82,
+    "recoil_h": 0.7
    },
    "desc": "Aggressive ported brake.",
    "price": 2000
@@ -1534,10 +1592,11 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "recoil": 0.68,
     "hip_spread": 1.2,
     "ads_spread": 1.08,
-    "sprint_fire": 1.05
+    "sprint_fire": 1.05,
+    "recoil_v": 0.6,
+    "recoil_h": 0.85
    },
    "desc": "Three huge ports: recoil nearly gone, accuracy suffers.",
    "price": 3600
@@ -1557,8 +1616,9 @@ const DATA = {
     "suppressed": true,
     "damage": 1.04,
     "rpm": 1.05,
-    "recoil": 1.1,
-    "ads_time": 1.06
+    "ads_time": 1.06,
+    "recoil_v": 1.12,
+    "recoil_h": 1.04
    },
    "desc": "Back-pressure can: quiet, faster and harder hitting, but jumpy.",
    "price": 4200
@@ -1575,11 +1635,12 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "recoil": 0.7,
     "damage": 1.03,
     "range": 0.9,
     "hip_spread": 1.15,
-    "move": 0.98
+    "move": 0.98,
+    "recoil_v": 0.75,
+    "recoil_h": 0.68
    },
    "desc": "Superheated vents: huge recoil cut, shorter effective range.",
    "price": 5150
@@ -1844,8 +1905,9 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "recoil": 0.87,
-    "ads_time": 1.03
+    "ads_time": 1.03,
+    "recoil_v": 0.82,
+    "recoil_h": 0.97
    },
    "desc": "Steadier sustained fire.",
    "price": 400
@@ -1879,8 +1941,9 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "recoil": 0.92,
-    "ads_time": 0.97
+    "ads_time": 0.97,
+    "recoil_v": 0.95,
+    "recoil_h": 0.9
    },
    "desc": "Short grip, balanced.",
    "price": 750
@@ -1920,7 +1983,7 @@ const DATA = {
    ],
    "mods": {
     "ads_time": 0.9,
-    "recoil": 0.98
+    "recoil_h": 0.92
    },
    "desc": "Faster aim down sights.",
    "price": 1150
@@ -1976,8 +2039,8 @@ const DATA = {
    "mods": {
     "ads_time": 0.93,
     "hip_spread": 0.95,
-    "recoil": 0.97,
-    "move": 0.99
+    "move": 0.99,
+    "recoil_v": 0.95
    },
    "desc": "C-clamp style control.",
    "price": 1600
@@ -1996,9 +2059,10 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "recoil": 0.9,
     "sprint_fire": 0.9,
-    "ads_time": 1.02
+    "ads_time": 1.02,
+    "recoil_v": 0.97,
+    "recoil_h": 0.85
    },
    "desc": "Swept-back grip: quick out of a sprint.",
    "price": 2100
@@ -2014,8 +2078,9 @@ const DATA = {
     "dmr"
    ],
    "mods": {
-    "recoil": 0.84,
-    "ads_time": 1.05
+    "ads_time": 1.05,
+    "recoil_v": 0.82,
+    "recoil_h": 0.9
    },
    "desc": "Grip with hidden bipod legs.",
    "price": 2400
@@ -2055,7 +2120,7 @@ const DATA = {
    "mods": {
     "ads_time": 0.86,
     "sprint_fire": 0.92,
-    "recoil": 1.04
+    "recoil_v": 1.06
    },
    "desc": "Fastest aim, less recoil control.",
    "price": 3150
@@ -2073,9 +2138,10 @@ const DATA = {
    ],
    "mods": {
     "ads_spread": 0.82,
-    "recoil": 0.9,
     "move": 0.96,
-    "ads_time": 1.06
+    "ads_time": 1.06,
+    "recoil_v": 0.95,
+    "recoil_h": 0.85
    },
    "desc": "Braces on cover: pinpoint aim, heavy.",
    "price": 4400
@@ -2300,9 +2366,10 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "recoil": 0.85,
     "ads_time": 1.07,
-    "move": 0.98
+    "move": 0.98,
+    "recoil_v": 0.85,
+    "recoil_h": 0.88
    },
    "desc": "Less recoil, slower.",
    "price": 1250
@@ -2321,10 +2388,11 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "recoil": 0.82,
     "ads_spread": 0.9,
     "ads_time": 1.1,
-    "move": 0.97
+    "move": 0.97,
+    "recoil_v": 0.88,
+    "recoil_h": 0.8
    },
    "desc": "Adjustable cheek riser.",
    "price": 1800
@@ -2366,7 +2434,8 @@ const DATA = {
    "mods": {
     "swap": 0.8,
     "sprint_fire": 0.9,
-    "recoil": 1.06
+    "recoil_v": 1.02,
+    "recoil_h": 1.1
    },
    "desc": "Folds out of the way: fast swaps.",
    "price": 2950
@@ -2409,10 +2478,11 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "recoil": 0.75,
     "move": 0.95,
     "ads_time": 1.1,
-    "swap": 1.1
+    "swap": 1.1,
+    "recoil_v": 0.72,
+    "recoil_h": 0.85
    },
    "desc": "Magnetic buffer soaks recoil. Very heavy.",
    "price": 4550
@@ -2613,9 +2683,10 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "recoil": 0.85,
     "hip_spread": 1.08,
-    "ads_time": 1.05
+    "ads_time": 1.05,
+    "recoil_v": 0.92,
+    "recoil_h": 0.8
    },
    "desc": "Projected field damps recoil, scatters hip fire.",
    "price": 6100
@@ -2646,8 +2717,9 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "recoil": 0.93,
-    "ads_time": 1.01
+    "ads_time": 1.01,
+    "recoil_v": 0.92,
+    "recoil_h": 0.97
    },
    "desc": "Thick rubber butt pad.",
    "price": 500
@@ -2726,8 +2798,8 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "recoil": 0.88,
-    "move": 0.98
+    "move": 0.98,
+    "recoil_v": 0.85
    },
    "desc": "Rear weight balances muzzle rise.",
    "price": 2200
@@ -2746,10 +2818,11 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "recoil": 0.82,
     "ads_spread": 0.9,
     "ads_time": 1.07,
-    "move": 0.98
+    "move": 0.98,
+    "recoil_v": 0.92,
+    "recoil_h": 0.75
    },
    "desc": "Spinning gyro cancels recoil.",
    "price": 3800
@@ -2842,9 +2915,10 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "recoil": 0.95,
     "ads_time": 1.03,
-    "move": 0.98
+    "move": 0.98,
+    "recoil_v": 0.98,
+    "recoil_h": 0.93
    },
    "desc": "Heavy picatinny tube: steadier, slower.",
    "price": 1150
@@ -2886,8 +2960,9 @@ const DATA = {
    "mods": {
     "ads_time": 0.92,
     "sprint_fire": 0.92,
-    "recoil": 1.05,
-    "hip_spread": 0.95
+    "hip_spread": 0.95,
+    "recoil_v": 1.02,
+    "recoil_h": 1.08
    },
    "desc": "Cut down for close quarters.",
    "price": 2400
@@ -2949,9 +3024,10 @@ const DATA = {
     "sniper"
    ],
    "mods": {
-    "recoil": 0.85,
     "ads_time": 1.06,
-    "move": 0.98
+    "move": 0.98,
+    "recoil_v": 0.85,
+    "recoil_h": 0.9
    },
    "desc": "Floating magnetic barrel damping.",
    "price": 3900
@@ -2999,7 +3075,8 @@ const DATA = {
     "all"
    ],
    "mods": {
-    "recoil": 0.96
+    "recoil_v": 0.99,
+    "recoil_h": 0.94
    },
    "desc": "Soft overmold soaks up recoil.",
    "price": 400
@@ -3044,9 +3121,10 @@ const DATA = {
     "all"
    ],
    "mods": {
-    "recoil": 0.92,
     "hip_spread": 0.95,
-    "ads_time": 1.02
+    "ads_time": 1.02,
+    "recoil_v": 0.96,
+    "recoil_h": 0.9
    },
    "desc": "Aggressive texture, locked-in hold.",
    "price": 2500
@@ -3108,10 +3186,11 @@ const DATA = {
     "all"
    ],
    "mods": {
-    "recoil": 0.82,
     "sprint_fire": 1.1,
     "move": 0.97,
-    "ads_time": 1.04
+    "ads_time": 1.04,
+    "recoil_v": 0.88,
+    "recoil_h": 0.78
    },
    "desc": "Servos lock your wrist: huge control, sluggish.",
    "price": 6300
@@ -3203,8 +3282,9 @@ const DATA = {
    ],
    "mods": {
     "rpm": 1.08,
-    "recoil": 1.08,
-    "ads_spread": 1.05
+    "ads_spread": 1.05,
+    "recoil_v": 1.1,
+    "recoil_h": 1.04
    },
    "desc": "Light bolt: faster fire, bouncier.",
    "price": 2650
@@ -3245,7 +3325,8 @@ const DATA = {
    ],
    "mods": {
     "rpm": 0.9,
-    "recoil": 0.85
+    "recoil_v": 0.82,
+    "recoil_h": 0.92
    },
    "desc": "Heavy bolt: slower, much smoother.",
    "price": 4100
@@ -3397,8 +3478,9 @@ const DATA = {
     "all"
    ],
    "mods": {
-    "recoil": 0.8,
-    "rpm": 0.85
+    "rpm": 0.85,
+    "recoil_v": 0.88,
+    "recoil_h": 0.75
    },
    "desc": "Caps the cyclic rate for control.",
    "price": 4300
@@ -3501,7 +3583,8 @@ const DATA = {
    "mods": {
     "range": 0.9,
     "min_damage": 0.95,
-    "recoil": 0.9
+    "recoil_v": 0.88,
+    "recoil_h": 0.95
    },
    "desc": "Softer recoil, pairs with suppressors.",
    "price": 1450
@@ -3555,7 +3638,8 @@ const DATA = {
    "mods": {
     "damage": 1.12,
     "min_damage": 1.05,
-    "recoil": 1.15
+    "recoil_v": 1.18,
+    "recoil_h": 1.08
    },
    "desc": "Hot loads: much harder hits, harder kick.",
    "price": 2400

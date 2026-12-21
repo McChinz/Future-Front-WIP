@@ -56,6 +56,7 @@ var step_t: float = 0.0
 var bob_t: float = 0.0
 var flash_t: float = 0.0
 var vm_kick: float = 0.0
+var h_drift: float = 0.0
 var base_fov: float = 80.0
 var sens: float = 1.0
 var invert_y: bool = false
@@ -746,10 +747,14 @@ func _fire(st: Dictionary) -> void:
 	for i: int in int(st["pellets"]):
 		var dir := _spread_dir(spread)
 		match_ref.player_shot(origin, dir, st, muzzle, i == 0)
-	var rec := float(st["recoil"]) * lerpf(1.0, 0.75, ads_amt) * (0.85 if crouching else 1.0)
+	var rmul := lerpf(1.0, 0.75, ads_amt) * (0.85 if crouching else 1.0)
+	var rec := float(st["recoil_v"]) * rmul
+	var rec_h := float(st["recoil_h"]) * rmul
 	pitch += deg_to_rad(rec * 0.55)
 	kick += deg_to_rad(rec * 0.5)
-	yaw += deg_to_rad(randf_range(-0.4, 0.4) * rec)
+	# horizontal: random side-to-side, with a slight drift that builds over a burst
+	h_drift = clampf(h_drift * 0.85 + randf_range(-0.35, 0.35), -1.0, 1.0)
+	yaw += deg_to_rad((randf_range(-1.0, 1.0) * 0.75 + h_drift * 0.5) * rec_h)
 	bloom = minf(bloom + rec * 0.45, 5.0)
 	vm_kick = minf(vm_kick + 0.03 + rec * 0.012, 0.12)
 	flash_t = 0.045

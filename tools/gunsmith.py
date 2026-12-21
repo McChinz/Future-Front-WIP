@@ -116,7 +116,7 @@ def build_m4():
     # trigger guard + trigger
     box(0, -0.068, 0.005, 0.008, 0.004, 0.058, "finish", 0.001, body)
     box(0, -0.060, -0.022, 0.008, 0.018, 0.004, "finish", 0.001, body)
-    extrude([(0.002, -0.050), (0.008, -0.050), (0.007, -0.058), (0.010, -0.064), (0.007, -0.066), (0.002, -0.058)],
+    extrude([(0.008, -0.050), (0.002, -0.050), (0.003, -0.058), (0.000, -0.064), (0.003, -0.066), (0.008, -0.058)],     # blade curls forward
             -0.002, 0.002, "steel", 0.0004, mesh=body)
     # pistol grip (MOE style)
     P = [(0.032, -0.046), (0.072, -0.044), (0.106, -0.128), (0.104, -0.143), (0.072, -0.143), (0.064, -0.13), (0.036, -0.064)]
@@ -247,7 +247,87 @@ def cyberize(g, meta):
             tube(zc - 0.0014, zc + 0.0014, r + 0.0002, r + 0.0013, 0, cy, "neon", 20, mesh)
 
 
+SEAT_SKIP = {"m1911", "glock18", "deagle", "usp", "python", "mp7", "p90", "m870", "spas12", "ksg"}
+
+
+def _ray_hits(Tri, o, d):
+    """Distances along ray o + t*d (t > 0) where it crosses any triangle of Tri [n,3,3]."""
+    e1 = Tri[:, 1] - Tri[:, 0]; e2 = Tri[:, 2] - Tri[:, 0]
+    p = np.cross(d, e2); det = (e1 * p).sum(1)
+    ok = np.abs(det) > 1e-12
+    inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+    tv = o - Tri[:, 0]
+    u = (tv * p).sum(1) * inv
+    q = np.cross(tv, e1)
+    v = (q * d).sum(1) * inv
+    t = (q * e2).sum(1) * inv
+    hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-6)
+    return np.sort(t[hit])
+
+
+def seat_mags(gid, g):
+    """Fit every magazine inside its mag well: the mag is narrowed to slide between the well's walls and the part
+    that sits in the well is clamped between its front and back faces, so nothing shows through the outside."""
+    if gid in SEAT_SKIP or "body" not in g or "mag_std" not in g or not g["mag_std"].parts:
+        return
+    tris = []
+    for ch in g["body"].parts.values():
+        for V, _, I in ch:
+            tris.append(V[I])
+    Tri = np.concatenate(tris)
+    MV = np.concatenate([V for ch in g["mag_std"].parts.values() for V, _, _ in ch])
+    y_top = MV[:, 1].max()
+    top = MV[MV[:, 1] > y_top - 0.004]
+    zmid = (top[:, 2].min() + top[:, 2].max()) / 2
+    mag_hw = np.abs(top[:, 0]).max()
+    # lowest body surface right above the magazine's centre line = bottom lip of the well
+    h = _ray_hits(Tri, np.array([0.0, y_top - 0.25, zmid]), np.array([0.0, 1.0, 0.0]))
+    if len(h) == 0:
+        return
+    y_wb = y_top - 0.25 + h[0]
+    if y_top - y_wb < 0.006:
+        print(gid, "no mag well (mag hangs below the receiver)")
+        return
+    # measure the well from the outside in (overlapping inner parts can't fool it): side walls sampled along the
+    # well, front/back faces sampled at several heights; the tightest sample wins
+    hw, zf_w, zb_w = 1.0, -1.0, 1.0
+    zs = np.linspace(top[:, 2].min() + 0.004, top[:, 2].max() - 0.004, 5)
+    for yc in np.linspace(y_wb + 0.004, y_top - 0.002, 4):
+        for zc in zs:
+            for sgn in (1.0, -1.0):
+                h = _ray_hits(Tri, np.array([sgn * 0.3, yc, zc]), np.array([-sgn, 0.0, 0.0]))
+                if len(h):
+                    hw = min(hw, 0.3 - h[0])
+        # front/back from inside the well outward (outside rays would hit the grip or trigger guard)
+        o = np.array([0.0, yc, zmid])
+        hf = _ray_hits(Tri, o, np.array([0.0, 0.0, -1.0])); hb = _ray_hits(Tri, o, np.array([0.0, 0.0, 1.0]))
+        if len(hf):
+            zf_w = max(zf_w, zmid - hf[0])
+        if len(hb):
+            zb_w = min(zb_w, zmid + hb[0])
+    if hw > 0.5:
+        return
+    top_len = top[:, 2].max() - top[:, 2].min()
+    if zb_w - zf_w < top_len * 0.8:          # inner parts confused the front/back probe: leave length alone
+        zf_w, zb_w = -1.0, 1.0
+    lim_x = hw - 0.0016
+    sx = min(1.0, lim_x / mag_hw)
+    for key, m in g.items():
+        if not (key.startswith("mag_") and isinstance(m, Mesh)):
+            continue
+        for mat, chunks in m.parts.items():
+            for k, (V, N, I) in enumerate(chunks):
+                V = V.copy()
+                col = np.abs(V[:, 0]) <= mag_hw + 0.0012          # the magazine column that enters the well
+                V[col, 0] *= sx
+                inw = col & (V[:, 1] > y_wb - 0.001)
+                V[inw, 2] = np.clip(V[inw, 2], zf_w + 0.003, zb_w - 0.003)
+                chunks[k] = (V, N, I)
+    print(gid, "mag seated: well half-width %.4f  z %.3f..%.3f  lip y %.3f  width x%.2f" % (hw, zf_w, zb_w, y_wb, sx))
+
+
 def finalize(gid, g, meta, out_dir, preview_dir=None):
+    seat_mags(gid, g)
     cyberize(g, meta)
     nodes = []
     meta = dict(meta)

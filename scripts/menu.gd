@@ -138,6 +138,11 @@ func _focus_first(b: Control) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("firing_range") and (current == "loadout" or current == "customize") and main_ref != null:
+		Game.sfx("ui_select", -4.0, 1.2)
+		get_viewport().set_input_as_handled()
+		main_ref.start_range()
+		return
 	if event.is_action_pressed("ui_cancel") and picker_slot != "":
 		Game.sfx("ui_move", -6.0, 0.8)
 		_close_picker()
@@ -514,7 +519,7 @@ func show_loadout() -> void:
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 30)
 	outer.add_child(foot)
-	for t: String in ["A  Select", "X  Modify", "B  Exit", "LB / RB  Switch loadout"]:
+	for t: String in ["A  Select", "X  Modify", "B  Exit", "LB / RB  Switch loadout", "SELECT  Firing Range"]:
 		_lbl(foot, t, 22, Color(0.8, 0.82, 0.86))
 	_focus_first(first)
 
@@ -837,7 +842,7 @@ func show_customize(gid: String) -> void:
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 30)
 	outer.add_child(foot)
-	for t: String in ["A  Select point", "B  Back", "LB / RB  Attachments / Cosmetics / Advanced Stats"]:
+	for t: String in ["A  Select point", "B  Back", "LB / RB  Tabs", "SELECT  Firing Range"]:
 		_lbl(foot, t, 20, Color(0.8, 0.82, 0.86))
 	edit_gun = gid
 	_show_gun(custom_prev, gid, false)
@@ -1273,7 +1278,8 @@ func _refresh_stats(preview = null) -> void:
 		["Fire Rate", float(s["rpm"]) / 1100.0, float(base["rpm"]) / 1100.0, "%d rpm" % int(s["rpm"])],
 		["Range", (float(s["range"]) + float(s["max_range"])) * 0.5 / 160.0, (float(base["range"]) + float(base["max_range"])) * 0.5 / 160.0, "%dm" % int(s["range"])],
 		["Hip Fire", 1.0 - float(s["hip_spread"]) / 10.0, 1.0 - float(base["hip_spread"]) / 10.0, "%.1f" % float(s["hip_spread"])],
-		["Recoil Control", 1.0 - float(s["recoil"]) / 5.0, 1.0 - float(base["recoil"]) / 5.0, "%.2f" % float(s["recoil"])],
+		["Vertical Recoil", 1.0 - float(s["recoil_v"]) / 5.0, 1.0 - float(base["recoil_v"]) / 5.0, "%.2f" % float(s["recoil_v"])],
+		["Horizontal Recoil", 1.0 - float(s["recoil_h"]) / 2.5, 1.0 - float(base["recoil_h"]) / 2.5, "%.2f" % float(s["recoil_h"])],
 		["ADS Speed", 1.0 - (float(s["ads_time"]) - 0.08) / 0.45, 1.0 - (float(base["ads_time"]) - 0.08) / 0.45, "%dms" % int(float(s["ads_time"]) * 1000.0)],
 		["Mobility", (float(s["move"]) - 0.8) / 0.32, (float(base["move"]) - 0.8) / 0.32, "%d%%" % int(float(s["move"]) * 100.0)],
 	]
@@ -1306,6 +1312,7 @@ func _refresh_stats(preview = null) -> void:
 const MOD_NAMES := {"damage": ["Damage", true], "min_damage": ["Far damage", true], "range": ["Full-dmg range", true],
 	"max_range": ["Drop-off range", true], "rpm": ["Fire rate", true], "reload": ["Reload time", false],
 	"hip_spread": ["Hip spread", false], "ads_spread": ["ADS spread", false], "recoil": ["Recoil", false],
+	"recoil_v": ["Vertical recoil", false], "recoil_h": ["Horizontal recoil", false],
 	"ads_time": ["ADS time", false], "move": ["Move speed", true], "mag_mult": ["Mag size", true], "assist": ["Aim assist", true],
 	"sprint_fire": ["Sprint-to-fire", false], "swap": ["Swap time", false], "headshot": ["Headshot mult", true],
 	"reserve": ["Spare mags", true]}
@@ -1423,7 +1430,8 @@ func _show_adv_stats(gid: String) -> void:
 		["ACCURACY", [
 			["Hip-fire spread", float(s["hip_spread"]), float(b["hip_spread"]), "%.2f deg", false],
 			["ADS spread", float(s["ads_spread"]), float(b["ads_spread"]), "%.2f deg", false],
-			["Recoil", float(s["recoil"]), float(b["recoil"]), "%.2f", false],
+			["Vertical recoil", float(s["recoil_v"]), float(b["recoil_v"]), "%.2f deg", false],
+			["Horizontal recoil", float(s["recoil_h"]), float(b["recoil_h"]), "%.2f deg", false],
 			["Aim assist", float(s["assist"]) * 100.0, float(b["assist"]) * 100.0, "%.0f%%", true],
 			["Zoom", float(s["zoom"]), float(b["zoom"]), "%.1fx", true],
 		]],

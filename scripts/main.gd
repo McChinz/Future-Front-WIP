@@ -3,6 +3,7 @@ extends Node
 
 const MenuScript = preload("res://scripts/menu.gd")
 const MatchScript = preload("res://scripts/match.gd")
+const RangeScript = preload("res://scripts/range.gd")
 
 var menu = null   # menu.gd instance
 var match_node = null   # match.gd instance
@@ -28,6 +29,10 @@ func _ready() -> void:
 				force_day = int(arg.substr(6))
 			if arg.begins_with("--weather="):
 				force_weather = int(arg.substr(10))
+		if "--range" in OS.get_cmdline_user_args():
+			print("AUTOTEST: starting firing range")
+			start_range()
+			return
 		print("AUTOTEST: starting match map=", force_map, " day=", force_day)
 		start_match()
 	else:
@@ -41,6 +46,8 @@ func _process(dt: float) -> void:
 			if match_node != null:
 				var m = match_node
 				print("AUTOTEST: alive blue=%d red=%d elapsed=%.1f" % [int(m.alive_count[0]), int(m.alive_count[1]), float(m.elapsed)])
+				if bool(m.is_range):
+					print("AUTOTEST: range kills=%d shots=%d hits=%d holes=%d" % [int(m.stats["kills"]), int(m.stats["shots"]), int(m.stats["hits"]), int(m.board_count)])
 			print("AUTOTEST DONE")
 			get_tree().quit()
 
@@ -78,6 +85,22 @@ func start_match() -> void:
 	force_day = -1
 	match_node.finished.connect(_on_match_finished)
 	add_child(match_node)
+
+
+## Firing range: same player and HUD as a match, no bots or rewards.
+func start_range() -> void:
+	if menu != null:
+		menu.queue_free()
+		menu = null
+	match_node = RangeScript.new()
+	match_node.main_ref = self
+	add_child(match_node)
+
+
+func leave_range(to_loadout: bool) -> void:
+	show_menu(null)
+	if to_loadout and menu != null:
+		menu.show_loadout()
 
 
 func _on_match_finished(result: Dictionary) -> void:
