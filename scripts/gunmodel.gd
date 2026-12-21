@@ -141,7 +141,7 @@ static func _detail(m: StandardMaterial3D, albedo_key: String, normal_key: Strin
 	if normal_key != "" and Game.textures.has(normal_key):
 		m.normal_enabled = true
 		m.normal_texture = Game.textures[normal_key]
-		m.normal_scale = 0.6
+		m.normal_scale = 0.32
 	m.uv1_triplanar = true
 	m.uv1_triplanar_sharpness = 4.0
 	m.uv1_scale = Vector3.ONE * scale
@@ -159,7 +159,7 @@ static func finish_material(col: Color) -> StandardMaterial3D:
 	m.clearcoat = 0.35
 	m.clearcoat_roughness = 0.45
 	_detail(m, "gun_metal", "gun_metal_n", 9.0)
-	m.normal_scale = 0.85
+	m.normal_scale = 0.3
 	return m
 
 

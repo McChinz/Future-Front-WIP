@@ -1661,7 +1661,7 @@ func _ground(sidewalk: Material, asphalt: Material, grass: Material) -> void:
 ## Paved flats, green embankments where the ground was cut or filled.
 func _ground_col(_x: float, _z: float, _h: float, n: Vector3) -> Color:
 	var steep := clampf((1.0 - n.y) * 9.0 - 0.15, 0.0, 1.0)
-	return Color(0.6, 0.6, 0.62).lerp(Color(0.3, 0.45, 0.24), steep).lerp(Color(0.45, 0.4, 0.33), steep * 0.25)
+	return Color(0.46, 0.46, 0.48).lerp(Color(0.3, 0.45, 0.24), steep).lerp(Color(0.45, 0.4, 0.33), steep * 0.25)
 
 
 # ------------------------------------------------------------------ placing pieces with a transform
