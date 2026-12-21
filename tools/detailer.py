@@ -5,8 +5,9 @@ windows (their centres go to guns.json so the game can show live rounds behind t
 Bodies: rivets on stamped receivers, cross pins, recessed panels and grip ridges on machined/polymer receivers,
 QD sockets and vent slots - every feature is snapped onto the real surface with ray probes, so it fits any gun.
 """
+import math
 import numpy as np
-from meshkit import Mesh, box, cyl_axis
+from meshkit import Mesh, box, cyl_axis, extrude
 
 MAG_PROFILES = {}        # id(mesh) -> list of profiles registered by curve_mag
 
@@ -14,6 +15,50 @@ STAMPED = {"ak74", "rpk", "svd", "mp5", "m249", "aa12", "m82"}
 MACHINED = {"m4", "mcx", "scarh", "g36c", "ump45", "vector", "aug", "p90", "mp7", "m14", "l115", "spas12", "ksg", "m870"}
 VENTED = {"g36c", "ump45", "mp5", "aug", "p90", "vector", "spas12", "m870", "ksg", "mp7", "aa12"}
 PISTOLS = {"m1911", "glock18", "deagle", "usp", "python"}
+# magazines that get a smoked see-through window (PMAG-style / AK-12 / G36 / AUG); everything else stays solid
+WINDOW_MAGS = {"m4": ("mag_std", "mag_ext"), "mcx": ("mag_std", "mag_ext"), "g36c": ("mag_std",), "ak74": ("mag_std",),
+               "scarh": ("mag_std",), "aug": ("mag_std",)}
+ROUND_PITCH = 0.0056
+
+
+def _window_strip(add, front, back, xs, side, y_top, y_bot):
+    """One continuous smoked plastic window following the mag's curve, with a moulded frame round it.
+    Returns the round slots behind it (left side): [x, y, z, tilt, half length]."""
+    if y_top - y_bot < 0.02:
+        return []
+    ys = np.linspace(y_top, y_bot, 12)
+    def edges(y, grow=0.0):
+        zf, zb = _interp(front, y), _interp(back, y)
+        d = zb - zf
+        return zf + d * 0.6 - grow, zf + d * 0.9 + grow
+    left = [(edges(y)[0], y) for y in ys]
+    right = [(edges(y)[1], y) for y in ys]
+    poly = left + right[::-1]
+    x_out = xs + side * 0.0011
+    x0, x1 = sorted((xs + side * 0.0004, x_out))
+    extrude(poly, x0, x1, "smoke", 0.0003, 40, add)
+    # frame: lips along both long edges and caps top and bottom
+    for e in (0, 1):
+        pts = [(edges(y, 0.0011)[e], y) for y in ys]
+        inner = [(edges(y)[e], y) for y in ys]
+        lip = pts + inner[::-1] if e == 0 else inner + pts[::-1]
+        fx0, fx1 = sorted((xs - side * 0.0002, xs + side * 0.0016))
+        extrude(lip, fx0, fx1, "polymer", 0.0003, 40, add)
+    for y in (y_top, y_bot):
+        a, b = edges(y, 0.0011)
+        fx0, fx1 = sorted((xs - side * 0.0002, xs + side * 0.0016))
+        extrude([(a, y - 0.0011), (b, y - 0.0011), (b, y + 0.0011), (a, y + 0.0011)], fx0, fx1, "polymer", 0.0003, 40, add)
+    slots = []
+    n = int((y_top - y_bot - 0.003) // ROUND_PITCH)
+    for k in range(n):
+        y = y_top - 0.003 - k * ROUND_PITCH
+        a, b = edges(y)
+        y2 = y - 0.004
+        a2, b2 = edges(y2)
+        tilt = math.atan2((a2 + b2) / 2 - (a + b) / 2, 0.004)       # rounds lie square to the curve
+        slots.append([round(float(xs + side * 0.0002), 5), round(float(y), 5), round(float((a + b) / 2 + (0.0012 if k % 2 else -0.0012)), 5),
+                      round(float(tilt), 4), round(float((b - a) / 2 - 0.0006), 5)])
+    return slots
 
 
 def register_profile(mesh, front, back, xoff, width, mat):
@@ -83,15 +128,11 @@ def mag_detail(gid, g, seat):
                         zf, zb = _interp(front, y), _interp(back, y)
                         d = zb - zf
                         box(xs + side * 0.0002, y, zf + d * 0.32, 0.0012, 0.0026, d * 0.42, pr["mat"], 0.0003, add)
-                    # round-count windows near the rear edge
-                    n = int(min(10, (vis_h * 0.62) // 0.0086))
-                    for k in range(n):
-                        y = y_vis - 0.006 - k * 0.0086
-                        zf, zb = _interp(front, y), _interp(back, y)
-                        zc = zf + (zb - zf) * 0.8
-                        box(xs, y, zc, 0.0009, 0.0062, 0.0058, "dark", 0.0002, add)
-                        if pi == 0 and side == -1:     # left side only; the game mirrors it
-                            key_wins.append([round(float(xs + side * 0.00045), 5), round(float(y), 5), round(float(zc), 5)])
+                    # see-through smoked window strip near the rear edge (only some mags have one)
+                    if key in WINDOW_MAGS.get(gid, ()) and pi == 0:
+                        slots = _window_strip(add, front, back, xs, side, y_vis - 0.004, y_bot + 0.018)
+                        if side == -1:
+                            key_wins.extend(slots)
             # base plate: grip lines across the front and back
             zf, zb = front[-1][0], back[-1][0]
             yb = y_bot - 0.001

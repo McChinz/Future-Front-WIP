@@ -670,29 +670,49 @@ static func _shaped_can(kind: String, pistol: bool) -> Node3D:
 static func _mag_rounds(model: Node3D, mag_key: String, gm: Dictionary) -> Dictionary:
 	var wins: Array = (gm.get("mag_win", {}) as Dictionary).get(mag_key, [])
 	var mag := model.find_child(mag_key, false, false) as Node3D
-	if wins.is_empty() or mag == null:
+	if wins.is_empty() or mag == null or (wins[0] as Array).size() < 5:
 		return {}
 	var holder := Node3D.new()
 	holder.name = "rounds"
 	mag.add_child(holder)
 	var inv := mag.transform.affine_inverse()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.0007, 0.0049, 0.0049)
 	var brass := StandardMaterial3D.new()
-	brass.albedo_color = Color(0.86, 0.66, 0.3)
-	brass.metallic = 0.9
-	brass.roughness = 0.28
-	var fol := Game.glow_mat(Color(1.0, 0.45, 0.1), 0.6)
+	brass.albedo_color = Color(0.88, 0.68, 0.32)
+	brass.metallic = 0.95
+	brass.roughness = 0.25
+	var head := StandardMaterial3D.new()
+	head.albedo_color = Color(0.55, 0.4, 0.2)
+	head.metallic = 0.9
+	head.roughness = 0.4
+	var fol := Game.glow_mat(Color(1.0, 0.45, 0.1), 0.5)
 	var levels: Array = []
 	for w: Array in wins:
 		var pair: Array = []
+		var half := float(w[4])
+		var cm := CylinderMesh.new()          # one cartridge seen side-on through the window (flattened against the mag wall)
+		cm.top_radius = 0.0026
+		cm.bottom_radius = 0.0026
+		cm.height = half * 2.0
+		cm.radial_segments = 10
+		cm.rings = 1
 		for sd: float in [1.0, -1.0]:
 			var mi := MeshInstance3D.new()
-			mi.mesh = bm
+			mi.mesh = cm
 			mi.material_override = brass
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mi.position = inv * Vector3(float(w[0]) * sd, float(w[1]), float(w[2]))
+			var b := Basis(Vector3.RIGHT, float(w[3])) * Basis(Vector3.RIGHT, PI * 0.5) * Basis.from_scale(Vector3(0.28, 1.0, 1.0))
+			mi.transform = inv * Transform3D(b, Vector3(float(w[0]) * sd, float(w[1]), float(w[2])))
 			holder.add_child(mi)
+			var rim := MeshInstance3D.new()              # darker case head at the rear end
+			var rm := CylinderMesh.new()
+			rm.top_radius = 0.0027
+			rm.bottom_radius = 0.0027
+			rm.height = 0.0012
+			rm.radial_segments = 10
+			rim.mesh = rm
+			rim.material_override = head
+			rim.position = Vector3(0, half - 0.0006, 0)
+			mi.add_child(rim)
 			pair.append(mi)
 		levels.append(pair)
 	return {"levels": levels, "brass": brass, "follower": fol, "shown": -1}
@@ -924,11 +944,64 @@ static func _rel_xf(n: Node3D, space: Node3D) -> Transform3D:
 	return xf
 
 
+static var _bevel_cache: Dictionary = {}
+
+
+## Box with chamfered edges and corners (so procedural parts catch highlights like machined parts). Cached by size.
+static func bevel_box(sz: Vector3) -> Mesh:
+	var b := minf(0.0011, minf(sz.x, minf(sz.y, sz.z)) * 0.22)
+	if b < 0.00015:
+		var bm := BoxMesh.new()
+		bm.size = sz
+		return bm
+	var key := "%.5f_%.5f_%.5f" % [sz.x, sz.y, sz.z]
+	if _bevel_cache.has(key):
+		return _bevel_cache[key]
+	var h := sz * 0.5
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var faces: Array = []
+	var P := func(axis: int, sx: float, sy: float, sz2: float) -> Vector3:
+		var v := Vector3(sx * (h.x - b), sy * (h.y - b), sz2 * (h.z - b))
+		if axis == 0:
+			v.x = sx * h.x
+		elif axis == 1:
+			v.y = sy * h.y
+		else:
+			v.z = sz2 * h.z
+		return v
+	for s1: float in [-1.0, 1.0]:
+		faces.append([P.call(0, s1, -1, -1), P.call(0, s1, 1, -1), P.call(0, s1, 1, 1), P.call(0, s1, -1, 1)])
+		faces.append([P.call(1, -1, s1, -1), P.call(1, 1, s1, -1), P.call(1, 1, s1, 1), P.call(1, -1, s1, 1)])
+		faces.append([P.call(2, -1, -1, s1), P.call(2, 1, -1, s1), P.call(2, 1, 1, s1), P.call(2, -1, 1, s1)])
+		for s2: float in [-1.0, 1.0]:
+			faces.append([P.call(0, s1, s2, -1), P.call(0, s1, s2, 1), P.call(1, s1, s2, 1), P.call(1, s1, s2, -1)])
+			faces.append([P.call(1, -1, s1, s2), P.call(1, 1, s1, s2), P.call(2, 1, s1, s2), P.call(2, -1, s1, s2)])
+			faces.append([P.call(0, s1, -1, s2), P.call(0, s1, 1, s2), P.call(2, s1, 1, s2), P.call(2, s1, -1, s2)])
+			for s3: float in [-1.0, 1.0]:
+				faces.append([P.call(0, s1, s2, s3), P.call(1, s1, s2, s3), P.call(2, s1, s2, s3)])
+	for f: Array in faces:
+		var c := Vector3.ZERO
+		for v: Vector3 in f:
+			c += v
+		c /= float(f.size())
+		var n := ((f[1] as Vector3) - (f[0] as Vector3)).cross((f[2] as Vector3) - (f[0] as Vector3)).normalized()
+		if n.dot(c) < 0.0:
+			f.reverse()
+			n = -n
+		for k: int in range(1, f.size() - 1):
+			for v2: Vector3 in [f[0], f[k + 1], f[k]]:
+				st.set_normal(n)
+				st.set_uv(Vector2(v2.x + v2.z, v2.y) * 40.0)
+				st.add_vertex(v2)
+	var mesh := st.commit()
+	_bevel_cache[key] = mesh
+	return mesh
+
+
 static func _bx_mi(sz: Vector3, mat: Material, pos: Vector3, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = sz
-	mi.mesh = bm
+	mi.mesh = bevel_box(sz)
 	mi.material_override = mat
 	mi.position = pos
 	mi.rotation = rot

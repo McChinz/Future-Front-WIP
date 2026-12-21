@@ -435,52 +435,61 @@ func _update_shots() -> void:
 	cam.fov = 30.0
 	studio.add_child(cam)
 	cam.make_current()
-	# receivers up close, both sides, with mag windows part-empty
-	var bodies := [["m4", {}], ["ak74", {}], ["g36c", {}], ["ump45", {}], ["scarh", {}], ["svd", {}]]
-	for su: Array in bodies:
-		var gid: String = su[0]
-		var d := GunModel.build(gid, su[1], Color("#2a2b2e"), Color.WHITE, false)
+	# magazines with smoked windows (rounds part spent) and receivers
+	for gid: String in ["m4", "ak74", "g36c", "aug", "scarh"]:
+		var d := GunModel.build(gid, {}, Color("#2a2b2e"), Color.WHITE, false)
 		var g: Node3D = d["node"]
 		studio.add_child(g)
-		GunModel.update_mag_rounds(d["mag_rounds"], 0.45)
-		for sd: float in [-1.0, 1.0]:
-			cam.global_position = Vector3(sd * 0.42, 0.06, -0.02)
-			cam.look_at(Vector3(0, -0.04, -0.06), Vector3.UP)
+		GunModel.update_mag_rounds(d["mag_rounds"], 0.55)
+		await get_tree().process_frame
+		var mg := _find_prefix(g, "mag_")
+		if mg != null:
+			_frame(cam, g, mg, Vector3(-1.0, 0.15, 0.25), 2.6)
 			await _wait(0.3)
-			await _snap("detail_%s_%s" % [gid, "left" if sd < 0 else "right"])
+			await _snap("magwin_" + gid)
 		g.queue_free()
-	# attachment variety
-	var kits := [["m4", {"magazine": "tapemag", "grip": "tapegrip", "muzzle": "boxsup", "optic": "holopane"}, "kit_tape_box"],
-		["ak74", {"magazine": "stipplemag", "grip": "honeycomb", "muzzle": "hexsup", "optic": "projector"}, "kit_stipple_hex"],
-		["mcx", {"magazine": "pulltab", "grip": "checkgrip", "muzzle": "slabsup", "optic": "dataglass"}, "kit_pulltab_slab"],
-		["scarh", {"barrel": "intsup_box", "grip": "stipplegrip", "optic": "glassdot"}, "kit_intbox_glassdot"],
-		["g36c", {"optic": "kobra", "magazine": "tapemag"}, "kit_kobra_h"]]
+	# every model attachment, framed close on the gun
+	var groups := [["optic", ["reddot", "holo", "kobra", "mro", "glassdot", "holopane", "projector", "dataglass", "prism", "acog", "lpvo", "scope4"]],
+		["muzzle", ["flashhider", "comp", "linear", "brake", "tacbrake", "suppressor", "osprey", "heavysup", "boxsup", "slabsup", "hexsup", "monocore", "plasmabrake"]],
+		["underbarrel", ["vgrip", "stubby", "agrip", "handstop", "grippod", "laser", "light", "cobragrip", "halfangle", "dualbeam"]]]
+	for grp: Array in groups:
+		for aid: String in grp[1]:
+			var gid2 := "m4" if aid != "scope4" and aid != "acog" else "m14"
+			if aid == "acog":
+				gid2 = "m4"
+			var atts := {str(grp[0]): aid}
+			var d2 := GunModel.build(gid2, atts, Color("#2a2b2e"), Color.WHITE, false)
+			var g2: Node3D = d2["node"]
+			studio.add_child(g2)
+			await get_tree().process_frame
+			var part := _find_slot(g2, str(grp[0]))
+			if part != null:
+				_frame(cam, g2, part, Vector3(-1.0, 0.45, 0.55), 2.4)
+				await _wait(0.25)
+				await _snap("att_%s_%s" % [grp[0], aid])
+			g2.queue_free()
+	# procedural parts in kits
+	var kits := [["m4", {"siderail": "smartlink", "stockmod": "gyro", "handguard": "heatsink", "charging": "raptor", "trigger": "smarttrigger", "grip": "biogrip"}, "kit_smart"],
+		["m4", {"siderail": "thermalpip", "stockmod": "buttpack", "handguard": "coolant", "charging": "autocharge", "trigger": "overclock", "grip": "servogrip"}, "kit_heavy"],
+		["scarh", {"siderail": "peq", "stockmod": "cheekriser", "handguard": "extguard", "charging": "ambicharge", "grip": "honeycomb", "barrel": "intsup_box"}, "kit_precision"],
+		["ak74", {"siderail": "strobe", "stockmod": "slingswivel", "handguard": "shortguard", "grip": "checkgrip", "magazine": "tapemag"}, "kit_cqb"]]
 	for kt: Array in kits:
-		var d2 := GunModel.build(str(kt[0]), kt[1], Color("#2a2b2e"), Color.WHITE, false)
-		var g2: Node3D = d2["node"]
-		studio.add_child(g2)
-		GunModel.update_mag_rounds(d2["mag_rounds"], 0.6)
+		var d3 := GunModel.build(str(kt[0]), kt[1], Color("#2a2b2e"), Color.WHITE, false)
+		var g3: Node3D = d3["node"]
+		studio.add_child(g3)
+		await get_tree().process_frame
+		cam.fov = 30.0
 		cam.global_position = Vector3(-1.05, 0.22, 0.25)
 		cam.look_at(Vector3(0, -0.02, -0.14), Vector3.UP)
-		await _wait(0.4)
-		await _snap(str(kt[2]))
-		cam.global_position = Vector3(-0.32, 0.1, 0.02)
-		cam.look_at(Vector3(0, 0.03, -0.05), Vector3.UP)
 		await _wait(0.3)
+		await _snap(str(kt[2]))
+		cam.global_position = Vector3(-0.42, 0.12, 0.08)
+		cam.look_at(Vector3(0, 0.0, -0.08), Vector3.UP)
+		await _wait(0.25)
 		await _snap(str(kt[2]) + "_close")
-		g2.queue_free()
-	# exploded view still
-	var d3 := GunModel.build("ak74", {"optic": "projector", "underbarrel": "vgrip", "magazine": "tapemag"}, Color("#2a2b2e"), Color.WHITE, false)
-	var g3: Node3D = d3["node"]
-	studio.add_child(g3)
-	GunModel.set_explode(GunModel.explode_parts(g3), 1.0)
-	cam.fov = 34.0
-	cam.global_position = Vector3(-1.45, 0.12, -0.2)
-	cam.look_at(Vector3(0, -0.05, -0.2), Vector3.UP)
-	await _wait(0.4)
-	await _snap("explode_studio_ak74")
+		g3.queue_free()
 	studio.queue_free()
-	# the firing range: sight pictures, ejection and XP popups
+	# sight pictures in the range
 	main_ref.show_menu(null)
 	await _wait(0.5)
 	main_ref.start_range()
@@ -493,7 +502,7 @@ func _update_shots() -> void:
 	var look: Vector3 = t25["pos"] + Vector3(0, 1.3, 0) - o
 	p.yaw = atan2(-look.x, -look.z)
 	p.pitch = asin(clampf(look.normalized().y, -1.0, 1.0))
-	for opt: String in ["reddot", "holo", "kobra", "glassdot", "holopane", "projector", "dataglass"]:
+	for opt: String in ["reddot", "holo", "kobra", "mro", "glassdot", "holopane", "projector", "dataglass", "prism"]:
 		p.rebuild_weapon(0, "m4", [opt])
 		p.select_weapon(0)
 		p.ammo[0] = 17
@@ -503,46 +512,35 @@ func _update_shots() -> void:
 		await _snap("11_sight_" + opt)
 		p.force_ads = false
 	await _settle(p, false)
-	# ejection: hip-fire bursts, frames saved for a GIF
-	DirAccess.make_dir_recursive_absolute(dir + "/gif")
-	var fr := 0
-	for gid2: String in ["ak74", "m870", "l115"]:
-		p.rebuild_weapon(0, gid2, ["iron"])
-		p.select_weapon(0)
-		await _settle(p, false)
-		Input.action_press("fire")
-		for f: int in 48:
-			await get_tree().physics_frame
-			if gid2 != "ak74" and f == 2:
-				Input.action_release("fire")
-			if f % 2 == 0:
-				await RenderingServer.frame_post_draw
-				_save_frame("eject", fr)
-				fr += 1
-			if f == 6:
-				await _snap("12_eject_" + gid2)
-		Input.action_release("fire")
-		await _wait(0.8)
-	# XP popups: drop several targets quickly
-	p.rebuild_weapon(0, "m4", ["holo"])
+	p.rebuild_weapon(0, "ak74", ["kobra"])
 	p.select_weapon(0)
+	p.ammo[0] = 14
 	await _settle(p, false)
-	for k: int in 4:
-		var tk: Dictionary = m.targets[k]
-		for sh: int in 6:
-			var oo: Vector3 = p.cam.global_position
-			m.player_shot(oo, (tk["pos"] + Vector3(0, 1.62, 0) - oo).normalized(), p.cur_stats(), oo, true)
-		await _wait(0.12)
-	m.hud.xp_popup("+150  REVIVE")
-	m.hud.xp_popup("+40  ASSIST")
-	await _wait(0.5)
-	await _snap("13_xp_popups")
-	for f2: int in 30:
-		await get_tree().process_frame
-		await RenderingServer.frame_post_draw
-		_save_frame("xp", f2)
-		if f2 == 0:
-			m.hud.xp_popup("+125  HEADSHOT")
+	await _wait(0.3)
+	await _snap("14_hip_ak_window")
+
+
+func _find_prefix(g: Node3D, prefix: String) -> Node3D:
+	for n in g.find_children("*", "Node3D", true, false):
+		if str(n.name).begins_with(prefix) and (n as Node3D).is_visible_in_tree():
+			return n as Node3D
+	return null
+
+
+func _find_slot(g: Node3D, slot: String) -> Node3D:
+	for n in g.find_children("*", "Node3D", true, false):
+		if n.has_meta("slot") and str(n.get_meta("slot")) == slot:
+			return n as Node3D
+	return null
+
+
+func _frame(cam: Camera3D, g: Node3D, part: Node3D, dir: Vector3, fill: float) -> void:
+	var bb := GunModel._node_aabb(part, g)
+	var c := g.global_transform * bb.get_center()
+	var r := maxf(bb.size.length() * 0.5, 0.03)
+	cam.fov = 30.0
+	cam.global_position = c + dir.normalized() * r * fill / tan(deg_to_rad(15.0))
+	cam.look_at(c, Vector3.UP)
 
 
 func _gun_range() -> void:

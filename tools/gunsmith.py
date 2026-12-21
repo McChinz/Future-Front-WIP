@@ -370,7 +370,7 @@ def eject_info(gid, g, meta):
 
 
 def finalize(gid, g, meta, out_dir, preview_dir=None):
-    import detailer
+    import detailer, attachments  # noqa: F401  (attachments registers the smoke material)
     seat = seat_mags(gid, g)
     nb = detailer.body_detail(gid, g, meta, _ray_hits)
     wins, profs = detailer.mag_detail(gid, g, seat)
