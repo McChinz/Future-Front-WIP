@@ -18,7 +18,7 @@ PISTOLS = {"m1911", "glock18", "deagle", "usp", "python"}
 # magazines that get a smoked see-through window (PMAG-style / AK-12 / G36 / AUG); everything else stays solid
 WINDOW_MAGS = {"m4": ("mag_std", "mag_ext"), "mcx": ("mag_std", "mag_ext"), "g36c": ("mag_std",), "ak74": ("mag_std",),
                "scarh": ("mag_std",), "aug": ("mag_std",)}
-ROUND_PITCH = 0.0056
+ROUND_PITCH = 0.0062
 
 
 def _window_strip(add, front, back, xs, side, y_top, y_bot):
@@ -30,23 +30,23 @@ def _window_strip(add, front, back, xs, side, y_top, y_bot):
     def edges(y, grow=0.0):
         zf, zb = _interp(front, y), _interp(back, y)
         d = zb - zf
-        return zf + d * 0.6 - grow, zf + d * 0.9 + grow
+        return zf + d * 0.1 - grow, zf + d * 0.9 + grow
     left = [(edges(y)[0], y) for y in ys]
     right = [(edges(y)[1], y) for y in ys]
     poly = left + right[::-1]
-    x_out = xs + side * 0.0011
-    x0, x1 = sorted((xs + side * 0.0004, x_out))
+    x_out = xs + side * 0.0015
+    x0, x1 = sorted((xs + side * 0.0005, x_out))
     extrude(poly, x0, x1, "smoke", 0.0003, 40, add)
     # frame: lips along both long edges and caps top and bottom
     for e in (0, 1):
         pts = [(edges(y, 0.0011)[e], y) for y in ys]
         inner = [(edges(y)[e], y) for y in ys]
         lip = pts + inner[::-1] if e == 0 else inner + pts[::-1]
-        fx0, fx1 = sorted((xs - side * 0.0002, xs + side * 0.0016))
+        fx0, fx1 = sorted((xs - side * 0.0002, xs + side * 0.0019))
         extrude(lip, fx0, fx1, "polymer", 0.0003, 40, add)
     for y in (y_top, y_bot):
         a, b = edges(y, 0.0011)
-        fx0, fx1 = sorted((xs - side * 0.0002, xs + side * 0.0016))
+        fx0, fx1 = sorted((xs - side * 0.0002, xs + side * 0.0019))
         extrude([(a, y - 0.0011), (b, y - 0.0011), (b, y + 0.0011), (a, y + 0.0011)], fx0, fx1, "polymer", 0.0003, 40, add)
     slots = []
     n = int((y_top - y_bot - 0.003) // ROUND_PITCH)
@@ -56,8 +56,9 @@ def _window_strip(add, front, back, xs, side, y_top, y_bot):
         y2 = y - 0.004
         a2, b2 = edges(y2)
         tilt = math.atan2((a2 + b2) / 2 - (a + b) / 2, 0.004)       # rounds lie square to the curve
-        slots.append([round(float(xs + side * 0.0002), 5), round(float(y), 5), round(float((a + b) / 2 + (0.0012 if k % 2 else -0.0012)), 5),
-                      round(float(tilt), 4), round(float((b - a) / 2 - 0.0006), 5)])
+        # full-length cartridges: they run under the frame lips at both ends, so the whole round shows
+        slots.append([round(float(xs + side * 0.00015), 5), round(float(y), 5), round(float((a + b) / 2 + (0.0008 if k % 2 else -0.0008)), 5),
+                      round(float(tilt), 4), round(float((b - a) / 2 + 0.0007), 5)])
     return slots
 
 
@@ -120,17 +121,18 @@ def mag_detail(gid, g, seat):
                             zb = _interp(front, b) + (_interp(back, b) - _interp(front, b)) * frac
                             cyl_axis((xs, a, za), (xs, b, zb), 0.0011, "steel", 8, add)
                 else:
-                    # horizontal grip ribs on the front of the lower half
+                    windowed = key in WINDOW_MAGS.get(gid, ()) and pi == 0
+                    # horizontal grip ribs on the front of the lower half (only below the window on windowed mags)
                     for k in range(5):
                         y = y_bot + 0.016 + k * 0.0058
-                        if y > y_vis - 0.004:
+                        if y > y_vis - 0.004 or (windowed and y > y_bot + 0.03):
                             break
                         zf, zb = _interp(front, y), _interp(back, y)
                         d = zb - zf
                         box(xs + side * 0.0002, y, zf + d * 0.32, 0.0012, 0.0026, d * 0.42, pr["mat"], 0.0003, add)
                     # see-through smoked window strip near the rear edge (only some mags have one)
                     if key in WINDOW_MAGS.get(gid, ()) and pi == 0:
-                        slots = _window_strip(add, front, back, xs, side, y_vis - 0.004, y_bot + 0.018)
+                        slots = _window_strip(add, front, back, xs, side, y_vis - 0.004, y_bot + 0.036)
                         if side == -1:
                             key_wins.extend(slots)
             # base plate: grip lines across the front and back

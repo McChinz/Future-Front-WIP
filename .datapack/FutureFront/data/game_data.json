@@ -1698,6 +1698,28 @@
    "price": 3800
   },
   {
+   "id": "bladesup",
+   "name": "Blade Suppressor",
+   "slot": "muzzle",
+   "unlock": 46,
+   "classes": [
+    "ar",
+    "smg",
+    "dmr",
+    "sniper"
+   ],
+   "mods": {
+    "suppressed": true,
+    "recoil_h": 0.84,
+    "recoil_v": 0.94,
+    "ads_time": 1.07,
+    "move": 0.98,
+    "range": 0.97
+   },
+   "desc": "Tall, slim blade-shaped can: cuts side-to-side wander, heavy up front.",
+   "price": 4550
+  },
+  {
    "id": "hexsup",
    "name": "Hex-Core Suppressor",
    "slot": "muzzle",

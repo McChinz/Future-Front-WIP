@@ -9,7 +9,7 @@ const BARREL_KEYS := {"stockbarrel": "std", "longbarrel": "long", "shortbarrel":
 const INTEGRAL := {"intsup": [0.17, 0.06, 0.021], "intsup_cqb": [0.1, 0.075, 0.025], "intsup_dmr": [0.25, 0.085, 0.0195],
 	"intsup_box": [0.16, 0.07, 0.023]}
 # procedural suppressor shapes: [length, half-width, half-height, sides (0 = box)]
-const SHAPED_CANS := {"boxsup": [0.17, 0.021, 0.021, 0], "slabsup": [0.13, 0.026, 0.0135, 0], "hexsup": [0.16, 0.02, 0.02, 6]}
+const SHAPED_CANS := {"boxsup": [0.17, 0.021, 0.021, 0], "slabsup": [0.13, 0.026, 0.0135, 0], "hexsup": [0.16, 0.02, 0.02, 6], "bladesup": [0.2, 0.0105, 0.027, 0]}
 const MAG_KEYS := {"stdmag": "mag_std", "lightmag": "mag_std", "tapemag": "mag_std", "stipplemag": "mag_std", "pulltab": "mag_std", "extmag": "mag_ext", "fastmag": "mag_fast", "drum": "mag_drum", "quad": "mag_quad",
 	"hpmag": "mag_std", "slimext": "mag_ext", "smartmag": "mag_ext"}
 const STOCK_KEYS := {"stdstock": "stock_std", "lightstock": "stock_light", "heavystock": "stock_heavy", "precision": "stock_heavy",
@@ -356,7 +356,15 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 	if side != "noside" and side != "" and not pistol:
 		var ml := _vec(gm.get("mount_laser", [0.025, 0.004, -0.33]))
 		var sm := _side_module(side)
-		sm.position = Vector3(-absf(ml.x) - 0.002, ml.y, ml.z + 0.035)
+		# clear the factory fore-end and any handguard panels fitted over it
+		var hgm: Array = gm.get("hg", [])
+		var outer := absf(ml.x)
+		if hgm.size() >= 5:
+			outer = maxf(outer, float(hgm[4]))
+		var hgk := str(atts.get("handguard", "stdhand"))
+		if hgk != "stdhand" and hgk != "":
+			outer += 0.012 if hgk in ["heatsink", "quadrail", "coolant"] else 0.005
+		sm.position = Vector3(-outer - 0.004, ml.y, ml.z + 0.035)
 		body.add_child(sm)
 	if str(atts.get("stock", "")) == "buffertube":
 		var sst := model.find_child("stock_std", false, false)
@@ -629,7 +637,7 @@ static func _mag_dress(model: Node3D, mag_key: String, gm: Dictionary, att: Stri
 		for idx: int in [1, prof.size() - 3]:
 			var r: Array = prof[idx]
 			var zc := (float(r[1]) + float(r[2])) * 0.5
-			var band := _bx_mi(Vector3(float(r[3]) * 2.0 + 0.0022, 0.014, float(r[2]) - float(r[1]) + 0.0022), tape, inv * Vector3(0, float(r[0]), zc))
+			var band := _bx_mi(Vector3(float(r[3]) * 2.0 + 0.0056, 0.016, float(r[2]) - float(r[1]) + 0.0034), tape, inv * Vector3(0, float(r[0]), zc))
 			mag.add_child(band)
 		var last: Array = prof[prof.size() - 1]
 		mag.add_child(_bx_mi(Vector3(0.006, 0.022, 0.003), tape, inv * Vector3(0, float(last[0]) - 0.012, float(last[1]) - 0.002), Vector3(0.3, 0, 0)))   # pull loop
@@ -688,36 +696,58 @@ static func _mag_rounds(model: Node3D, mag_key: String, gm: Dictionary) -> Dicti
 	head.roughness = 0.4
 	var fol := Game.glow_mat(Color(1.0, 0.45, 0.1), 0.5)
 	var levels: Array = []
+	var copper := StandardMaterial3D.new()
+	copper.albedo_color = Color(0.78, 0.42, 0.24)
+	copper.metallic = 0.9
+	copper.roughness = 0.3
 	for w: Array in wins:
 		var pair: Array = []
 		var half := float(w[4])
-		var cm := CylinderMesh.new()          # one cartridge seen side-on through the window (flattened against the mag wall)
-		cm.top_radius = 0.0026
-		cm.bottom_radius = 0.0026
-		cm.height = half * 2.0
-		cm.radial_segments = 10
-		cm.rings = 1
+		var r := 0.003
+		# one full cartridge seen side-on (flattened against the mag wall): case head at the rear (+y local),
+		# straight case, shoulder, neck and a copper bullet nose pointing forward; the ends tuck under the frame lips
+		var body_l := half * 2.0 * 0.62
 		for sd: float in [1.0, -1.0]:
 			var mi := MeshInstance3D.new()
-			mi.mesh = cm
+			mi.mesh = _taper_cyl(r, r * 0.94, body_l)
 			mi.material_override = brass
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var b := Basis(Vector3.RIGHT, float(w[3])) * Basis(Vector3.RIGHT, PI * 0.5) * Basis.from_scale(Vector3(0.28, 1.0, 1.0))
-			mi.transform = inv * Transform3D(b, Vector3(float(w[0]) * sd, float(w[1]), float(w[2])))
+			var bs := Basis(Vector3.RIGHT, float(w[3])) * Basis(Vector3.RIGHT, PI * 0.5) * Basis.from_scale(Vector3(0.24, 1.0, 1.0))
+			mi.transform = inv * Transform3D(bs, Vector3(float(w[0]) * sd, float(w[1]), float(w[2]) + half - body_l * 0.5))
 			holder.add_child(mi)
-			var rim := MeshInstance3D.new()              # darker case head at the rear end
-			var rm := CylinderMesh.new()
-			rm.top_radius = 0.0027
-			rm.bottom_radius = 0.0027
-			rm.height = 0.0012
-			rm.radial_segments = 10
-			rim.mesh = rm
-			rim.material_override = head
-			rim.position = Vector3(0, half - 0.0006, 0)
-			mi.add_child(rim)
+			var y_front := -body_l * 0.5
+			var parts := [
+				[_taper_cyl(r * 1.02, r * 1.02, 0.0014), head, body_l * 0.5 - 0.0007],            # rim
+				[_taper_cyl(r * 0.94, r * 0.62, half * 0.12), brass, y_front - half * 0.06],      # shoulder
+				[_taper_cyl(r * 0.62, r * 0.62, half * 0.1), brass, y_front - half * 0.17],       # neck
+				[_taper_cyl(r * 0.6, r * 0.16, half * 0.38), copper, y_front - half * 0.41],      # bullet nose
+			]
+			for pt: Array in parts:
+				var c := MeshInstance3D.new()
+				c.mesh = pt[0]
+				c.material_override = pt[1]
+				c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				c.position = Vector3(0, float(pt[2]), 0)
+				mi.add_child(c)
 			pair.append(mi)
 		levels.append(pair)
 	return {"levels": levels, "brass": brass, "follower": fol, "shown": -1}
+
+
+## Cylinder along local y: top radius at +y, bottom at -y (shared per size).
+static var _taper_cache: Dictionary = {}
+static func _taper_cyl(top: float, bot: float, h: float) -> CylinderMesh:
+	var key := "%.5f_%.5f_%.5f" % [top, bot, h]
+	if _taper_cache.has(key):
+		return _taper_cache[key]
+	var cm := CylinderMesh.new()
+	cm.top_radius = top
+	cm.bottom_radius = bot
+	cm.height = h
+	cm.radial_segments = 10
+	cm.rings = 1
+	_taper_cache[key] = cm
+	return cm
 
 
 ## frac = rounds left / capacity. Rounds stack from the top; empty windows show the follower then darkness.
@@ -734,6 +764,8 @@ static func update_mag_rounds(d: Dictionary, frac: float) -> void:
 		for mi: MeshInstance3D in levels[i]:
 			mi.visible = i <= show
 			mi.material_override = d["brass"] if i < show else d["follower"]
+			for c: Node in mi.get_children():
+				(c as Node3D).visible = i < show
 
 
 const HOLO_SHADER := """
@@ -1104,7 +1136,7 @@ static func _side_module(kind: String) -> Node3D:
 			n.add_child(_bx_mi(Vector3(0.022, 0.03, 0.075), metal, Vector3(-0.014, 0.003, -0.002)))
 			for k2: int in 4:
 				n.add_child(_bx_mi(Vector3(0.0015, 0.022, 0.003), neon_material(), Vector3(-0.0255, 0.003, -0.026 + k2 * 0.016)))
-			n.add_child(_cyl_mi(0.004, 0.06, surface_material("rubber"), Vector3(-0.012, -0.012, 0.055), Vector3(0.6, 0, 0), 10))   # data cable
+			n.add_child(_cyl_mi(0.003, 0.03, surface_material("rubber"), Vector3(-0.014, -0.009, 0.05), Vector3(PI * 0.5, 0, 0), 10))   # data cable
 			n.add_child(_bx_mi(Vector3(0.012, 0.012, 0.012), Game.glow_mat(Color(0.3, 0.9, 1.0), 2.0), Vector3(-0.014, 0.02, -0.025)))
 		"strobe":
 			n.add_child(_cyl_mi(0.012, 0.07, body_m, Vector3(-0.017, 0.0, -0.005), Z, 6))      # hex body
@@ -1203,11 +1235,19 @@ static func _handguard_mod(kind: String, gm: Dictionary) -> Node3D:
 	var hand := _vec(gm.get("hand", [0, -0.02, -0.3]))
 	var z0 := mo.z - 0.07
 	var z1 := minf(mu.z - 0.07, hand.z - 0.11)
-	var ln := absf(z0 - z1)
-	var zc := (z0 + z1) * 0.5
 	var yc := (mo.y + mu.y) * 0.5 - 0.004
 	var hh := maxf((mo.y - mu.y) * 0.5, 0.018)
 	var hw := 0.0245
+	var hg: Array = gm.get("hg", [])
+	if hg.size() >= 5:
+		# wrap the gun's real fore-end (measured from the model) so the panels sit on it, not through it
+		z0 = minf(float(hg[1]) - 0.004, mo.z - 0.07)
+		z1 = float(hg[0]) + 0.006
+		yc = (float(hg[2]) + float(hg[3])) * 0.5
+		hh = maxf((float(hg[3]) - float(hg[2])) * 0.5, 0.014)
+		hw = float(hg[4]) + 0.0025
+	var ln := absf(z0 - z1)
+	var zc := (z0 + z1) * 0.5
 	match kind:
 		"mlok":
 			for s: float in [-1.0, 1.0]:

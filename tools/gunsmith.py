@@ -197,9 +197,9 @@ def build_m4():
             for k in range(4):
                 box(xoff + sx * 0.0113, -0.045 - k * 0.006, -0.062, 0.0012, 0.0025, 0.056, "polymer", 0.0004, mesh)
             box(xoff + sx * 0.0112, -0.075, -0.058, 0.0008, 0.010, 0.020, "dark", 0.0, mesh)
-    mg = Mesh(); stanag(0.085, mg); ribs(mg); g["mag_std"] = mg
+    mg = Mesh(); stanag(0.085, mg); g["mag_std"] = mg          # windowed: no side ribs over the window
     mg = Mesh(); stanag(0.17, mg); ribs(mg); g["mag_quad"] = mg
-    mg = Mesh(); stanag(0.14, mg); ribs(mg); g["mag_ext"] = mg
+    mg = Mesh(); stanag(0.14, mg); g["mag_ext"] = mg
     mg = Mesh(); stanag(0.085, mg); stanag(0.085, mg, 0.025); box(0.0125, -0.14, -0.072, 0.006, 0.03, 0.05, "steel", 0.001, mg); g["mag_fast"] = mg
     mg = Mesh()
     box(0, -0.05, -0.062, 0.022, 0.05, 0.058, "polymer", 0.002, mg)
@@ -369,6 +369,47 @@ def eject_info(gid, g, meta):
     return out
 
 
+def handguard_box(gid, g, meta):
+    """Envelope of the factory fore-end around the support hand: [z_front, z_back, y_bot, y_top, half width].
+    Handguard and side-rail parts are fitted to it so they wrap the real handguard instead of clipping through it."""
+    if "body" not in g or "hand" not in meta:
+        return None
+    tris = [V[I] for ch in g["body"].parts.values() for V, _, I in ch]
+    if not tris:
+        return None
+    Tri = np.concatenate(tris)
+    hz = float(meta["hand"][2]); hy = float(meta["hand"][1])
+    rows = []
+    for z in np.arange(hz - 0.16, hz + 0.16, 0.008):
+        up = _ray_hits(Tri, np.array([0.0, -0.4, z]), np.array([0.0, 1.0, 0.0]))
+        dn = _ray_hits(Tri, np.array([0.0, 0.4, z]), np.array([0.0, -1.0, 0.0]))
+        if len(up) == 0 or len(dn) == 0:
+            rows.append(None); continue
+        yb, yt = -0.4 + up[0], 0.4 - dn[0]
+        hw = 0.0
+        for y in np.linspace(yb + 0.002, yt - 0.002, 5):
+            sx = _ray_hits(Tri, np.array([0.3, y, z]), np.array([-1.0, 0.0, 0.0]))
+            if len(sx):
+                hw = max(hw, 0.3 - sx[0])
+        rows.append((z, yb, yt, hw) if hw > 0.0 else None)
+    # contiguous run through the hand that is fatter than a bare barrel
+    mid = min(range(len(rows)), key=lambda i: abs(np.arange(hz - 0.16, hz + 0.16, 0.008)[i] - hz))
+    def fat(r):
+        return r is not None and r[3] > 0.014 and r[2] - r[1] > 0.022
+    if not fat(rows[mid]):
+        return None
+    a = b = mid
+    while a > 0 and fat(rows[a - 1]):
+        a -= 1
+    while b < len(rows) - 1 and fat(rows[b + 1]):
+        b += 1
+    run = rows[a:b + 1]
+    zf, zb = run[0][0], run[-1][0]
+    yb = float(np.median([r[1] for r in run])); yt = float(np.median([r[2] for r in run]))
+    hw = max(r[3] for r in run)
+    return [round(float(zf), 4), round(float(zb), 4), round(yb, 4), round(yt, 4), round(float(hw), 4)]
+
+
 def finalize(gid, g, meta, out_dir, preview_dir=None):
     import detailer, attachments  # noqa: F401  (attachments registers the smoke material)
     seat = seat_mags(gid, g)
@@ -381,6 +422,10 @@ def finalize(gid, g, meta, out_dir, preview_dir=None):
         meta["mag_prof"] = profs
     print(gid, "detail: %d body features, windows %s" % (nb, {k: len(v) for k, v in wins.items()}))
     meta.update(eject_info(gid, g, meta))
+    hgb = handguard_box(gid, g, meta)
+    if hgb:
+        meta["hg"] = hgb
+    print(gid, "handguard", hgb)
     detailer.MAG_PROFILES.clear()
     cyberize(g, meta)
     nodes = []

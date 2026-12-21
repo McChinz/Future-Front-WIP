@@ -450,7 +450,7 @@ func _update_shots() -> void:
 		g.queue_free()
 	# every model attachment, framed close on the gun
 	var groups := [["optic", ["reddot", "holo", "kobra", "mro", "glassdot", "holopane", "projector", "dataglass", "prism", "acog", "lpvo", "scope4"]],
-		["muzzle", ["flashhider", "comp", "linear", "brake", "tacbrake", "suppressor", "osprey", "heavysup", "boxsup", "slabsup", "hexsup", "monocore", "plasmabrake"]],
+		["muzzle", ["flashhider", "comp", "linear", "brake", "tacbrake", "suppressor", "osprey", "heavysup", "boxsup", "slabsup", "bladesup", "hexsup", "monocore", "plasmabrake"]],
 		["underbarrel", ["vgrip", "stubby", "agrip", "handstop", "grippod", "laser", "light", "cobragrip", "halfangle", "dualbeam"]]]
 	for grp: Array in groups:
 		for aid: String in grp[1]:
