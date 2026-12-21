@@ -488,6 +488,7 @@ func _hit_target(t: Dictionary, dist: float, head: bool, st: Dictionary, first_p
 		t["ttk"] = (elapsed - float(t["first_t"])) * 1000.0
 		t["kill_shots"] = int(t["shots"])
 		stats["kills"] = int(stats["kills"]) + 1
+		hud.xp_popup("TARGET DOWN  %d SHOTS" % int(t["shots"]))
 		if head:
 			stats["headshots"] = int(stats["headshots"]) + 1
 		Game.sfx("kill", -6.0)

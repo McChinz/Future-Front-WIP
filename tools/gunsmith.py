@@ -79,6 +79,8 @@ def curve_mag(mesh, z_front, z_back, y_top, drop, fwd, width, xoff=0.0, mat="pol
         front.append((z_front + shift, y)); back.append((z_back + shift + depth * 0.05 * t, y))
     P = front + back[::-1]
     extrude(P, xoff - width / 2, xoff + width / 2, mat, 0.0018, 40, mesh)
+    import detailer
+    detailer.register_profile(mesh, front, back, xoff, width, mat)
     if base:
         zf, yb = front[-1]; zb, _ = back[-1]
         extrude([(zf - 0.004, yb + 0.004), (zb + 0.004, yb + 0.004), (zb + 0.005, yb - 0.006), (zf - 0.005, yb - 0.006)],
@@ -97,7 +99,9 @@ def build_m4():
     box(0.0123, 0.012, -0.012, 0.0008, 0.015, 0.052, "finish", 0.0003, body)    # dust cover
     cyl_axis((0.0145, 0.016, 0.075), (0.0145, 0.016, 0.040), 0.0055, "finish", 16, body)  # forward assist
     lathe([(0.030, 0.0072), (0.040, 0.0072)], "steel", 16, 0.0145, 0.016, body)
-    box(0.0110, 0.012, -0.010, 0.0010, 0.012, 0.050, "steel", 0.0002, body)    # bolt carrier seen through the port
+    bolt = Mesh()
+    box(0.0110, 0.012, -0.010, 0.0010, 0.012, 0.050, "steel", 0.0002, bolt)    # bolt carrier seen through the port
+    g["bolt"] = bolt
     cyl_axis((0.0128, 0.0035, -0.042), (0.0128, 0.0035, 0.022), 0.0012, "steel", 8, body)   # dust cover hinge rod
     for z in (-0.084, 0.080):
         cyl_axis((-0.0122, 0.004, z), (0.0122, 0.004, z), 0.0016, "steel", 8, body)       # upper pins
@@ -324,10 +328,60 @@ def seat_mags(gid, g):
                 V[inw, 2] = np.clip(V[inw, 2], zf_w + 0.003, zb_w - 0.003)
                 chunks[k] = (V, N, I)
     print(gid, "mag seated: well half-width %.4f  z %.3f..%.3f  lip y %.3f  width x%.2f" % (hw, zf_w, zb_w, y_wb, sx))
+    return {"sx": sx, "y_wb": y_wb}
+
+
+SHELLS = {"m870": "shell", "spas12": "shell", "ksg": "shell", "aa12": "shell", "m1911": "pistol", "glock18": "pistol",
+          "deagle": "pistol", "usp": "pistol", "mp5": "pistol", "vector": "pistol", "ump45": "pistol", "mp7": "pistol",
+          "p90": "pistol", "m82": "fifty", "python": ""}
+ACTIONS = {"m870": "pump", "spas12": "pump", "ksg": "pump", "l115": "bolt", "python": "none"}
+
+
+def eject_info(gid, g, meta):
+    """Where spent cases leave the gun (model space), which way they fly and how the action cycles."""
+    out = {"shell": SHELLS.get(gid, "rifle"), "action": ACTIONS.get(gid, "auto"), "eject_dir": [1.0, 0.55, 0.3]}
+    if gid == "mp7":
+        out["eject"] = [0.016, 0.012, -0.03]
+        return out
+    if gid in ("p90", "ksg"):
+        out["eject_dir"] = [0.15, -1.0, 0.1]          # bottom ejection
+        out["eject"] = [0.0, -0.05, 0.04] if gid == "p90" else [0.0, -0.065, 0.12]
+        return out
+    if "slide" in g and isinstance(g["slide"], Mesh) and g["slide"].parts:
+        lo, hi = g["slide"].bounds()
+        out["eject"] = [round(float(hi[0]) * 0.4, 4), round(float(hi[1]) - 0.004, 4), round(float(hi[2] - (hi[2] - lo[2]) * 0.42), 4)]
+        out["eject_dir"] = [1.0, 0.8, 0.2]
+        return out
+    if gid == "m870":
+        out["eject"] = [0.0185, 0.004, -0.06]
+        return out
+    Tri = np.concatenate([V[I] for ch in g["body"].parts.values() for V, _, I in ch])
+    mag = g.get("mag_std")
+    if mag is not None and mag.parts:
+        MV = np.concatenate([V for ch in mag.parts.values() for V, _, _ in ch])
+        y_top = MV[:, 1].max(); zb = MV[MV[:, 1] > y_top - 0.004][:, 2].max()
+    else:
+        y_top, zb = -0.03, float(meta.get("grip", [0, 0, 0.05])[2]) - 0.08
+    y, z = y_top + 0.04, zb + 0.004
+    h = _ray_hits(Tri, np.array([0.3, y, z]), np.array([-1.0, 0.0, 0.0]))
+    x = 0.3 - h[0] if len(h) else 0.013
+    out["eject"] = [round(float(x), 4), round(float(y), 4), round(float(z), 4)]
+    return out
 
 
 def finalize(gid, g, meta, out_dir, preview_dir=None):
-    seat_mags(gid, g)
+    import detailer
+    seat = seat_mags(gid, g)
+    nb = detailer.body_detail(gid, g, meta, _ray_hits)
+    wins, profs = detailer.mag_detail(gid, g, seat)
+    meta = dict(meta)
+    if wins:
+        meta["mag_win"] = wins
+    if profs:
+        meta["mag_prof"] = profs
+    print(gid, "detail: %d body features, windows %s" % (nb, {k: len(v) for k, v in wins.items()}))
+    meta.update(eject_info(gid, g, meta))
+    detailer.MAG_PROFILES.clear()
     cyberize(g, meta)
     nodes = []
     meta = dict(meta)

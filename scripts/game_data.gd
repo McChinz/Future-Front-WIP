@@ -1167,7 +1167,7 @@ const DATA = {
     "zoom": 1.35,
     "ads_time": 1.02
    },
-   "desc": "Tiny tube dot, clear sight picture.",
+   "desc": "Tiny tube dot with a round count under the dot.",
    "price": 400
   },
   {
@@ -1189,7 +1189,7 @@ const DATA = {
   },
   {
    "id": "kobra",
-   "name": "Kobra Reflex",
+   "name": "Kobra-H Hologram",
    "slot": "optic",
    "unlock": 5,
    "classes": [
@@ -1203,8 +1203,88 @@ const DATA = {
     "ads_time": 0.97,
     "ads_spread": 1.05
    },
-   "desc": "Open reflex sight: fast to aim, less steady.",
+   "desc": "Frameless hologram pane on one stalk with an ammo readout: fast, less steady.",
    "price": 700
+  },
+  {
+   "id": "glassdot",
+   "name": "Bezel-less Micro Dot",
+   "slot": "optic",
+   "unlock": 9,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun"
+   ],
+   "mods": {
+    "zoom": 1.3,
+    "ads_time": 0.97,
+    "ads_spread": 1.03
+   },
+   "desc": "Just a pane of glass: the clearest view and an ammo readout, a little less steady.",
+   "price": 1050
+  },
+  {
+   "id": "holopane",
+   "name": "Hologram Pane HUD",
+   "slot": "optic",
+   "unlock": 16,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun"
+   ],
+   "mods": {
+    "zoom": 1.4,
+    "ads_time": 1.04,
+    "assist": 1.05
+   },
+   "desc": "Frameless holographic pane with ammo, magazine and status projected on the glass.",
+   "price": 1700
+  },
+  {
+   "id": "projector",
+   "name": "Holo Projector",
+   "slot": "optic",
+   "unlock": 24,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun"
+   ],
+   "mods": {
+    "zoom": 1.25,
+    "ads_time": 0.94,
+    "ads_spread": 1.07
+   },
+   "desc": "No glass at all: two emitters float a reticle and a round count in mid-air.",
+   "price": 2500
+  },
+  {
+   "id": "dataglass",
+   "name": "Data-Glass 2x",
+   "slot": "optic",
+   "unlock": 32,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr"
+   ],
+   "mods": {
+    "zoom": 1.9,
+    "ads_time": 1.07,
+    "assist": 1.08,
+    "sprint_fire": 1.03
+   },
+   "desc": "Wide smart glass with a 2x view and a full ammo readout.",
+   "price": 3250
   },
   {
    "id": "holo",
@@ -1222,7 +1302,7 @@ const DATA = {
     "zoom": 1.45,
     "ads_time": 1.04
    },
-   "desc": "Holographic window, quick target pickup.",
+   "desc": "Holographic window with ammo and status on the glass.",
    "price": 950
   },
   {
@@ -1580,6 +1660,68 @@ const DATA = {
    "price": 3050
   },
   {
+   "id": "slabsup",
+   "name": "Slab Suppressor",
+   "slot": "muzzle",
+   "unlock": 29,
+   "classes": [
+    "ar",
+    "smg",
+    "pistol"
+   ],
+   "mods": {
+    "suppressed": true,
+    "recoil_h": 0.88,
+    "range": 0.94,
+    "ads_time": 1.05
+   },
+   "desc": "Wide, flat can that damps side-to-side wander.",
+   "price": 2950
+  },
+  {
+   "id": "boxsup",
+   "name": "Rectangular Suppressor",
+   "slot": "muzzle",
+   "unlock": 38,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "sniper"
+   ],
+   "mods": {
+    "suppressed": true,
+    "recoil_v": 0.88,
+    "range": 1.02,
+    "ads_time": 1.09,
+    "move": 0.975
+   },
+   "desc": "Flat-sided box can: huge baffle volume, quiet and steady, heavy.",
+   "price": 3800
+  },
+  {
+   "id": "hexsup",
+   "name": "Hex-Core Suppressor",
+   "slot": "muzzle",
+   "unlock": 56,
+   "classes": [
+    "ar",
+    "lmg",
+    "dmr",
+    "sniper"
+   ],
+   "mods": {
+    "suppressed": true,
+    "damage": 1.03,
+    "recoil": 1.03,
+    "ads_time": 1.06,
+    "move": 0.985
+   },
+   "desc": "Hexagonal titanium can tuned for velocity.",
+   "price": 5500
+  },
+  {
    "id": "tripleport",
    "name": "Triple-Port Comp",
    "slot": "muzzle",
@@ -1856,6 +1998,27 @@ const DATA = {
    },
    "desc": "Long integral suppressor: quiet, long reach, very heavy.",
    "price": 4750
+  },
+  {
+   "id": "intsup_box",
+   "name": "Integral Box Can",
+   "slot": "barrel",
+   "unlock": 50,
+   "classes": [
+    "ar",
+    "smg",
+    "dmr"
+   ],
+   "mods": {
+    "suppressed": true,
+    "blocks": "muzzle",
+    "recoil_v": 0.9,
+    "ads_time": 1.1,
+    "move": 0.97,
+    "range": 0.95
+   },
+   "desc": "Rectangular integral suppressor shroud: rock steady, front heavy.",
+   "price": 4950
   },
   {
    "id": "railbarrel",
@@ -2249,6 +2412,37 @@ const DATA = {
    "price": 2200
   },
   {
+   "id": "tapemag",
+   "name": "Tape-Wrapped Mag",
+   "slot": "magazine",
+   "unlock": 15,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "reload": 0.93,
+    "ads_time": 1.01
+   },
+   "desc": "Cloth tape and a pull loop: easier grabs, slightly bulkier.",
+   "price": 1600
+  },
+  {
+   "id": "stipplemag",
+   "name": "Stippled Mag",
+   "slot": "magazine",
+   "unlock": 24,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "reload": 0.9,
+    "recoil_h": 0.98,
+    "move": 0.995
+   },
+   "desc": "Hand-stippled sides for a sure grip on fast reloads.",
+   "price": 2500
+  },
+  {
    "id": "hpmag",
    "name": "Overpressure Mag",
    "slot": "magazine",
@@ -2301,6 +2495,21 @@ const DATA = {
    },
    "desc": "A few extra rounds without the bulk.",
    "price": 3900
+  },
+  {
+   "id": "pulltab",
+   "name": "Pull-Tab Mag",
+   "slot": "magazine",
+   "unlock": 44,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "reload": 0.86,
+    "mag_mult": 0.93
+   },
+   "desc": "Big pull tab on the base plate: fastest pulls, a couple fewer rounds.",
+   "price": 4400
   },
   {
    "id": "smartmag",
@@ -3082,6 +3291,22 @@ const DATA = {
    "price": 400
   },
   {
+   "id": "tapegrip",
+   "name": "Grip-Tape Wrap",
+   "slot": "grip",
+   "unlock": 11,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "recoil": 0.97,
+    "ads_time": 0.99,
+    "sprint_fire": 1.02
+   },
+   "desc": "Skate tape wrapped round the grip: cheap, grippy, a little bulky.",
+   "price": 1250
+  },
+  {
    "id": "ergogrip",
    "name": "Ergo Grip",
    "slot": "grip",
@@ -3113,6 +3338,21 @@ const DATA = {
    "price": 1600
   },
   {
+   "id": "checkgrip",
+   "name": "Checkered Grip",
+   "slot": "grip",
+   "unlock": 20,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "recoil_h": 0.93,
+    "ads_time": 1.01
+   },
+   "desc": "Sharp diamond checkering locks the gun against side wander.",
+   "price": 2100
+  },
+  {
    "id": "stipplegrip",
    "name": "Stippled Battle Grip",
    "slot": "grip",
@@ -3128,6 +3368,22 @@ const DATA = {
    },
    "desc": "Aggressive texture, locked-in hold.",
    "price": 2500
+  },
+  {
+   "id": "honeycomb",
+   "name": "Honeycomb Stipple Grip",
+   "slot": "grip",
+   "unlock": 33,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "recoil_v": 0.95,
+    "hip_spread": 0.97,
+    "ads_time": 1.03
+   },
+   "desc": "Hex-pattern stippling: steadier climb, a touch slower to aim.",
+   "price": 3350
   },
   {
    "id": "vertgrip",

@@ -106,6 +106,13 @@ def build_ak(rpk=False):
             cyl_axis((sx * W, y, z), (sx * (W + 0.0012), y, z), 0.0018, "steel", 8, b)
     box(0, -0.046, -0.028, 0.010, 0.012, 0.010, "steel", 0.001, b)                       # mag release paddle
     box(0, 0.013, 0.080, 0.026, 0.006, 0.012, "steel", 0.001, b)                         # rear trunnion top / dust cover latch
+    box(W + 0.0002, 0.006, -0.045, 0.0008, 0.009, 0.075, "dark", 0.0, b)                 # ejection port (right)
+    bolt = Mesh()                                                                         # bolt carrier: slams back on every shot
+    box(W - 0.0004, 0.006, -0.045, 0.0012, 0.007, 0.07, "steel", 0.0003, bolt)
+    cyl_axis((W, 0.006, -0.088), (W + 0.016, 0.007, -0.088), 0.0032, "steel", 10, bolt)  # charging handle
+    lathe([(-0.093, 0.0052), (-0.083, 0.0052)], "steel", 12, W + 0.016, 0.007, Mesh())
+    cyl_axis((W + 0.013, 0.007, -0.088), (W + 0.022, 0.0075, -0.088), 0.0048, "steel", 12, bolt)
+    g["bolt"] = bolt
     cyl_axis((0.0, -0.016, -0.30 if not rpk else -0.34), (0.0, -0.016, -0.60 if not rpk else -0.69), 0.0028, "steel", 8, b)  # cleaning rod
     box(0, -0.018, -0.56 if not rpk else -0.65, 0.008, 0.008, 0.016, "steel", 0.0008, b)  # bayonet lug
     for k in range(4):
@@ -178,8 +185,11 @@ def build_scarh():
     for sx, nm in [(1, "right"), (-1, "left")]:
         picatinny(-0.33, -0.20, 0.010, sx * 0.0145, "finish", b, nm)
     picatinny(-0.33, -0.19, -0.005, 0, "finish", b, "bottom")
-    box(-0.017, 0.014, -0.06, 0.008, 0.008, 0.020, "steel", 0.001, b)                     # charging handle (left)
-    box(-0.0185, 0.014, -0.06, 0.004, 0.016, 0.010, "polymer", 0.001, b)
+    bolt = Mesh()                                                                          # reciprocating charging handle (left)
+    box(-0.017, 0.014, -0.06, 0.008, 0.008, 0.020, "steel", 0.001, bolt)
+    box(-0.0185, 0.014, -0.06, 0.004, 0.016, 0.010, "polymer", 0.001, bolt)
+    box(-0.0147, 0.014, -0.02, 0.0006, 0.004, 0.11, "dark", 0.0, b)                        # handle slot
+    g["bolt"] = bolt
     box(0.0138, -0.03, 0.06, 0.003, 0.005, 0.016, "steel", 0.0006, b)                      # ambi selector
     box(-0.0138, -0.03, 0.06, 0.003, 0.005, 0.016, "steel", 0.0006, b)
     box(0, -0.008, -0.345, 0.022, 0.026, 0.026, "finish", 0.002, b)                         # gas block
@@ -230,8 +240,10 @@ def build_m14():
     picatinny(-0.42, -0.16, -0.030, 0, "finish", b, "bottom")
     # M14 receiver + op rod
     side_x(b, [(0.07, -0.004), (0.07, 0.016), (-0.09, 0.016), (-0.09, -0.004)], 0.012, "steel", 0.002)
-    cyl_axis((0.017, 0.006, -0.10), (0.017, 0.006, 0.02), 0.004, "steel", 10, b)
-    box(0.020, 0.010, 0.025, 0.010, 0.010, 0.018, "steel", 0.001, b)
+    bolt = Mesh()                                                                          # op rod + handle ride back on each shot
+    cyl_axis((0.017, 0.006, -0.10), (0.017, 0.006, 0.02), 0.004, "steel", 10, bolt)
+    box(0.020, 0.010, 0.025, 0.010, 0.010, 0.018, "steel", 0.001, bolt)
+    g["bolt"] = bolt
     trigger(b, -0.02, -0.050)
     ar_grip(b, 0.005, -0.048)
     generic_stocks(g, 0.07, -0.01)
@@ -258,9 +270,10 @@ def build_l115():
     # action
     lathe([(-0.12, 0.0165), (0.13, 0.0165)], "steel", 24, 0, 0.002, b)
     picatinny(-0.12, 0.12, 0.0175, 0, "steel", b)
-    cyl_axis((0.0, 0.004, 0.09), (0.045, -0.006, 0.09), 0.0035, "steel", 10, b)          # bolt handle
-    lathe([(0.0, 0.0), (0.0001, 0.008), (0.012, 0.008), (0.0121, 0.0)], "steel", 12, 0, 0, Mesh())
-    b.extend(lathe([(0.084, 0.0082), (0.096, 0.0082)], "steel", 12, 0, 0, Mesh()), T_translate(0.046, -0.006, 0.0))
+    bolt = Mesh()                                                                         # bolt handle: cycled after each shot
+    cyl_axis((0.0, 0.004, 0.09), (0.045, -0.006, 0.09), 0.0035, "steel", 10, bolt)
+    bolt.extend(lathe([(0.084, 0.0082), (0.096, 0.0082)], "steel", 12, 0, 0, Mesh()), T_translate(0.046, -0.006, 0.0))
+    g["bolt"] = bolt
     lathe([(0.13, 0.012), (0.17, 0.012), (0.175, 0.006)], "steel", 16, 0, 0.002, b)        # bolt shroud
     # chassis stock (thumbhole)
     P = [(-0.30, -0.012), (-0.30, -0.042), (-0.10, -0.050), (-0.02, -0.050), (0.02, -0.11), (0.05, -0.13), (0.09, -0.12), (0.12, -0.06),
@@ -406,10 +419,12 @@ def build_m870():
     box(0, -0.034, 0.040, 0.020, 0.004, 0.006, "steel", 0.0006, b)                               # cross-bolt safety
     lathe([(-0.56, 0.0125), (-0.16, 0.0125)], "steel", 20, 0, -0.033, b)                       # mag tube
     lathe([(-0.575, 0.013), (-0.56, 0.013)], "steel", 16, 0, -0.033, b)
-    # pump forend (ribbed)
+    # pump forend (ribbed) - racks back and forward after each shot
+    pump = Mesh()
     for i in range(12):
         z = -0.40 + i * 0.016
-        lathe([(z, 0.020), (z + 0.003, 0.0215), (z + 0.013, 0.0215), (z + 0.016, 0.020)], "polymer", 20, 0, -0.03, b)
+        lathe([(z, 0.020), (z + 0.003, 0.0215), (z + 0.013, 0.0215), (z + 0.016, 0.020)], "polymer", 20, 0, -0.03, pump)
+    g["pump"] = pump
     # stock (classic shotgun stock with wrist)
     st = Mesh()
     P = [(0.06, 0.020), (0.38, 0.006), (0.39, -0.004), (0.39, -0.15), (0.37, -0.155), (0.16, -0.07), (0.10, -0.065), (0.06, -0.035)]
@@ -861,9 +876,11 @@ def build_spas12():
         for sx in (-1, 1):
             box(sx * 0.0163, 0.004, -0.17 - k * 0.036, 0.0012, 0.006, 0.014, "dark", 0.0, b)
     lathe([(-0.52, 0.013), (-0.14, 0.013)], "steel", 20, 0, -0.034, b)
+    pump = Mesh()
     for i in range(8):
         z = -0.42 + i * 0.016
-        lathe([(z, 0.020), (z + 0.003, 0.0215), (z + 0.013, 0.0215), (z + 0.016, 0.020)], "polymer", 20, 0, -0.03, b)
+        lathe([(z, 0.020), (z + 0.003, 0.0215), (z + 0.013, 0.0215), (z + 0.016, 0.020)], "polymer", 20, 0, -0.03, pump)
+    g["pump"] = pump
     SG.blade_front(b, -0.52, 0.011, 0.042)                                                              # big blade foresight
     ar_grip(b, 0.03, -0.04)
     trigger(b, 0.0, -0.04, 0.055)
@@ -895,8 +912,10 @@ def build_ksg():
     side_x(b, rounded(P, 0.012, 3), 0.023, "finish", 0.006, 40)
     picatinny(-0.08, 0.24, 0.035, 0, "finish", b)
     for sx in (-1, 1): lathe([(-0.40, 0.011), (-0.08, 0.011)], "steel", 18, sx * 0.011, -0.030, b)        # twin tubes
-    extrude_z(rounded([(-0.028, -0.048), (0.028, -0.048), (0.028, -0.010), (-0.028, -0.010)], 0.012, 3), -0.32, -0.18, "polymer", 0.004, 35, b)
-    cyl_axis((0, -0.048, -0.24), (0, -0.12, -0.245), 0.013, "polymer", 14, b)
+    pump = Mesh()
+    extrude_z(rounded([(-0.028, -0.048), (0.028, -0.048), (0.028, -0.010), (-0.028, -0.010)], 0.012, 3), -0.32, -0.18, "polymer", 0.004, 35, pump)
+    cyl_axis((0, -0.048, -0.24), (0, -0.12, -0.245), 0.013, "polymer", 14, pump)
+    g["pump"] = pump
     ar_grip(b, 0.02, -0.044)
     trigger(b, -0.01, -0.046, 0.05)
     neon(b, -0.0236, -0.023, 0.0, -0.06, 0.24)

@@ -817,7 +817,7 @@ func revive(who, by) -> void:
 		revive_total += 1
 		hud.add_killfeed(str(by.callsign), int(by.team), "REVIVE", b.callsign, b.team, false)
 		if bool(by.is_player):
-			hud.popup("+150  REVIVE", Color(0.5, 1.0, 0.6))
+			hud.xp_popup("+150  REVIVE")
 			stats["revives"] = int(stats.get("revives", 0)) + 1
 	elif who == player and not player.alive:
 		player_down = {}
@@ -1650,7 +1650,7 @@ func _bot_killed(b: Bot, killer, w: Dictionary, head: bool) -> void:
 		kb.kills += 1
 		if b.team == 1 and b.player_dmg >= 25.0:
 			stats["assists"] = int(stats["assists"]) + 1
-			hud.popup("+40  ASSIST", Color(0.8, 0.85, 1.0))
+			hud.xp_popup("+40  ASSIST")
 	hud.add_killfeed(str(killer.callsign), ktm, str(w.get("name", "")), b.callsign + (" (down)" if b.downed_t > 0.0 else ""), b.team, head)
 	_check_end()
 

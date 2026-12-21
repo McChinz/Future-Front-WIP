@@ -172,15 +172,75 @@ def bipod():
 
 
 def kobra():
+    """Kobra-H: frameless hologram pane on a single side stalk (restyled from the framed reflex)."""
     m = Mesh(); h = 0.036
     rail_clamp(m, 0.05)
     box(0, 0.014, 0.008, 0.026, 0.014, 0.065, "finish", 0.002, m)
-    # angled window frame
-    for sx in (-1, 1):
-        side_x(m, [(-0.018, 0.018), (-0.006, 0.018), (-0.006, 0.054), (-0.014, 0.054)], 0.0018, "finish", 0.0006, x0=sx * 0.0145 - 0.0018)
-    box(0, 0.056, -0.010, 0.032, 0.004, 0.012, "finish", 0.001, m)
-    box(0, h, -0.012, 0.027, 0.034, 0.0015, "glass", 0.0, m)
+    box(0, 0.0215, 0.030, 0.014, 0.004, 0.014, "dark", 0.0006, m)                  # emitter window
+    box(0, 0.0236, 0.030, 0.006, 0.0008, 0.004, "neon", 0.0, m)
+    side_x(m, [(-0.018, 0.018), (-0.008, 0.018), (-0.008, 0.050), (-0.014, 0.050)], 0.0016, "finish", 0.0005, x0=-0.0158)  # one stalk
+    box(0, h, -0.012, 0.027, 0.032, 0.0015, "glass", 0.0, m)
+    box(0, h - 0.0163, -0.012, 0.027, 0.0007, 0.0017, "neon", 0.0, m)              # lit lower edge
     cyl_axis((0.017, 0.018, 0.02), (0.022, 0.018, 0.02), 0.005, "steel", 12, m)
+    return m, h
+
+
+def glassdot():
+    """Bezel-less micro dot: a bare pane of glass on a low emitter base."""
+    m = Mesh(); h = 0.031
+    rail_clamp(m, 0.03)
+    box(0, 0.011, 0.004, 0.022, 0.010, 0.032, "finish", 0.0018, m)
+    box(0, 0.018, 0.014, 0.010, 0.007, 0.010, "finish", 0.0015, m)                  # emitter pod
+    box(0, 0.018, 0.0088, 0.005, 0.003, 0.0008, "neon_red", 0.0, m)
+    box(0, 0.0185, -0.008, 0.024, 0.005, 0.0026, "glass", 0.0, m)                   # glass foot
+    box(0, h, -0.008, 0.024, 0.021, 0.0016, "glass", 0.0, m)
+    box(0, h - 0.0108, -0.008, 0.024, 0.0007, 0.0018, "neon", 0.0, m)
+    box(0.0118, 0.013, 0.004, 0.0016, 0.004, 0.010, "rubber", 0.0005, m)           # brightness rocker
+    return m, h
+
+
+def holopane():
+    """Hologram pane HUD: slim housing, one big frameless pane, readouts projected on the glass."""
+    m = Mesh(); h = 0.038
+    rail_clamp(m, 0.05)
+    box(0, 0.014, 0.012, 0.028, 0.018, 0.064, "finish", 0.0025, m)
+    for sx in (-1, 1):
+        box(sx * 0.01405, 0.016, 0.012, 0.0006, 0.002, 0.05, "neon", 0.0, m)
+    box(0, 0.0245, 0.032, 0.014, 0.004, 0.014, "dark", 0.0008, m)                   # projector window
+    box(0, 0.0268, 0.032, 0.008, 0.0007, 0.006, "neon", 0.0, m)
+    box(0, 0.0178, -0.022, 0.034, 0.010, 0.002, "glass", 0.0, m)                    # glass fin
+    box(0, h, -0.022, 0.034, 0.032, 0.0018, "glass", 0.0, m)
+    box(0, h - 0.0163, -0.022, 0.034, 0.0007, 0.002, "neon", 0.0, m)
+    for sx in (-1, 1):
+        box(sx * 0.0142, 0.024, 0.040, 0.003, 0.004, 0.008, "rubber", 0.0008, m)
+    return m, h
+
+
+def projector():
+    """Holo projector: no glass at all - two emitter prongs throw a floating reticle between them."""
+    m = Mesh(); h = 0.036
+    rail_clamp(m, 0.045)
+    box(0, 0.013, 0.008, 0.026, 0.014, 0.050, "finish", 0.0022, m)
+    for sx in (-1, 1):
+        side_x(m, [(-0.020, 0.018), (-0.008, 0.018), (-0.010, 0.050), (-0.018, 0.052)], 0.0016, "finish", 0.0005, x0=sx * 0.0145 - 0.0008)
+        box(sx * 0.0125, 0.036, -0.014, 0.0007, 0.024, 0.004, "neon", 0.0, m)       # emitter strips facing in
+    box(0, 0.024, 0.022, 0.012, 0.008, 0.012, "dark", 0.001, m)
+    box(0, 0.0283, 0.022, 0.006, 0.0007, 0.006, "neon", 0.0, m)
+    return m, h
+
+
+def dataglass():
+    """Data-glass 2x: wide smart pane with a thin top bar - ammo, mag and status on the glass."""
+    m = Mesh(); h = 0.040
+    rail_clamp(m, 0.06)
+    box(0, 0.015, 0.006, 0.030, 0.020, 0.070, "finish", 0.0025, m)
+    box(0, 0.0262, 0.024, 0.022, 0.003, 0.03, "dark", 0.0006, m)
+    for sx in (-1, 1):
+        cyl_axis((sx * 0.0195, 0.024, -0.024), (sx * 0.0195, h + 0.0135, -0.024), 0.0011, "steel", 8, m)
+    box(0, h, -0.024, 0.040, 0.028, 0.002, "glass", 0.0, m)
+    box(0, h + 0.0148, -0.024, 0.042, 0.0028, 0.0042, "finish", 0.0008, m)
+    box(0, h + 0.0131, -0.024, 0.038, 0.0006, 0.0022, "neon", 0.0, m)
+    box(0, 0.023, -0.024, 0.040, 0.004, 0.003, "finish", 0.0008, m)
     return m, h
 
 
@@ -315,7 +375,8 @@ def plight():
 
 def build_all():
     out = {}; optics = {}
-    for name, fn in [("reddot", reddot), ("holo", holo), ("acog", acog), ("rmr", rmr), ("kobra", kobra), ("mro", mro), ("prism", prism), ("lpvo", lpvo)]:
+    for name, fn in [("reddot", reddot), ("holo", holo), ("acog", acog), ("rmr", rmr), ("kobra", kobra), ("mro", mro), ("prism", prism), ("lpvo", lpvo),
+                     ("glassdot", glassdot), ("holopane", holopane), ("projector", projector), ("dataglass", dataglass)]:
         mm, h = fn(); out[name] = mm; optics[name] = h
     mm, h = scope(0.30, 0.025, 0.045, "scope4"); out["scope4"] = mm; optics["scope4"] = h
     mm, h = scope(0.36, 0.031, 0.052, "scope8"); out["scope8"] = mm; optics["scope8"] = h

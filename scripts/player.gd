@@ -75,6 +75,11 @@ var wallrun_t: float = 0.0
 var wall_cd: float = 0.0
 var roll: float = 0.0
 var slide_kick: float = 0.0
+var cycle_t: float = 99.0          # time since the last shot, drives bolt / pump / bolt-action animation
+var cycle_dur: float = 0.08
+var cycle_ejected := true
+var shells: Array = []             # pooled spent cases {node, vel, spin, t}
+var shell_i := 0
 var vm_off: Vector3 = Vector3.ZERO
 var vm_rot: Vector3 = Vector3.ZERO
 var jet_snd_t: float = 0.0
@@ -759,6 +764,9 @@ func _fire(st: Dictionary) -> void:
 	vm_kick = minf(vm_kick + 0.03 + rec * 0.012, 0.12)
 	flash_t = 0.045
 	slide_kick = 1.0
+	cycle_t = 0.0
+	cycle_dur = clampf(60.0 / maxf(float(st["rpm"]), 1.0) * 0.85, 0.045, 0.1)
+	cycle_ejected = false
 	last_fired = float(match_ref.elapsed)
 	suppressed = bool(st["suppressed"])
 	var snd: String = "suppressed" if suppressed else str(st["sound"])
@@ -773,6 +781,100 @@ func _spread_dir(deg: float) -> Vector3:
 	return (f + (b.x * cos(a) + b.y * sin(a)) * m).normalized()
 
 
+## Bolt carriers / charging handles slam back on each shot, pumps rack, bolt-actions get worked,
+## and the spent case flies out of the port at the right moment.
+func _cycle_action(dt: float, meta: Dictionary) -> void:
+	cycle_t += dt
+	var action := str(meta.get("action", "auto"))
+	var bolt = meta.get("bolt", null)
+	var pump = meta.get("pump", null)
+	var eject_at := 0.012
+	if action == "auto":
+		if bolt != null:
+			var u := clampf(cycle_t / cycle_dur, 0.0, 1.0)
+			(bolt as Node3D).position = (meta["bolt_rest"] as Vector3) + Vector3(0, 0, sin(u * PI) * float(meta["bolt_travel"]))
+	elif action == "pump":
+		eject_at = 0.26
+		if pump != null:
+			var u2 := clampf((cycle_t - 0.12) / 0.34, 0.0, 1.0)
+			(pump as Node3D).position = (meta["pump_rest"] as Vector3) + Vector3(0, 0, sin(u2 * PI) * 0.06)
+	elif action == "bolt":
+		eject_at = 0.42
+		if bolt != null:
+			var u3 := clampf((cycle_t - 0.2) / 0.5, 0.0, 1.0)
+			var lift := clampf(u3 * 5.0, 0.0, 1.0) * clampf((1.0 - u3) * 5.0, 0.0, 1.0)
+			(bolt as Node3D).position = (meta["bolt_rest"] as Vector3) + Vector3(0, lift * 0.006, sin(u3 * PI) * float(meta["bolt_travel"]))
+	else:
+		cycle_ejected = true        # revolver: cases stay in the cylinder
+	if not cycle_ejected and cycle_t >= eject_at:
+		cycle_ejected = true
+		_eject_shell(meta)
+	_update_shells(dt)
+
+
+func _eject_shell(meta: Dictionary) -> void:
+	var port = meta.get("eject", null)
+	var kind := str(meta.get("shell", "rifle"))
+	if port == null or kind == "" or not (port as Node3D).is_inside_tree():
+		return
+	if shells.is_empty():
+		var defs := {"rifle": [0.0042, 0.044, Color(0.85, 0.66, 0.3)], "pistol": [0.0046, 0.021, Color(0.86, 0.68, 0.32)],
+			"shell": [0.0105, 0.066, Color(0.75, 0.1, 0.08)], "fifty": [0.0075, 0.1, Color(0.84, 0.64, 0.28)]}
+		for i: int in 14:
+			var mi := MeshInstance3D.new()
+			mi.top_level = true
+			mi.visible = false
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.layers = 2
+			add_child(mi)
+			shells.append({"node": mi, "vel": Vector3.ZERO, "spin": Vector3.ZERO, "t": 9.0, "kind": ""})
+		set_meta("shell_defs", defs)
+	var defs2: Dictionary = get_meta("shell_defs")
+	var d: Array = defs2.get(kind, defs2["rifle"])
+	var e: Dictionary = shells[shell_i]
+	shell_i = (shell_i + 1) % shells.size()
+	var mi2: MeshInstance3D = e["node"]
+	if str(e["kind"]) != kind:
+		var cm := CylinderMesh.new()
+		cm.top_radius = float(d[0]) * 0.92
+		cm.bottom_radius = float(d[0])
+		cm.height = float(d[1])
+		cm.radial_segments = 10
+		cm.rings = 1
+		mi2.mesh = cm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = d[2]
+		m.metallic = 0.85 if kind != "shell" else 0.1
+		m.roughness = 0.3 if kind != "shell" else 0.6
+		mi2.material_override = m
+		e["kind"] = kind
+	var pn := port as Node3D
+	var gb := pn.global_transform.basis.orthonormalized()
+	var dir := (gb * (meta["eject_dir"] as Vector3)).normalized()
+	mi2.global_transform = Transform3D(gb * Basis(Vector3(1, 0, 0), PI * 0.5), pn.global_position)
+	mi2.visible = true
+	e["vel"] = dir * randf_range(2.2, 3.1) + velocity * 0.9
+	e["spin"] = Vector3(randf_range(-25, 25), randf_range(-30, 30), randf_range(-20, 20))
+	e["t"] = 0.0
+
+
+func _update_shells(dt: float) -> void:
+	for e: Dictionary in shells:
+		if float(e["t"]) > 1.1:
+			continue
+		e["t"] = float(e["t"]) + dt
+		var mi: MeshInstance3D = e["node"]
+		if float(e["t"]) > 1.1:
+			mi.visible = false
+			continue
+		e["vel"] = (e["vel"] as Vector3) + Vector3(0, -9.8, 0) * dt
+		var xf := mi.global_transform
+		var sp: Vector3 = e["spin"]
+		xf.basis = xf.basis.rotated(Vector3.RIGHT, sp.x * dt).rotated(Vector3.UP, sp.y * dt).rotated(Vector3.FORWARD, sp.z * dt)
+		xf.origin += (e["vel"] as Vector3) * dt
+		mi.global_transform = xf
+
+
 func _viewmodel(dt: float, st: Dictionary) -> void:
 	var meta: Dictionary = gun_meta[cur]
 	var hip := PISTOL_HIP if str(st["cls"]) == "pistol" else HIP_POS
@@ -783,6 +885,7 @@ func _viewmodel(dt: float, st: Dictionary) -> void:
 	if sl != null:
 		slide_kick = move_toward(slide_kick, 0.0, dt * 12.0)
 		(sl as Node3D).position.z = slide_kick * 0.03
+	_cycle_action(dt, meta)
 	var bob_amt := (0.012 if not sprinting else 0.03) * (1.0 - ads_amt)
 	if moving:
 		p.x += sin(bob_t) * bob_amt
@@ -871,6 +974,9 @@ func sight_error() -> Vector2:
 
 
 func _update_counter() -> void:
+	var mag0 := int(weapons_st[cur]["mag"])
+	GunModel.update_mag_rounds(gun_meta[cur].get("mag_rounds", {}), float(ammo[cur]) / float(maxi(mag0, 1)))
+	GunModel.update_readouts(gun_meta[cur].get("readouts", []), int(ammo[cur]), mag0, reload_t > 0.0, emp_amt())
 	var c = gun_meta[cur].get("counter", null)
 	if c == null:
 		return

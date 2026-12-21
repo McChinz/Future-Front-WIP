@@ -6,8 +6,11 @@ const BARREL_KEYS := {"stockbarrel": "std", "longbarrel": "long", "shortbarrel":
 	"fluted": "fluted", "matchbarrel": "match", "intsup": "std", "intsup_cqb": "short", "intsup_dmr": "long",
 	"polygonal": "fluted", "railbarrel": "heavy"}
 # integral suppressor barrels: [length behind the muzzle, length past it, radius]
-const INTEGRAL := {"intsup": [0.17, 0.06, 0.021], "intsup_cqb": [0.1, 0.075, 0.025], "intsup_dmr": [0.25, 0.085, 0.0195]}
-const MAG_KEYS := {"stdmag": "mag_std", "lightmag": "mag_std", "extmag": "mag_ext", "fastmag": "mag_fast", "drum": "mag_drum", "quad": "mag_quad",
+const INTEGRAL := {"intsup": [0.17, 0.06, 0.021], "intsup_cqb": [0.1, 0.075, 0.025], "intsup_dmr": [0.25, 0.085, 0.0195],
+	"intsup_box": [0.16, 0.07, 0.023]}
+# procedural suppressor shapes: [length, half-width, half-height, sides (0 = box)]
+const SHAPED_CANS := {"boxsup": [0.17, 0.021, 0.021, 0], "slabsup": [0.13, 0.026, 0.0135, 0], "hexsup": [0.16, 0.02, 0.02, 6]}
+const MAG_KEYS := {"stdmag": "mag_std", "lightmag": "mag_std", "tapemag": "mag_std", "stipplemag": "mag_std", "pulltab": "mag_std", "extmag": "mag_ext", "fastmag": "mag_fast", "drum": "mag_drum", "quad": "mag_quad",
 	"hpmag": "mag_std", "slimext": "mag_ext", "smartmag": "mag_ext"}
 const STOCK_KEYS := {"stdstock": "stock_std", "lightstock": "stock_light", "heavystock": "stock_heavy", "precision": "stock_heavy",
 	"tactical": "stock_std", "nostock": "", "foldstock": "stock_light", "mmstock": "stock_heavy", "buffertube": ""}
@@ -29,12 +32,15 @@ static var _reticle_tex: Dictionary = {}
 # dot-sight reticles: [style, z offset from the optic mount (inside the front glass)]
 const RETICLES := {"reddot": ["dot", -0.012, Color(1.0, 0.15, 0.55)], "rmr": ["tri", -0.011, Color(0.2, 1.0, 0.6)],
 	"mro": ["circledot", -0.024, Color(1.0, 0.65, 0.1)], "holo": ["holo", -0.028, Color(0.25, 0.9, 1.0)],
-	"kobra": ["kobra", -0.012, Color(0.5, 1.0, 0.2)]}
+	"kobra": ["kobra", -0.012, Color(0.5, 1.0, 0.2)], "glassdot": ["dot", -0.0085, Color(1.0, 0.2, 0.3)],
+	"holopane": ["holo", -0.0205, Color(0.3, 1.0, 0.85)], "projector": ["circledot", -0.014, Color(1.0, 0.3, 0.9)],
+	"dataglass": ["chevron", -0.0225, Color(1.0, 0.7, 0.2)]}
 const SCOPE_STYLE := {"acog": 1, "lpvo": 2, "scope4": 0, "scope8": 3, "scope12": 4, "prism": 5}
 const EYEPIECE_R := {"acog": 0.0115, "prism": 0.0118, "lpvo": 0.0160, "scope4": 0.0160, "scope8": 0.0160, "scope12": 0.0160}
 const DEFAULT_DEV_LEN := {"m4": 0.055, "scarh": 0.055, "m14": 0.055, "ak74": 0.085, "rpk": 0.085, "l115": 0.075, "mp5": 0.025}
 const OPTIC_REAR := {"reddot": 0.022, "holo": 0.05, "acog": 0.078, "scope4": 0.137, "scope8": 0.164, "rmr": 0.02,
-	"kobra": 0.04, "mro": 0.024, "prism": 0.042, "lpvo": 0.122, "scope12": 0.19}
+	"kobra": 0.04, "mro": 0.024, "prism": 0.042, "lpvo": 0.122, "scope12": 0.19,
+	"glassdot": 0.02, "holopane": 0.046, "projector": 0.034, "dataglass": 0.042}
 
 # viewmodel/world guns are built a little chunkier than real life so they read well on a handheld
 # screen (depth kept the same so length and ADS eye relief don't change)
@@ -44,7 +50,11 @@ const APERTURE := {"reddot": [0, 0.022, Vector2(0.0104, 0.0104), -0.030, Vector2
 	"mro": [0, 0.024, Vector2(0.0146, 0.0146), -0.034, Vector2(0.0168, 0.0168)],
 	"holo": [1, 0.010, Vector2(0.0128, 0.0142), -0.034, Vector2(0.0128, 0.0142)],
 	"rmr": [1, -0.004, Vector2(0.0092, 0.0082), -0.016, Vector2(0.0092, 0.0082)],
-	"kobra": [1, -0.006, Vector2(0.0132, 0.0165), -0.018, Vector2(0.0132, 0.0165)]}
+	"kobra": [1, -0.006, Vector2(0.0132, 0.0165), -0.018, Vector2(0.0132, 0.0165)],
+	"glassdot": [1, -0.007, Vector2(0.0118, 0.0102), -0.009, Vector2(0.0118, 0.0102)],
+	"holopane": [1, -0.020, Vector2(0.0168, 0.0158), -0.023, Vector2(0.0168, 0.0158)],
+	"projector": [1, -0.010, Vector2(0.0118, 0.0165), -0.018, Vector2(0.0118, 0.0165)],
+	"dataglass": [1, -0.022, Vector2(0.0198, 0.0138), -0.025, Vector2(0.0198, 0.0138)]}
 const RETICLE_SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_test_disabled, cull_disabled;
@@ -254,6 +264,8 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 	var integral: Array = INTEGRAL.get(bar_id, [])
 	var muz := str(atts.get("muzzle", "nomuzzle")) if integral.is_empty() else "nomuzzle"
 	var slide: Node3D = null
+	var bolt_n: Node3D = null
+	var pump_n: Node3D = null
 	for c in model.get_children():
 		var n := str(c.name)
 		var vis := true
@@ -273,6 +285,10 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 			vis = false
 		elif n == "slide":
 			slide = c as Node3D
+		elif n == "bolt":
+			bolt_n = c as Node3D
+		elif n == "pump":
+			pump_n = c as Node3D
 		if c is Node3D:
 			(c as Node3D).visible = vis
 	var mz_dict: Dictionary = gm.get("muzzle_z", {})
@@ -289,12 +305,14 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 		var mname := muz
 		if muz == "suppressor" and pistol:
 			mname = "suppressor_pistol"
-		var md := _attachment(mname)
+		var md := _attachment(mname) if not SHAPED_CANS.has(muz) else _shaped_can(muz, pistol)
 		if md != null:
 			md.position = Vector3(0, 0, mz)
 			md.set_meta("slot", "muzzle")
 			body.add_child(md)
 			flash_z = mz - float(MUZZLE_LEN.get(str(MODEL_ALIAS.get(mname, mname)), 0.05))
+			if SHAPED_CANS.has(muz):
+				flash_z = mz - float((SHAPED_CANS[muz] as Array)[0])
 			if muz == "plasmabrake" or muz == "monocore" or muz == "tripleport":
 				var gc := {"plasmabrake": Color(1.0, 0.45, 0.1), "monocore": Color(0.3, 0.9, 1.0), "tripleport": Color(1.0, 0.2, 0.6)}
 				var ring := MeshInstance3D.new()
@@ -386,6 +404,13 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 				mi.set_surface_override_material(i, neon_material())
 			elif SURFACE.has(mat.resource_name):
 				mi.set_surface_override_material(i, surface_material(mat.resource_name))
+	var mag_rounds := _mag_rounds(model, mag_key, gm)
+	_mag_dress(model, mag_key, gm, str(atts.get("magazine", "stdmag")))
+	var eject := Node3D.new()           # where spent cases leave the gun
+	eject.name = "eject_port"
+	eject.position = _vec(gm.get("eject", [0.013, 0.01, -0.03]))
+	(slide if slide != null and pistol else body).add_child(eject)
+	var readouts := _readouts(optic_model, gm, body, slide if pistol else null)
 	var muzzle := Node3D.new()
 	muzzle.position = Vector3(0, 0, flash_z)
 	root.add_child(muzzle)
@@ -441,7 +466,252 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 		for l3: Label3D in counter.find_children("*", "Label3D", true, false):
 			l3.layers = 2
 	return {"node": root, "sight_h": sight_h * BULK.y, "muzzle": muzzle, "slide": slide, "ads_z": -cheek, "optic": optic_model,
-		"eyepiece": eyepiece, "sight_a": sight_a * BULK, "sight_b": sight_b * BULK, "eye_z": cheek, "counter": counter, "reticle": reticle_node}
+		"eyepiece": eyepiece, "sight_a": sight_a * BULK, "sight_b": sight_b * BULK, "eye_z": cheek, "counter": counter, "reticle": reticle_node,
+		"mag_rounds": mag_rounds, "bolt": bolt_n, "bolt_rest": bolt_n.position if bolt_n != null else Vector3.ZERO,
+		"pump": pump_n, "pump_rest": pump_n.position if pump_n != null else Vector3.ZERO, "eject": eject,
+		"eject_dir": _vec(gm.get("eject_dir", [1.0, 0.55, 0.3])), "shell": str(gm.get("shell", "rifle")),
+		"action": str(gm.get("action", "auto")), "bolt_travel": float(BOLT_TRAVEL.get(gid, 0.045)), "readouts": readouts}
+
+
+const BOLT_TRAVEL := {"ak74": 0.075, "rpk": 0.075, "svd": 0.07, "scarh": 0.06, "m14": 0.06, "m4": 0.035, "mcx": 0.035, "l115": 0.075}
+
+# glass readouts projected on sights: [kind, x, y below/above the sight line, z relative to the mount, font size]
+const READOUTS := {
+	"reddot": [["ammo", 0.0, -0.0068, -0.012, 26]],
+	"holo": [["ammo", -0.0085, -0.0095, -0.028, 30], ["cap", 0.0085, -0.0095, -0.028, 22], ["state", 0.0, 0.0105, -0.028, 18]],
+	"kobra": [["ammo", 0.0085, -0.011, -0.012, 26]],
+	"glassdot": [["ammo", 0.0, -0.0075, -0.0085, 24]],
+	"holopane": [["ammo", -0.011, -0.0115, -0.0212, 32], ["cap", 0.0105, -0.0115, -0.0212, 22], ["state", 0.0, 0.0125, -0.0212, 18], ["bar", 0.0, -0.0145, -0.0212, 14]],
+	"projector": [["ammo", 0.0, 0.0115, -0.014, 30], ["bar", 0.0, -0.0115, -0.014, 14]],
+	"dataglass": [["ammo", -0.0145, -0.0095, -0.0228, 34], ["cap", -0.0145, -0.0123, -0.0228, 18], ["state", 0.0135, 0.0098, -0.0228, 18],
+		["bar", 0.0, -0.0118, -0.0228, 14], ["zoom", 0.0135, -0.0098, -0.0228, 18]],
+}
+
+
+static func _readouts(optic: String, gm: Dictionary, body: Node3D, slide) -> Array:
+	if not READOUTS.has(optic):
+		return []
+	var mo := _vec(gm.get("mount_optic", [0, 0.04, 0]))
+	var sh := mo.y + float(meta().get("optics", {}).get(optic, 0.04))
+	var out: Array = []
+	for r: Array in READOUTS[optic]:
+		var l := Label3D.new()
+		l.text = "30"
+		l.font_size = int(r[4])
+		l.pixel_size = 0.000075
+		l.outline_size = 0
+		l.shaded = false
+		l.double_sided = true
+		l.render_priority = 31
+		l.modulate = Color(0.45, 1.0, 1.0, 0.92)
+		l.position = Vector3(mo.x + float(r[1]), sh + float(r[2]), mo.z + float(r[3]) + 0.0012)
+		l.set_meta("kind", str(r[0]))
+		(slide if slide != null else body).add_child(l)
+		out.append(l)
+	return out
+
+
+## Live text on sight glass: rounds, capacity, status and a little bar.
+static func update_readouts(ls: Array, n: int, mag: int, reloading: bool, glitch: float) -> void:
+	if ls.is_empty():
+		return
+	var frac := float(n) / float(maxi(mag, 1))
+	var low := frac <= 0.25
+	var col := Color(1.0, 0.35, 0.4, 0.95) if low else Color(0.45, 1.0, 1.0, 0.92)
+	var flick := 1.0 if glitch < 0.05 or randf() > glitch * 0.6 else 0.0
+	for l: Label3D in ls:
+		if not is_instance_valid(l):
+			continue
+		var k := str(l.get_meta("kind"))
+		var t := ""
+		match k:
+			"ammo":
+				t = "--" if reloading else "%02d" % n
+			"cap":
+				t = "/%d" % mag
+			"state":
+				t = "RELOAD" if reloading else ("LOW" if low else "SYNC")
+			"bar":
+				var segs := 10
+				var on := int(ceil(frac * segs))
+				t = "|".repeat(on) + ".".repeat(segs - on)
+			"zoom":
+				t = "2.0x"
+		if l.text != t:
+			l.text = t
+		l.modulate = Color(col.r, col.g, col.b, col.a * flick)
+
+
+static var _patterns: Dictionary = {}
+
+
+## Tactile surface: a generated normal map (stipple dots, honeycomb, diamond checkering, cloth tape), triplanar.
+static func pattern_mat(kind: String, col: Color) -> StandardMaterial3D:
+	var key := kind + col.to_html()
+	if _patterns.has(key):
+		return _patterns[key]
+	var tk := "tex_" + kind
+	if not _patterns.has(tk):
+		var n := 96
+		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7
+		var hts := PackedFloat32Array()
+		hts.resize(n * n)
+		match kind:
+			"stipple":
+				for k: int in 260:
+					var c := Vector2(rng.randf() * n, rng.randf() * n)
+					var r := rng.randf_range(1.5, 3.2)
+					for y: int in range(int(c.y - r - 1), int(c.y + r + 2)):
+						for x: int in range(int(c.x - r - 1), int(c.x + r + 2)):
+							var d := Vector2(x, y).distance_to(c)
+							if d < r:
+								var idx := posmod(y, n) * n + posmod(x, n)
+								hts[idx] = maxf(hts[idx], 1.0 - d / r)
+			"honeycomb":
+				for y: int in n:
+					for x: int in n:
+						var p := Vector2(x, y) / 12.0
+						var q := Vector2(p.x * 1.1547, p.y + p.x * 0.57735)
+						var f := Vector2(fposmod(q.x, 1.0), fposmod(q.y, 1.0)) - Vector2(0.5, 0.5)
+						hts[y * n + x] = clampf(1.0 - (absf(f.x) + absf(f.y)) * 1.6, 0.0, 1.0)
+			"checker":
+				for y: int in n:
+					for x: int in n:
+						var u := fposmod((x + y) / 12.0, 1.0) - 0.5
+						var v := fposmod((x - y) / 12.0, 1.0) - 0.5
+						hts[y * n + x] = 1.0 - maxf(absf(u), absf(v)) * 2.0
+			_:   # tape / cloth weave
+				for y: int in n:
+					for x: int in n:
+						hts[y * n + x] = 0.5 + 0.25 * sin(x * 1.1) * sin(y * 0.35) + 0.25 * sin(y * 1.1 + 1.3) * sin(x * 0.35) + rng.randf() * 0.15
+		for y: int in n:
+			for x: int in n:
+				var h := hts[y * n + x]
+				img.set_pixel(x, y, Color(h, h, h))
+		img.bump_map_to_normal_map(5.0 if kind != "tape" else 2.0)
+		img.generate_mipmaps()
+		_patterns[tk] = ImageTexture.create_from_image(img)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = 0.9
+	m.normal_enabled = true
+	m.normal_texture = _patterns[tk]
+	m.normal_scale = 1.2
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3.ONE * (55.0 if kind != "tape" else 90.0)
+	_patterns[key] = m
+	return m
+
+
+## Tape wraps, stippling and pull tabs on the fitted magazine.
+static func _mag_dress(model: Node3D, mag_key: String, gm: Dictionary, att: String) -> void:
+	if att != "tapemag" and att != "stipplemag" and att != "pulltab":
+		return
+	var mag := model.find_child(mag_key, false, false) as MeshInstance3D
+	if mag == null:
+		return
+	var prof: Array = (gm.get("mag_prof", {}) as Dictionary).get(mag_key, [])
+	if att == "stipplemag":
+		var sm := pattern_mat("stipple", Color(0.12, 0.12, 0.125))
+		if mag.mesh != null:
+			for i: int in mag.mesh.get_surface_count():
+				var mt := mag.mesh.surface_get_material(i)
+				if mt != null and (mt.resource_name == "polymer" or mt.resource_name == "plum" or mt.resource_name == "steel"):
+					mag.set_surface_override_material(i, sm)
+		return
+	if prof.size() < 3:
+		return
+	var inv := mag.transform.affine_inverse()
+	if att == "tapemag":
+		var tape := pattern_mat("tape", Color(0.35, 0.33, 0.22))
+		for idx: int in [1, prof.size() - 3]:
+			var r: Array = prof[idx]
+			var zc := (float(r[1]) + float(r[2])) * 0.5
+			var band := _bx_mi(Vector3(float(r[3]) * 2.0 + 0.0022, 0.014, float(r[2]) - float(r[1]) + 0.0022), tape, inv * Vector3(0, float(r[0]), zc))
+			mag.add_child(band)
+		var last: Array = prof[prof.size() - 1]
+		mag.add_child(_bx_mi(Vector3(0.006, 0.022, 0.003), tape, inv * Vector3(0, float(last[0]) - 0.012, float(last[1]) - 0.002), Vector3(0.3, 0, 0)))   # pull loop
+	else:   # pull tab
+		var lastp: Array = prof[prof.size() - 1]
+		var red := Game.flat_mat(Color(0.75, 0.12, 0.1), 0.8)
+		mag.add_child(_bx_mi(Vector3(0.014, 0.003, 0.026), red, inv * Vector3(0, float(lastp[0]) - 0.011, (float(lastp[1]) + float(lastp[2])) * 0.5)))
+		mag.add_child(_bx_mi(Vector3(0.012, 0.016, 0.004), red, inv * Vector3(0, float(lastp[0]) - 0.019, float(lastp[2]) + 0.006), Vector3(-0.4, 0, 0)))
+
+
+## Non-round suppressors: a big box can, a flat slab and a hexagonal core.
+static func _shaped_can(kind: String, pistol: bool) -> Node3D:
+	var d: Array = SHAPED_CANS[kind]
+	var ln := float(d[0]) * (0.75 if pistol else 1.0)
+	var hw := float(d[1])
+	var hh := float(d[2])
+	var n := Node3D.new()
+	n.name = "can_" + kind
+	var steel := surface_material("steel")
+	var dark := Game.flat_mat(Color(0.03, 0.03, 0.035))
+	if int(d[3]) == 6:
+		n.add_child(_cyl_mi(hw, ln, steel, Vector3(0, 0, -ln * 0.5), Vector3(PI * 0.5, 0, 0), 6))
+		n.add_child(_cyl_mi(hw * 1.06, 0.012, surface_material("polymer"), Vector3(0, 0, -0.006), Vector3(PI * 0.5, 0, 0), 6))
+		for k: int in 4:
+			n.add_child(_cyl_mi(hw * 1.012, 0.003, Game.glow_mat(Color(1.0, 0.55, 0.15), 1.6), Vector3(0, 0, -0.025 - k * (ln - 0.04) / 4.0), Vector3(PI * 0.5, 0, 0), 6))
+	else:
+		n.add_child(_bx_mi(Vector3(hw * 2.0, hh * 2.0, ln), steel, Vector3(0, 0, -ln * 0.5)))
+		n.add_child(_bx_mi(Vector3(hw * 2.08, hh * 2.08, 0.012), surface_material("polymer"), Vector3(0, 0, -0.006)))
+		for k2: int in 7:
+			for sd: float in [-1.0, 1.0]:
+				n.add_child(_bx_mi(Vector3(0.0008, hh * 1.3, 0.007), dark, Vector3(sd * hw * 1.004, 0, -0.022 - k2 * (ln - 0.035) / 7.0)))
+		n.add_child(_bx_mi(Vector3(hw * 1.4, 0.0014, ln * 0.82), Game.glow_mat(Color(0.3, 0.95, 1.0), 1.5), Vector3(0, hh * 1.002, -ln * 0.5)))
+	n.add_child(_cyl_mi(minf(hw, hh) * 0.35, 0.002, dark, Vector3(0, 0, -ln - 0.0005), Vector3(PI * 0.5, 0, 0), 12))
+	return n
+
+
+## Brass rounds behind the magazine's view windows (both sides) plus the follower; see update_mag_rounds().
+static func _mag_rounds(model: Node3D, mag_key: String, gm: Dictionary) -> Dictionary:
+	var wins: Array = (gm.get("mag_win", {}) as Dictionary).get(mag_key, [])
+	var mag := model.find_child(mag_key, false, false) as Node3D
+	if wins.is_empty() or mag == null:
+		return {}
+	var holder := Node3D.new()
+	holder.name = "rounds"
+	mag.add_child(holder)
+	var inv := mag.transform.affine_inverse()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.0007, 0.0049, 0.0049)
+	var brass := StandardMaterial3D.new()
+	brass.albedo_color = Color(0.86, 0.66, 0.3)
+	brass.metallic = 0.9
+	brass.roughness = 0.28
+	var fol := Game.glow_mat(Color(1.0, 0.45, 0.1), 0.6)
+	var levels: Array = []
+	for w: Array in wins:
+		var pair: Array = []
+		for sd: float in [1.0, -1.0]:
+			var mi := MeshInstance3D.new()
+			mi.mesh = bm
+			mi.material_override = brass
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.position = inv * Vector3(float(w[0]) * sd, float(w[1]), float(w[2]))
+			holder.add_child(mi)
+			pair.append(mi)
+		levels.append(pair)
+	return {"levels": levels, "brass": brass, "follower": fol, "shown": -1}
+
+
+## frac = rounds left / capacity. Rounds stack from the top; empty windows show the follower then darkness.
+static func update_mag_rounds(d: Dictionary, frac: float) -> void:
+	if d.is_empty():
+		return
+	var levels: Array = d["levels"]
+	var n := levels.size()
+	var show := int(ceil(clampf(frac, 0.0, 1.0) * n))
+	if show == int(d["shown"]):
+		return
+	d["shown"] = show
+	for i: int in n:
+		for mi: MeshInstance3D in levels[i]:
+			mi.visible = i <= show
+			mi.material_override = d["brass"] if i < show else d["follower"]
 
 
 const HOLO_SHADER := """
@@ -692,6 +962,14 @@ static func _integral_shroud(kind: String, dims: Array) -> Node3D:
 	var ln := back + fwd
 	var zc := (back - fwd) * 0.5
 	var Z := Vector3(PI * 0.5, 0, 0)
+	if kind == "intsup_box":
+		n.add_child(_bx_mi(Vector3(r * 2.0, r * 1.7, ln), surface_material("steel"), Vector3(0, 0, zc)))
+		for k: int in 6:
+			for sd: float in [-1.0, 1.0]:
+				n.add_child(_bx_mi(Vector3(0.0008, r * 1.2, 0.008), Game.flat_mat(Color(0.03, 0.03, 0.035)), Vector3(sd * r * 1.005, 0, back - 0.03 - k * (ln - 0.05) / 6.0)))
+		n.add_child(_bx_mi(Vector3(r * 2.05, r * 1.75, 0.006), surface_material("polymer"), Vector3(0, 0, back - 0.004)))
+		n.add_child(_bx_mi(Vector3(r * 1.4, 0.0015, ln * 0.8), Game.glow_mat(Color(0.3, 0.95, 1.0), 1.6), Vector3(0, r * 0.851, zc)))
+		return n
 	n.add_child(_cyl_mi(r, ln, surface_material("steel"), Vector3(0, 0, zc), Z, 22))
 	n.add_child(_cyl_mi(r * 1.08, 0.012, surface_material("rubber"), Vector3(0, 0, back - 0.006), Z, 22))     # rear collar
 	n.add_child(_cyl_mi(r * 1.04, 0.008, surface_material("steel"), Vector3(0, 0, -fwd + 0.004), Z, 22))     # end cap
@@ -934,13 +1212,22 @@ static func _grip_mod(kind: String, grip: Vector3, pistol: bool) -> Node3D:
 				n.add_child(_bx_mi(Vector3(0.004, sz.y, sz.z), surface_material("steel"), g + Vector3(s * sz.x * 0.5, 0, 0), rake))
 			n.add_child(_bx_mi(Vector3(sz.x, 0.006, sz.z), surface_material("steel"), g + Vector3(0, -sz.y * 0.5, 0), rake))
 		"stipplegrip":
-			n.add_child(_bx_mi(sz, Game.flat_mat(Color(0.28, 0.26, 0.2), 0.0, 0.95), g, rake))
+			n.add_child(_bx_mi(sz, pattern_mat("stipple", Color(0.28, 0.26, 0.2)), g, rake))
 			n.add_child(_bx_mi(Vector3(sz.x * 1.04, 0.004, sz.z * 1.04), surface_material("rubber"), g + Vector3(0, -sz.y * 0.47, 0), rake))
 		"biogrip":
 			n.add_child(_bx_mi(sz, surface_material("polymer"), g, rake))
 			for s2: float in [-1.0, 1.0]:
 				n.add_child(_bx_mi(Vector3(0.0015, sz.y * 0.7, 0.004), neon_material(), g + Vector3(s2 * (sz.x * 0.5 + 0.0005), 0, 0.008), rake))
 			n.add_child(_bx_mi(Vector3(0.008, 0.008, 0.002), Game.glow_mat(Color(1.0, 0.25, 0.4), 2.5), g + Vector3(-sz.x * 0.5 - 0.001, 0.02, 0.0), rake))
+		"tapegrip":
+			n.add_child(_bx_mi(sz, surface_material("polymer"), g, rake))
+			n.add_child(_bx_mi(Vector3(sz.x * 1.05, sz.y * 0.62, sz.z * 1.04), pattern_mat("tape", Color(0.09, 0.09, 0.1)), g + Vector3(0, 0.006, 0), rake))
+		"checkgrip":
+			n.add_child(_bx_mi(sz, pattern_mat("checker", Color(0.15, 0.13, 0.11)), g, rake))
+			n.add_child(_bx_mi(Vector3(sz.x * 1.04, 0.004, sz.z * 1.04), surface_material("polymer"), g + Vector3(0, -sz.y * 0.47, 0), rake))
+		"honeycomb":
+			n.add_child(_bx_mi(sz, pattern_mat("honeycomb", Color(0.12, 0.13, 0.12)), g, rake))
+			n.add_child(_bx_mi(Vector3(0.0012, sz.y * 0.6, 0.0035), neon_material(), g + Vector3(-sz.x * 0.5 - 0.0004, 0, sz.z * 0.42), rake))
 		"vertgrip":
 			n.add_child(_bx_mi(sz * Vector3(1.0, 1.05, 0.95), surface_material("polymer"), g + Vector3(0, -0.002, 0.004), Vector3(-0.06, 0, 0)))
 			n.add_child(_bx_mi(Vector3(sz.x * 1.04, 0.006, sz.z), surface_material("rubber"), g + Vector3(0, -sz.y * 0.52, 0.004), Vector3(-0.06, 0, 0)))

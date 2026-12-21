@@ -52,6 +52,10 @@ var kill_t: float = 0.0
 var dmg_marks: Array = []
 var feed_items: Array = []
 var popup_items: Array = []
+var xp_col: VBoxContainer
+var xp_items: Array = []           # {holder, main, ghosts, text, t}
+const XP_GLYPHS := "#%@&$01<>/\\|=+*_-"
+const XP_BLUE := Color(0.35, 0.78, 1.0)
 var start_hint_t: float = 9.0
 var dead: bool = false
 
@@ -174,6 +178,13 @@ func _ready() -> void:
 	killfeed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(killfeed)
 
+	# --- XP column right of the crosshair (newest entries stack underneath)
+	xp_col = VBoxContainer.new()
+	_place(xp_col, Control.PRESET_CENTER, Vector2(64, -30), Vector2(380, 320))
+	xp_col.alignment = BoxContainer.ALIGNMENT_BEGIN
+	xp_col.add_theme_constant_override("separation", 2)
+	xp_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(xp_col)
 	# --- popups under crosshair
 	popups = VBoxContainer.new()
 	_place(popups, Control.PRESET_CENTER, Vector2(-300, 90), Vector2(600, 200))
@@ -248,7 +259,81 @@ func hitmarker(head: bool) -> void:
 
 func on_kill(head: bool) -> void:
 	kill_t = 0.35
-	popup("+%d  %s" % [125 if head else 100, "HEADSHOT KILL" if head else "KILL"], Color(1.0, 0.85, 0.3) if head else Color.WHITE)
+	xp_popup("+%d  %s" % [125 if head else 100, "HEADSHOT" if head else "KILL"])
+
+
+## XP gain beside the crosshair: glitches in as scrambled blue glyphs, holds, then tears apart and vanishes.
+func xp_popup(txt: String) -> void:
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(360, 34)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	xp_col.add_child(holder)
+	var ghosts: Array = []
+	for gc: Color in [Color(1.0, 0.2, 0.75, 0.55), Color(0.2, 1.0, 1.0, 0.55)]:
+		var gl := _label(holder, txt, 26, HORIZONTAL_ALIGNMENT_LEFT)
+		gl.modulate = gc
+		ghosts.append(gl)
+	var main := _label(holder, txt, 26, HORIZONTAL_ALIGNMENT_LEFT)
+	main.modulate = XP_BLUE
+	xp_items.append({"holder": holder, "main": main, "ghosts": ghosts, "text": txt, "t": 0.0})
+	Game.sfx("ui_move", -10.0, 1.6)
+	while xp_items.size() > 6:
+		var old: Dictionary = xp_items.pop_front()
+		(old["holder"] as Node).queue_free()
+
+
+func _scramble(txt: String, keep: float) -> String:
+	var out := ""
+	for i: int in txt.length():
+		var ch := txt[i]
+		if ch == " " or float(i) / float(maxi(txt.length(), 1)) < keep:
+			out += ch
+		else:
+			out += XP_GLYPHS[randi() % XP_GLYPHS.length()]
+	return out
+
+
+func _update_xp(dt: float) -> void:
+	for i: int in range(xp_items.size() - 1, -1, -1):
+		var it: Dictionary = xp_items[i]
+		it["t"] = float(it["t"]) + dt
+		var t := float(it["t"])
+		var main: Label = it["main"]
+		var ghosts: Array = it["ghosts"]
+		var txt := str(it["text"])
+		var jitter := 0.0
+		var split := 0.0
+		var a := 1.0
+		var shown := txt
+		if t < 0.32:                      # glitch in: glyphs resolve left to right
+			var k := t / 0.32
+			shown = _scramble(txt, k)
+			jitter = randf_range(-7.0, 7.0) * (1.0 - k)
+			split = 5.0 * (1.0 - k)
+			a = 1.0 if randf() > 0.25 * (1.0 - k) else 0.25
+		elif t < 1.9:                     # hold, with the odd micro-glitch
+			if randf() < 0.04:
+				jitter = randf_range(-4.0, 4.0)
+				split = 2.5
+				shown = _scramble(txt, 0.85)
+		elif t < 2.25:                    # tear apart and fade
+			var k2 := (t - 1.9) / 0.35
+			shown = _scramble(txt, 1.0 - k2)
+			jitter = randf_range(-14.0, 14.0) * k2
+			split = 3.0 + 9.0 * k2
+			a = (1.0 - k2) * (1.0 if randf() > 0.3 else 0.3)
+		else:
+			(it["holder"] as Node).queue_free()
+			xp_items.remove_at(i)
+			continue
+		main.text = shown
+		main.position = Vector2(jitter, 0)
+		main.modulate = Color(XP_BLUE.r, XP_BLUE.g, XP_BLUE.b, a)
+		for gi: int in ghosts.size():
+			var gl: Label = ghosts[gi]
+			gl.text = shown
+			gl.position = Vector2(jitter + (split if gi == 0 else -split), (1.0 if gi == 0 else -1.0) * split * 0.25)
+			gl.modulate.a = 0.55 * a * clampf(split / 3.0, 0.0, 1.0)
 
 
 func popup(txt: String, col: Color) -> void:
@@ -405,6 +490,7 @@ func _process(dt: float) -> void:
 			var n: Node = feed_items[i]["node"]
 			n.queue_free()
 			feed_items.remove_at(i)
+	_update_xp(dt)
 	for i: int in range(popup_items.size() - 1, -1, -1):
 		var it: Dictionary = popup_items[i]
 		it["t"] = float(it["t"]) - dt
