@@ -1652,7 +1652,7 @@ func _emp(p: Vector3, thrower) -> void:
 			b.emp_t = 5.0
 			b.react_t += 0.8
 			b.target = null
-	if player.alive and player.pos.distance_to(p) < EMP_RADIUS and (oteam != 0 or player.pos.distance_to(p) < EMP_RADIUS * 0.6):
+	if player.alive and oteam != 0 and player.pos.distance_to(p) < EMP_RADIUS:
 		player.emp_t = 5.0
 	var cam := get_viewport().get_camera_3d()
 	if cam != null and hud != null and cam.global_position.distance_to(p) < 25.0:

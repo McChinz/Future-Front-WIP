@@ -421,7 +421,7 @@ func _gun_range() -> void:
 		var pistol := str(Game.weapons[gid]["cls"]) == "pistol"
 		var span := 0.55 if pistol else 1.25
 		var cz := -0.02 if pistol else -0.12
-		var left := su.size() > 3 and bool(su[3])
+		var left: bool = su.size() > 3 and bool(su[3])
 		cam.global_position = Vector3(span * 0.95 * (-1.0 if left else 1.0), span * 0.22, cz + span * 0.42)
 		cam.look_at(Vector3(0, -0.03, cz), Vector3.UP)
 		await _wait(0.5)
