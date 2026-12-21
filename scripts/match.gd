@@ -4,6 +4,7 @@ extends Node3D
 const CityGen = preload("res://scripts/city.gd")
 const MountainGen = preload("res://scripts/mountain.gd")
 const SkyFX = preload("res://scripts/skyfx.gd")
+const WeatherFX = preload("res://scripts/weather.gd")
 const HudScript = preload("res://scripts/hud.gd")
 
 signal finished(result: Dictionary)
@@ -16,6 +17,11 @@ var is_day := false
 var entries: Array = [[], []]
 var force_map := -1           # screenshot tool overrides
 var force_day := -1
+var force_weather := -1
+var weather: Node3D
+var _env: Environment
+var _sun: DirectionalLight3D
+var _psm: ProceduralSkyMaterial
 const DIFF_ACC := [0.16, 0.24, 0.32, 0.41]
 const DIFF_REACT := [0.9, 0.62, 0.45, 0.32]
 const DIFF_PDMG := [0.5, 0.72, 0.9, 1.0]
@@ -107,6 +113,11 @@ func _ready() -> void:
 	var fx := SkyFX.new()
 	fx.match_ref = self
 	add_child(fx)
+	weather = WeatherFX.new()
+	add_child(weather)
+	var wmode := int(Game.setting("weather")) if force_weather < 0 else force_weather
+	weather.setup(self, _env, _sun, _psm, map_id == 1, is_day, wmode)
+	print("WEATHER ", weather.NAMES[weather.state])
 	for i: int in 8:
 		var ol := OmniLight3D.new()
 		ol.omni_range = 16.0
@@ -216,6 +227,9 @@ func _environment() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	_env = env
+	_sun = sun
+	_psm = psm
 	sun.shadow_enabled = bool(Game.setting("shadows"))
 	sun.directional_shadow_max_distance = 70.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -887,6 +901,8 @@ func _bot_fire(b: Bot) -> void:
 		b.fire_cd += rng.randf_range(0.25, 0.7)
 	var p := float(DIFF_ACC[difficulty])
 	p *= clampf(1.15 - d / (float(w["max_range"]) * 1.5), 0.2, 1.0)
+	if weather != null:
+		p *= lerpf(0.7, 1.0, float(weather.visibility))   # rain, snow and blizzards make long shots harder
 	p *= clampf(0.5 + b.engage_t * 0.4, 0.5, 1.1)
 	if bool(t.moving):
 		p *= 0.78

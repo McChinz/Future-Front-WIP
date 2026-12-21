@@ -161,11 +161,12 @@ func reload_pack() -> void:
 			var o := AudioStreamOggVorbis.load_from_file(sdir + "/" + f)
 			if o != null:
 				sounds[f.get_basename()] = o
-	if sounds.has("ambience") and sounds["ambience"] is AudioStreamWAV:
-		var amb: AudioStreamWAV = sounds["ambience"]
-		amb.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		amb.loop_begin = 0
-		amb.loop_end = amb.data.size() / (4 if amb.stereo else 2)
+	for lname: String in ["ambience", "rain_loop", "wind_loop"]:
+		if sounds.has(lname) and sounds[lname] is AudioStreamWAV:
+			var amb: AudioStreamWAV = sounds[lname]
+			amb.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			amb.loop_begin = 0
+			amb.loop_end = amb.data.size() / (4 if amb.stereo else 2)
 	pack_info = "Data pack loaded: %d textures, %d sounds\n%s" % [textures.size(), sounds.size(), pack_path]
 
 
@@ -201,6 +202,7 @@ func _load_wav(path: String) -> AudioStreamWAV:
 
 ## Material using a data pack texture (world-space triplanar tiling) with a colour fallback.
 ## Set by the match before the map is built: daylight visuals instead of night.
+const WEATHER_NAMES := ["Dynamic", "Clear", "Overcast", "Rain", "Snow", "Windy", "Storm"]
 var is_day: bool = false
 const MAP_NAMES := ["Neon District", "Summit Vault", "Random"]
 const TIME_NAMES := ["Night", "Day", "Random"]
@@ -328,7 +330,7 @@ func default_save() -> Dictionary:
 		"active_loadout": 0,
 		"settings": {"sens": 1.0, "invert_y": false, "aim_assist": true, "difficulty": 1, "fov": 80.0,
 			"render_scale": 1.0, "volume": 0.8, "shadows": true, "bumper_fire": false, "assist_strength": 0.6,
-			"map": 0, "time": 2},
+			"map": 0, "time": 2, "weather": 0},
 		"stats": {"matches": 0, "wins": 0, "kills": 0, "deaths": 0, "headshots": 0, "best_kills": 0},
 	}
 

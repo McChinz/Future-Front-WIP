@@ -1,4 +1,5 @@
 extends Node
+const WX = preload("res://scripts/weather.gd")
 ## Screenshot mode (CI only): `godot -- --screenshots` walks the menus and a live match and saves PNGs to $SHOT_DIR.
 
 var main_ref = null
@@ -179,6 +180,7 @@ func run() -> void:
 
 	main_ref.force_map = 0
 	main_ref.force_day = 0
+	main_ref.force_weather = 1
 	main_ref.start_match()
 	await _wait(4.0)
 	await _snap("04_spawn")
@@ -331,9 +333,11 @@ func run() -> void:
 	m.quit_match()
 	await _wait(2.5)
 	await _snap("09_results")
-	await _map_session(0, 1, "12_city_day")
-	await _map_session(1, 0, "13_mountain_night")
-	await _map_session(1, 1, "14_mountain_day")
+	await _weather_session(0, 0, 3, "16_city_rain_night")
+	await _weather_session(0, 1, 5, "17_city_windy_day")
+	await _weather_session(1, 1, 6, "18_mountain_blizzard")
+	await _weather_session(0, 1, 6, "19_city_storm_day")
+	await _weather_session(1, 0, 4, "20_mountain_snow_night")
 	print("SHOTS DONE")
 	get_tree().quit()
 
@@ -629,5 +633,64 @@ func _map_session(map_id: int, day: int, prefix: String) -> void:
 				_save_frame("tunnel_run", k)
 	c.queue_free()
 	p.cam.make_current()
+	m.quit_match()
+	await _wait(2.5)
+
+
+## A match in a given weather: HUD view on a street/trail, a look at trees, and a GIF.
+func _weather_session(map_id: int, day: int, wx: int, prefix: String) -> void:
+	main_ref.force_map = map_id
+	main_ref.force_day = day
+	main_ref.force_weather = wx
+	main_ref.start_match()
+	await _wait(3.0)
+	var m = main_ref.match_node
+	var p: PlayerController = m.player
+	var city = m.city
+	var net: RoadNet = city.net
+	# skip the transition: snap straight to the chosen weather
+	var w = m.weather
+	var st: Array = WX.STATE[int(w.state)]
+	w.cloud = float(st[0])
+	w.rain = float(st[1])
+	w.snow = float(st[2]) if not (int(w.state) == 5 and bool(w.mountain)) else 1.0
+	w.wind = float(st[3])
+	w.wet = w.rain
+	# stand on a mid-height road
+	var best := 0
+	for i: int in net.pts.size():
+		var q := net.pts[i]
+		if absf(q.y - 8.0) < absf(net.pts[best].y - 8.0) and net.hw[i] >= 3.5 and q.x > city.size * 0.25 and q.x < city.size * 0.75:
+			best = i
+	_stand_on(p, net, best)
+	await _settle(p, false)
+	await _wait(2.5)
+	await _snap(prefix + "_hud")
+	p.vm_root.visible = false
+	var c := _free_cam(m)
+	var s: float = city.size
+	await _cam_snap(c, Vector3(-40.0, 70.0, s * 0.5 + 90.0), Vector3(s * 0.5, 10.0, s * 0.5), prefix + "_wide")
+	# find some trees: a park in the city, a pine grove on the mountain
+	var tree_at := Vector3.ZERO
+	if map_id == 0 and not (city.park_pts as Array).is_empty():
+		tree_at = city.park_pts[0]
+	else:
+		tree_at = Vector3(s * 0.5 - 50.0, 0, s * 0.5)
+		tree_at.y = net.height_at(tree_at.x, tree_at.z)
+	var eye := tree_at + Vector3(14.0, 3.5, 14.0)
+	eye.y = maxf(eye.y, net.height_at(eye.x, eye.z) + 2.0)
+	c.global_position = eye
+	c.look_at(tree_at + Vector3(0, 3.0, 0), Vector3.UP)
+	await _wait(1.0)
+	await _snap(prefix + "_trees")
+	var gname := prefix.substr(3)
+	for k: int in 36:
+		for j: int in 3:
+			await get_tree().physics_frame
+		await RenderingServer.frame_post_draw
+		_save_frame(gname, k)
+	c.queue_free()
+	p.cam.make_current()
+	p.vm_root.visible = true
 	m.quit_match()
 	await _wait(2.5)

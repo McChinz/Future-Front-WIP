@@ -156,6 +156,7 @@ func build(parent: Node3D, seed_value: int) -> void:
 	root.name = "Mountain"
 	parent.add_child(root)
 	props = PropKit.new(root)
+	Foliage.reset()
 	_c = Vector2(size, size) * 0.5
 	var wall := Game.flat_mat(Color(0.16, 0.17, 0.19), 0.55, 0.45)
 	var trim := Game.flat_mat(Color(0.07, 0.07, 0.08), 0.5, 0.6)
@@ -172,6 +173,7 @@ func build(parent: Node3D, seed_value: int) -> void:
 	_summit(wall, trim)
 	_trail_props()
 	_boulders()
+	_pines()
 	_perch_spots()
 	_spawn_areas()
 	_bounds()
@@ -561,6 +563,38 @@ func _boulders() -> void:
 		root.add_child(bmi)
 		props.collider(Transform3D(Basis(), bmi.position), Vector3(r * 1.5, r * 1.1, r * 1.5))
 		n += 1
+
+
+## Snow-dusted pine groves on the lower and middle slopes, plus hardy grass at the foot.
+func _pines() -> void:
+	var xfs: Array = []
+	var tries := 0
+	while xfs.size() < 140 and tries < 3000:
+		tries += 1
+		# clump trees into groves
+		var gc := _ring_pt(rng.randf() * TAU, rng.randf_range(24.0, 86.0))
+		for k: int in rng.randi_range(3, 7):
+			var p2 := gc + Vector2(rng.randf_range(-9.0, 9.0), rng.randf_range(-9.0, 9.0))
+			if p2.x < 4.0 or p2.y < 4.0 or p2.x > size - 4.0 or p2.y > size - 4.0:
+				continue
+			if net.road_excess(p2.x, p2.y) < 3.0 or _skip_cell(p2.x, p2.y) or p2.distance_to(_c) < 18.0:
+				continue
+			var p := Vector3(p2.x, net.height_at(p2.x, p2.y) - 0.3, p2.y)
+			var sc := rng.randf_range(0.65, 1.25)
+			xfs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * rng.randf_range(0.9, 1.15), sc)), p))
+			props.collider(Transform3D(Basis(), p + Vector3(0, 1.5 * sc, 0)), Vector3(0.5, 3.0 * sc, 0.5))
+	Foliage.scatter(root, Foliage.pine_mesh(true), Foliage.pine_mat(), xfs, 260.0, true)
+	var gx: Array = []
+	tries = 0
+	while gx.size() < 1400 and tries < 9000:
+		tries += 1
+		var p3 := Vector2(rng.randf_range(2.0, size - 2.0), rng.randf_range(2.0, size - 2.0))
+		if p3.distance_to(_c) < 62.0 or net.road_excess(p3.x, p3.y) < 1.0:
+			continue
+		for k2: int in 3:
+			var q := p3 + Vector2(rng.randf_range(-1.2, 1.2), rng.randf_range(-1.2, 1.2))
+			gx.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.6, 1.1)), Vector3(q.x, net.height_at(q.x, q.y), q.y)))
+	Foliage.scatter(root, Foliage.tuft_mesh(0.7, 0.5), Foliage.grass_mat(Color(0.55, 0.55, 0.36)), gx, 60.0)
 
 
 ## Sniper crags on the slopes, off the trails, looking down the mountain.

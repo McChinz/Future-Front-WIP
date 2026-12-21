@@ -118,14 +118,14 @@ jobs:
       - name: Smoke test (plays a headless bot match for ~45 seconds)
         working-directory: ${{ env.PROJ }}
         run: |
-          timeout 300 godot --headless --path . -- --autotest > smoke.log 2>&1 || true
+          timeout 300 godot --headless --path . -- --autotest --weather=3 > smoke.log 2>&1 || true
           tail -n 60 smoke.log
           if grep -nE "SCRIPT ERROR|Parse Error|Failed to load script|Invalid call|Invalid get|Invalid set|Invalid access|Invalid operands|Cannot call|Nonexistent function" smoke.log; then
             echo "::error::Script errors found - copy the lines above and send them to Claude"
             exit 1
           fi
           grep -q "AUTOTEST DONE" smoke.log || { echo "::error::Smoke test did not finish"; exit 1; }
-          timeout 300 godot --headless --path . -- --autotest --map=1 --day=1 > smoke2.log 2>&1 || true
+          timeout 300 godot --headless --path . -- --autotest --map=1 --day=1 --weather=6 > smoke2.log 2>&1 || true
           tail -n 40 smoke2.log
           if grep -nE "SCRIPT ERROR|Parse Error|Failed to load script|Invalid call|Invalid get|Invalid set|Invalid access|Invalid operands|Cannot call|Nonexistent function" smoke2.log; then
             echo "::error::Script errors on the mountain map"

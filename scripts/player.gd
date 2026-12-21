@@ -157,8 +157,9 @@ void fragment() {
 }
 """
 
-const HIP_POS := Vector3(0.15, -0.15, -0.31)
-const PISTOL_HIP := Vector3(0.13, -0.13, -0.42)
+const HIP_POS := Vector3(0.135, -0.142, -0.255)
+const HIP_ROT := Vector3(0.0, 0.075, -0.035)   # slight inward cant at the hip shows the gun's side
+const PISTOL_HIP := Vector3(0.125, -0.125, -0.36)
 const ADS_Z := -0.17
 const VM_SCALE := 1.0
 const JET_BOOST := 10.5
@@ -234,6 +235,23 @@ func setup(m: Node, spawn: Vector3, face_yaw: float) -> void:
 	fill.light_energy = 0.8
 	fill.light_specular = 1.2
 	cam.add_child(fill)
+	# viewmodel-only key + rim lights: gives the gun real specular highlights and edge definition
+	# in any lighting, so metal reads as metal instead of flat plastic
+	var key := OmniLight3D.new()
+	key.position = Vector3(-0.35, 0.35, -0.15)
+	key.omni_range = 1.6
+	key.light_energy = 0.9
+	key.light_specular = 1.6
+	key.light_cull_mask = 2
+	cam.add_child(key)
+	var rim := OmniLight3D.new()
+	rim.position = Vector3(0.3, 0.12, -0.75)
+	rim.omni_range = 1.2
+	rim.light_energy = 0.7
+	rim.light_specular = 2.0
+	rim.light_color = Color(0.75, 0.9, 1.0)
+	rim.light_cull_mask = 2
+	cam.add_child(rim)
 	pos = global_position
 	if OS.get_name() != "Android" and not Game.autotest and not Game.shots:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -584,7 +602,7 @@ func _viewmodel(dt: float, st: Dictionary) -> void:
 	var meta: Dictionary = gun_meta[cur]
 	var hip := PISTOL_HIP if str(st["cls"]) == "pistol" else HIP_POS
 	var ads_t := ads_transform(meta)
-	var base_t := Transform3D(Basis(), hip).interpolate_with(ads_t, ads_amt)
+	var base_t := Transform3D(Basis.from_euler(HIP_ROT), hip).interpolate_with(ads_t, ads_amt)
 	var p := Vector3.ZERO
 	var sl = meta.get("slide", null)
 	if sl != null:

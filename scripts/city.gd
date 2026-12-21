@@ -21,6 +21,7 @@ var basin := Vector2.ZERO      # sunken fountain district
 var pads: Array = []           # flattened lots: [centre Vector2, half size, height]
 var _noise := FastNoiseLite.new()
 var _make_ruin := false
+var wet_mats: Array = []      # [material, dry roughness] - the weather makes these glossy in rain
 var root: Node3D
 var rng := RandomNumberGenerator.new()
 var perches: Array = []      # rooftop sniper spots: {pos, node, yaw, taken}
@@ -572,7 +573,7 @@ func _park(cx: float, cz: float, grass: Material) -> void:
 	props.add("bench", Transform3D(Basis(Vector3.UP, PI), Vector3(cx, top, cz - 3.0)))
 	props.add("kiosk", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(cx + 3.6, top, cz)))
 	var trunk := Game.flat_mat(Color(0.25, 0.18, 0.13), 1.0)
-	var leaf := Game.flat_mat(Color(0.16, 0.34, 0.2), 1.0)
+	var leaf := Foliage.canopy_mat(Color(0.2, 0.42, 0.22))
 	var spots: Array = [Vector3(cx - 2.5, top, cz - 0.5)]
 	for i: int in 10:
 		var a := rng.randf() * TAU
@@ -1403,6 +1404,9 @@ func build(parent: Node3D, seed_value: int) -> void:
 	foot.clear()
 	pads.clear()
 	props = PropKit.new(root)
+	Foliage.reset()
+	wet_mats.clear()
+	_path_nodes.clear()
 	var asphalt := Game.mat("asphalt", Color(0.22, 0.22, 0.23), 6.0, 0.42, Color(0.55, 0.55, 0.62))
 	asphalt.metallic = 0.25
 	var sidewalk := Game.mat("sidewalk", Color(0.6, 0.59, 0.56), 4.0, 0.9)
@@ -1443,6 +1447,7 @@ func build(parent: Node3D, seed_value: int) -> void:
 	_buildings(facades, roof)
 	_road_props()
 	_path_trees()
+	_grass()
 	_craters()
 	_skybridges()
 	_spawn_areas(concrete, facades, roof)
@@ -1647,6 +1652,8 @@ func _ground(sidewalk: Material, asphalt: Material, grass: Material) -> void:
 	var sw := (sidewalk as StandardMaterial3D).duplicate() as StandardMaterial3D
 	net.ribbon(root, [RoadNet.KIND_MAIN, RoadNet.KIND_STREET], 3.2, 0.07, sw)
 	net.ribbon(root, [RoadNet.KIND_MAIN, RoadNet.KIND_STREET], 0.0, 0.12, am)
+	for wm: StandardMaterial3D in [tm, am, sw]:
+		wet_mats.append([wm, wm.roughness, wm.albedo_color])
 	var path_m := Game.flat_mat(Color(0.42, 0.38, 0.34), 0.9)
 	net.ribbon(root, [RoadNet.KIND_PATH], 0.0, 0.1, path_m)
 
@@ -1951,7 +1958,7 @@ func _furniture(p: Vector3, to_road: Vector3) -> void:
 ## Trees along the footpaths, where nothing else stands.
 func _path_trees() -> void:
 	var trunk := Game.flat_mat(Color(0.25, 0.18, 0.13), 1.0)
-	var leaf := Game.flat_mat(Color(0.16, 0.34, 0.2), 1.0)
+	var leaf := Foliage.canopy_mat(Color(0.2, 0.42, 0.22))
 	var sm := SphereMesh.new()
 	sm.radius = 1.9
 	sm.height = 3.0
@@ -2112,3 +2119,58 @@ func _craters() -> void:
 			props.add_box(rim, Transform3D(Basis.from_euler(Vector3(rng.randf(), rng.randf() * TAU, rng.randf())) * Basis.from_scale(Vector3(s3 * 1.6, s3 * 0.5, s3)), p + Vector3(cos(a) * r, s3 * 0.15, sin(a) * r)), 120.0)
 		if rng.randf() < 0.4:
 			_fire(p + Vector3(0, 0.1, 0), 0.5)
+
+
+## Grass tufts in the parks, along footpaths and on the green banks beside the roads.
+func _grass() -> void:
+	var xfs: Array = []
+	for pk: Vector3 in park_pts:
+		for i: int in 260:
+			var p := pk + Vector3(rng.randf_range(-18.0, 18.0), 0, rng.randf_range(-18.0, 18.0))
+			if net.road_excess(p.x, p.z) < 2.5:
+				continue
+			p.y = net.height_at(p.x, p.z)
+			if absf(p.y - pk.y) > 6.0:
+				continue
+			xfs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.3)), p))
+	var tries := 0
+	while xfs.size() < 4200 and tries < 30000:
+		tries += 1
+		var x := rng.randf_range(4.0, size - 4.0)
+		var z := rng.randf_range(4.0, size - 4.0)
+		var ex := net.road_excess(x, z)
+		if ex < 2.0:
+			continue
+		var h0 := net.height_at(x, z)
+		var slope := absf(net.height_at(x + 1.0, z) - h0) + absf(net.height_at(x, z + 1.0) - h0)
+		var near_path := ex < 6.0 and _near_kind(x, z, RoadNet.KIND_PATH)
+		if slope < 0.12 and not near_path:
+			continue
+		if _in_building(x, z):
+			continue
+		for k: int in 4:
+			var p2 := Vector3(x + rng.randf_range(-1.5, 1.5), 0, z + rng.randf_range(-1.5, 1.5))
+			p2.y = net.height_at(p2.x, p2.z)
+			xfs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.25)), p2))
+	Foliage.scatter(root, Foliage.tuft_mesh(), Foliage.grass_mat(Color(0.36, 0.58, 0.24)), xfs, 70.0)
+
+
+var _path_nodes: Dictionary = {}
+
+
+func _near_kind(x: float, z: float, kind: int) -> bool:
+	if _path_nodes.is_empty():
+		for rd: Dictionary in net.roads:
+			if int(rd["kind"]) == kind:
+				for n0: int in (rd["n"] as PackedInt32Array):
+					_path_nodes[n0] = true
+		_path_nodes[-1] = false
+	return _path_nodes.has(net.nearest(Vector3(x, net.height_at(x, z), z)))
+
+
+func _in_building(x: float, z: float) -> bool:
+	for f: Array in foot:
+		var poly: PackedVector2Array = f[0]
+		if Geometry2D.is_point_in_polygon(Vector2(x, z), poly):
+			return true
+	return false
