@@ -75,42 +75,53 @@ float glyph(vec2 cell, vec2 f, float seed) {
 const BANNER_SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never;
+EMPFN
 GLYPHS
 void fragment() {
+	vec3 emp_wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float emp_a = emp_amt(emp_wp);
+	float ET = emp_time(emp_a, TIME);
 	float seed = floor(COLOR.a * 97.0);
 	float rows = 7.0;
-	float y = UV.y * rows - TIME * (0.8 + hsh(vec2(seed, 2.0)) * 1.2) + seed * 3.0;
+	float y = UV.y * rows - ET * (0.8 + hsh(vec2(seed, 2.0)) * 1.2) + seed * 3.0;
 	vec2 cell = vec2(seed, floor(y));
 	float on = glyph(cell, vec2(UV.x, fract(y)), seed);
 	float edge = step(0.92, abs(UV.x * 2.0 - 1.0)) + step(0.985, abs(UV.y * 2.0 - 1.0));
-	float flick = 0.82 + 0.18 * step(0.5, hsh(vec2(floor(TIME * 8.0), seed)));
-	float scan = 0.8 + 0.2 * sin(UV.y * 300.0 + TIME * 4.0);
+	float flick = 0.82 + 0.18 * step(0.5, hsh(vec2(floor(ET * 8.0), seed)));
+	float scan = 0.8 + 0.2 * sin(UV.y * 300.0 + ET * 4.0);
 	ALBEDO = COLOR.rgb * (on * 1.7 * flick * scan + edge * 1.1 + 0.05);
+	ALBEDO *= emp_flicker(emp_a, emp_wp, TIME);
 }
 """
 const TICKER_SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never;
+EMPFN
 GLYPHS
 varying vec2 tc;
 void vertex() {
 	tc = INSTANCE_CUSTOM.xy;
 }
 void fragment() {
+	vec3 emp_wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float emp_a = emp_amt(emp_wp);
+	float ET = emp_time(emp_a, TIME);
 	float len = tc.x;
 	float seed = tc.y;
 	float cols = len / 0.62;
-	float x = UV.x * cols + TIME * 2.2 + seed * 11.0;
+	float x = UV.x * cols + ET * 2.2 + seed * 11.0;
 	vec2 cell = vec2(floor(x), seed);
 	float gap = step(0.18, hsh(vec2(floor(x / 7.0), seed)));   // word gaps
 	float on = glyph(cell, vec2(fract(x), UV.y * 1.25 - 0.12), seed) * gap;
 	float rule = step(0.9, abs(UV.y * 2.0 - 1.0));
 	ALBEDO = COLOR.rgb * (on * 1.8 + rule * 1.2 + 0.04);
+	ALBEDO *= emp_flicker(emp_a, emp_wp, TIME);
 }
 """
 const HOLO3D_SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never;
+EMPFN
 uniform vec4 col : source_color = vec4(0.2, 0.9, 1.0, 1.0);
 uniform float spin = 0.5;
 varying float lh;
@@ -123,31 +134,41 @@ void vertex() {
 	lh = VERTEX.y;
 }
 void fragment() {
+	vec3 emp_wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float emp_a = emp_amt(emp_wp);
+	float ET = emp_time(emp_a, TIME);
 	float fres = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 2.0);
-	float scan = 0.55 + 0.45 * sin(lh * 18.0 - TIME * 5.0);
-	float glitch = step(0.97, fract(sin(floor(TIME * 6.0 + lh * 3.0) * 91.7) * 4375.5));
+	float scan = 0.55 + 0.45 * sin(lh * 18.0 - ET * 5.0);
+	float glitch = step(0.97, fract(sin(floor(ET * 6.0 + lh * 3.0) * 91.7) * 4375.5));
 	ALBEDO = col.rgb * (fres * 1.6 + 0.12) * scan * (1.0 + glitch * 1.5);
+	ALBEDO *= emp_flicker(emp_a, emp_wp, TIME);
 }
 """
 const HOLO_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_add, depth_draw_never;
+EMPFN
 uniform sampler2D tex : source_color, filter_linear_mipmap;
 uniform vec4 tint : source_color = vec4(1.0);
 void fragment() {
+	vec3 emp_wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float emp_a = emp_amt(emp_wp);
+	float ET = emp_time(emp_a, TIME);
 	vec4 c = texture(tex, UV);
 	float wy = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).x * 0.37;
-	float scan = 0.72 + 0.28 * sin((UV.y * 140.0) - TIME * 6.0);
-	float flick = 0.86 + 0.14 * step(0.93, fract(sin(floor(TIME * 9.0 + wy) * 12.9898) * 43758.55));
-	float glitch = step(0.985, fract(sin(floor(TIME * 3.0 + UV.y * 9.0 + wy) * 78.233) * 43758.55));
+	float scan = 0.72 + 0.28 * sin((UV.y * 140.0) - ET * 6.0);
+	float flick = 0.86 + 0.14 * step(0.93, fract(sin(floor(ET * 9.0 + wy) * 12.9898) * 43758.55));
+	float glitch = step(0.985, fract(sin(floor(ET * 3.0 + UV.y * 9.0 + wy) * 78.233) * 43758.55));
 	c = texture(tex, UV + vec2(glitch * 0.03, 0.0));
 	ALBEDO = c.rgb * tint.rgb * scan * flick * 1.6;
 	ALPHA = c.a * 0.9;
+	ALBEDO *= emp_flicker(emp_a, emp_wp, TIME);
 }
 """
 const GLOBE_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_add, depth_draw_never;
+EMPFN
 uniform vec4 col : source_color = vec4(0.2, 0.9, 1.0, 1.0);
 void vertex() {
 	float a = TIME * 0.6;
@@ -155,30 +176,44 @@ void vertex() {
 	VERTEX.y += sin(TIME * 1.3) * 0.15;
 }
 void fragment() {
+	vec3 emp_wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float emp_a = emp_amt(emp_wp);
+	float ET = emp_time(emp_a, TIME);
 	float lat = abs(fract(UV.y * 10.0) - 0.5);
 	float lon = abs(fract(UV.x * 16.0) - 0.5);
 	float line = max(step(0.44, lat), step(0.44, lon));
-	float scan = 0.6 + 0.4 * sin(UV.y * 60.0 - TIME * 4.0);
+	float scan = 0.6 + 0.4 * sin(UV.y * 60.0 - ET * 4.0);
 	ALBEDO = col.rgb * (line * 1.6 + 0.08) * scan;
 	ALPHA = 1.0;
+	ALBEDO *= emp_flicker(emp_a, emp_wp, TIME);
 }
 """
 const BEAM_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_add, depth_draw_never;
+EMPFN
 uniform vec4 col : source_color = vec4(0.2, 0.9, 1.0, 1.0);
 void fragment() {
-	float f = (1.0 - UV.y) * (0.6 + 0.4 * sin(UV.y * 40.0 + TIME * 5.0));
+	vec3 emp_wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float emp_a = emp_amt(emp_wp);
+	float ET = emp_time(emp_a, TIME);
+	float f = (1.0 - UV.y) * (0.6 + 0.4 * sin(UV.y * 40.0 + ET * 5.0));
 	ALBEDO = col.rgb * f * 0.55;
+	ALBEDO *= emp_flicker(emp_a, emp_wp, TIME);
 }
 """
 const POOL_SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
+EMPFN
 void fragment() {
+	vec3 emp_wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float emp_a = emp_amt(emp_wp);
+	float ET = emp_time(emp_a, TIME);
 	float d = length(UV - vec2(0.5)) * 2.0;
 	float f = pow(clamp(1.0 - d, 0.0, 1.0), 2.2);
 	ALBEDO = COLOR.rgb * f * 0.55;
+	ALBEDO *= emp_flicker(emp_a, emp_wp, TIME);
 }
 """
 const CAR_SHADER := """
@@ -785,7 +820,7 @@ func _finish_holos() -> void:
 	quad.size = Vector2.ONE
 	if not banner_xf.is_empty():
 		var bs := Shader.new()
-		bs.code = BANNER_SHADER.replace("GLYPHS", GLYPH_FN)
+		bs.code = BANNER_SHADER.replace("GLYPHS", GLYPH_FN).replace("EMPFN", Game.EMP_GLSL)
 		var bm := ShaderMaterial.new()
 		bm.shader = bs
 		var mm := MultiMesh.new()
@@ -804,7 +839,7 @@ func _finish_holos() -> void:
 		root.add_child(mi)
 	if not ticker_xf.is_empty():
 		var ts := Shader.new()
-		ts.code = TICKER_SHADER.replace("GLYPHS", GLYPH_FN)
+		ts.code = TICKER_SHADER.replace("GLYPHS", GLYPH_FN).replace("EMPFN", Game.EMP_GLSL)
 		var tm := ShaderMaterial.new()
 		tm.shader = ts
 		var mm2 := MultiMesh.new()
@@ -824,9 +859,9 @@ func _finish_holos() -> void:
 		mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi2)
 	var hs := Shader.new()
-	hs.code = HOLO3D_SHADER
+	hs.code = HOLO3D_SHADER.replace("EMPFN", Game.EMP_GLSL)
 	var bsh := Shader.new()
-	bsh.code = BEAM_SHADER
+	bsh.code = BEAM_SHADER.replace("EMPFN", Game.EMP_GLSL)
 	for rh: Dictionary in roof_holos:
 		var sz := float(rh["size"])
 		var base := rh["pos"] as Vector3
@@ -896,6 +931,32 @@ func _finish_holos() -> void:
 
 
 
+const NEON_EMP_SHADER := """
+shader_type spatial;
+render_mode unshaded;
+EMPFN
+uniform vec4 col : source_color;
+uniform float boost = 2.4;
+void fragment() {
+	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	ALBEDO = col.rgb * boost * emp_flicker(emp_amt(wp), wp, TIME);
+}
+"""
+static var _neon_sh: Shader = null
+
+
+## Neon strips that an EMP can knock out.
+func _neon_mat(c: Color) -> ShaderMaterial:
+	if _neon_sh == null:
+		_neon_sh = Shader.new()
+		_neon_sh.code = NEON_EMP_SHADER.replace("EMPFN", Game.EMP_GLSL)
+	var m := ShaderMaterial.new()
+	m.shader = _neon_sh
+	m.set_shader_parameter("col", c)
+	m.set_shader_parameter("boost", 1.3 if Game.is_day else 2.4)
+	return m
+
+
 func _finish_neon() -> void:
 	var cube := BoxMesh.new()
 	cube.size = Vector3.ONE
@@ -911,14 +972,14 @@ func _finish_neon() -> void:
 			mm.set_instance_transform(i, arr[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.material_override = Game.glow_mat(NEON[ci], 3.2)
+		mmi.material_override = _neon_mat(NEON[ci])
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mmi)
 	# holographic billboards
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE
 	var hs := Shader.new()
-	hs.code = HOLO_SHADER
+	hs.code = HOLO_SHADER.replace("EMPFN", Game.EMP_GLSL)
 	for ai: int in holo_xf.size():
 		var arr2: Array = holo_xf[ai]
 		var key := "holo_ad_%d" % ai
@@ -941,7 +1002,7 @@ func _finish_neon() -> void:
 	# light pools on the wet street
 	if not pool_xf.is_empty() and not Game.is_day:
 		var ps := Shader.new()
-		ps.code = POOL_SHADER
+		ps.code = POOL_SHADER.replace("EMPFN", Game.EMP_GLSL)
 		var pm := ShaderMaterial.new()
 		pm.shader = ps
 		var mm3 := MultiMesh.new()
@@ -960,9 +1021,9 @@ func _finish_neon() -> void:
 		root.add_child(mmi3)
 	# plaza hologram projectors: wireframe globe + light beam
 	var gsh := Shader.new()
-	gsh.code = GLOBE_SHADER
+	gsh.code = GLOBE_SHADER.replace("EMPFN", Game.EMP_GLSL)
 	var bsh := Shader.new()
-	bsh.code = BEAM_SHADER
+	bsh.code = BEAM_SHADER.replace("EMPFN", Game.EMP_GLSL)
 	for pr: Dictionary in projectors:
 		var gm := ShaderMaterial.new()
 		gm.shader = gsh
@@ -1292,7 +1353,7 @@ func _mega_spire(cx: float, cz: float, facades: Array) -> void:
 		y += 12.0
 	# holo crown: three tilted spinning rings and a beacon mast
 	var hs := Shader.new()
-	hs.code = HOLO3D_SHADER
+	hs.code = HOLO3D_SHADER.replace("EMPFN", Game.EMP_GLSL)
 	for k2: int in 3:
 		var tm := TorusMesh.new()
 		tm.inner_radius = 11.0 + k2 * 2.5
@@ -1324,7 +1385,7 @@ func _monument(p: Vector3) -> void:
 	var plinth := _mi(_cylmesh(2.2, 2.6, 0.6, 4), stone, p + Vector3(0, 0.3, 0), true)
 	plinth.rotation.y = PI * 0.25
 	var hs := Shader.new()
-	hs.code = HOLO3D_SHADER
+	hs.code = HOLO3D_SHADER.replace("EMPFN", Game.EMP_GLSL)
 	for k: int in 2:
 		var tm := TorusMesh.new()
 		tm.inner_radius = 2.6 + k

@@ -20,6 +20,20 @@ var hp_bar: ColorRect
 var hp_back: ColorRect
 var fuel_bar: ColorRect
 var fuel_back: ColorRect
+var emp_fx: ColorRect
+const EMP_SCREEN := """
+shader_type canvas_item;
+uniform float amt = 0.0;
+float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void fragment() {
+	float t = floor(TIME * 24.0);
+	float band = step(0.82, h(vec2(floor(UV.y * 40.0), t)));
+	float n = h(UV * vec2(320.0, 180.0) + t);
+	float edge = smoothstep(0.35, 0.75, length(UV - 0.5));
+	vec3 c = mix(vec3(n), vec3(0.3, 0.8, 1.0), 0.5);
+	COLOR = vec4(c, amt * (0.05 + band * 0.18 + edge * 0.25) * (0.6 + 0.4 * h(vec2(t, 1.0))));
+}
+"""
 var vignette: ColorRect
 var killfeed: VBoxContainer
 var popups: VBoxContainer
@@ -58,6 +72,17 @@ func _ready() -> void:
 	vignette.color = Color(0.6, 0.0, 0.0, 0.0)
 	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(vignette)
+
+	emp_fx = ColorRect.new()
+	emp_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	emp_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var esh := Shader.new()
+	esh.code = EMP_SCREEN
+	var em := ShaderMaterial.new()
+	em.shader = esh
+	emp_fx.material = em
+	emp_fx.visible = false
+	root.add_child(emp_fx)
 
 	overlay = Control.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -337,7 +362,8 @@ func _process(dt: float) -> void:
 		ammo_lbl.text = str(p.ammo[p.cur])
 		ammo_lbl.modulate = Color(1, 0.4, 0.3) if int(p.ammo[p.cur]) <= int(st["mag"]) / 4 else Color.WHITE
 		reserve_lbl.text = "/ %d" % int(p.reserve[p.cur])
-		nade_lbl.text = ("FRAG x%d" % p.grenades) + ("     RELOADING" if p.reload_t > 0.0 else "")
+		nade_lbl.text = ("FRAG x%d    EMP x%d" % [p.grenades, p.emps]) + ("     RELOADING" if p.reload_t > 0.0 else "")
+		_rangefinder(p, st)
 		hp_bar.size.x = 374.0 * p.hp / 100.0
 		hp_bar.color = Color(0.4, 1.0, 0.85) if p.hp > 35.0 else Color(1.0, 0.3, 0.25)
 		vignette.color.a = clampf((60.0 - p.hp) / 60.0, 0.0, 1.0) * 0.35
@@ -392,6 +418,10 @@ func _process(dt: float) -> void:
 			cam.v_offset = 0.0
 	overlay.queue_redraw()
 	minimap.queue_redraw()
+	var ea: float = m.player.emp_amt() if m.player != null and m.player.alive else 0.0
+	emp_fx.visible = ea > 0.01
+	if emp_fx.visible:
+		(emp_fx.material as ShaderMaterial).set_shader_parameter("amt", ea)
 
 
 func _score_text() -> String:
@@ -466,6 +496,13 @@ func _draw_minimap() -> void:
 	var right := Vector2(cos(yaw), -sin(yaw))
 	var fwd := Vector2(-sin(yaw), -cos(yaw))
 	var city = m.city
+	var emp_g: float = p.emp_amt() if p.alive else 0.0
+	if emp_g > 0.35:
+		for k: int in 40:
+			var y := randf() * sz.y
+			minimap.draw_rect(Rect2(0, y, sz.x, randf_range(1.0, 4.0)), Color(0.5, 0.8, 1.0, randf() * 0.35))
+		minimap.draw_string(minimap.get_theme_default_font(), Vector2(10, sz.y * 0.5), "SIGNAL LOST", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.6, 0.9, 1.0, 0.8 + randf() * 0.2))
+		return
 	# map shapes (buildings, lots, the hub) then the road network, shaded by elevation
 	var view := sz.length() * 0.5 / sc + 20.0
 	var o2 := Vector2(origin.x, origin.z)
@@ -517,3 +554,31 @@ func _draw_minimap() -> void:
 func _mm(world: Vector2, origin: Vector3, right: Vector2, fwd: Vector2, c: Vector2, sc: float) -> Vector2:
 	var rel := world - Vector2(origin.x, origin.z)
 	return c + Vector2(rel.dot(right), -rel.dot(fwd)) * sc
+
+
+var range_lbl: Label = null
+
+
+## Laser rangefinder side-rail module: distance to whatever you're aiming at.
+func _rangefinder(p: PlayerController, st: Dictionary) -> void:
+	var on := bool(st.get("rangefinder", false)) and p.ads_amt > 0.6 and p.emp_amt() < 0.3
+	if range_lbl == null:
+		range_lbl = Label.new()
+		range_lbl.add_theme_font_size_override("font_size", 20)
+		range_lbl.add_theme_color_override("font_color", Color(1.0, 0.6, 0.25))
+		range_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+		range_lbl.add_theme_constant_override("outline_size", 4)
+		range_lbl.anchor_left = 0.5
+		range_lbl.anchor_right = 0.5
+		range_lbl.anchor_top = 0.5
+		range_lbl.anchor_bottom = 0.5
+		range_lbl.offset_left = 60
+		range_lbl.offset_top = 40
+		root.add_child(range_lbl)
+	range_lbl.visible = on
+	if not on:
+		return
+	var o := p.cam.global_position
+	var q := PhysicsRayQueryParameters3D.create(o, o - p.cam.global_transform.basis.z * 500.0, 1)
+	var hit := p.get_world_3d().direct_space_state.intersect_ray(q)
+	range_lbl.text = ("RNG %d m" % int(o.distance_to(hit["position"]))) if not hit.is_empty() else "RNG ---"

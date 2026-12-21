@@ -41,6 +41,8 @@ const APERTURE := {"reddot": [0, 0.022, Vector2(0.0104, 0.0104), -0.030, Vector2
 const RETICLE_SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_test_disabled, cull_disabled;
+EMPFN
+uniform float glitch = 0.0;
 uniform sampler2D tex : source_color, filter_linear_mipmap;
 uniform vec4 col : source_color = vec4(1.0);
 uniform int shape = 0;
@@ -73,9 +75,14 @@ void fragment() {
 	if (vis <= 0.0) {
 		discard;
 	}
-	vec4 t = texture(tex, UV);
+	// EMP: the reticle jitters, tears and blinks out
+	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float g = max(glitch, emp_amt(wp));
+	float tt = floor(TIME * 20.0);
+	vec2 juv = UV + vec2(emp_hash(tt) - 0.5, emp_hash(tt + 1.7) - 0.5) * 0.35 * g;
+	vec4 t = texture(tex, juv);
 	ALBEDO = col.rgb * t.rgb * 2.2;
-	ALPHA = t.a * col.a * vis;
+	ALPHA = t.a * col.a * vis * emp_flicker(g, vec3(0.0), TIME);
 }
 """
 static var _reticle_shader: Shader = null
@@ -167,11 +174,14 @@ static var _neon: ShaderMaterial = null
 const NEON_PULSE := """
 shader_type spatial;
 render_mode unshaded, cull_back;
+EMPFN
 uniform vec4 col : source_color = vec4(0.3, 0.95, 1.0, 1.0);
+uniform float glitch = 0.0;
 void fragment() {
 	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float p = 0.72 + 0.38 * sin(TIME * 3.2 - (wp.x + wp.z) * 35.0);
-	ALBEDO = col.rgb * p * 1.9;
+	float a = max(glitch, emp_amt(wp));
+	ALBEDO = col.rgb * p * 1.9 * emp_flicker(a, wp, TIME);
 }
 """
 
@@ -180,7 +190,7 @@ void fragment() {
 static func neon_material() -> ShaderMaterial:
 	if _neon == null:
 		var sh := Shader.new()
-		sh.code = NEON_PULSE
+		sh.code = NEON_PULSE.replace("EMPFN", Game.EMP_GLSL)
 		_neon = ShaderMaterial.new()
 		_neon.shader = sh
 	return _neon
@@ -279,6 +289,23 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 		if u != null:
 			u.position = _vec(gm.get("mount_laser" if SIDE_MOUNT.has(ub) else "mount_under", [0, -0.03, -0.3]))
 			body.add_child(u)
+	# side rail, stock accessory and trigger (built procedurally)
+	var side := str(atts.get("siderail", "noside"))
+	if side != "noside" and side != "" and not pistol:
+		var ml := _vec(gm.get("mount_laser", [0.025, 0.004, -0.33]))
+		var sm := _side_module(side)
+		sm.position = Vector3(-absf(ml.x) - 0.002, ml.y, ml.z + 0.035)
+		body.add_child(sm)
+	var smod := str(atts.get("stockmod", "nostockmod"))
+	if smod != "nostockmod" and smod != "" and stock_key != "":
+		var sn := model.find_child(stock_key, false, false)
+		if sn != null:
+			var bb := _node_aabb(sn as Node3D, model)
+			if bb.size.length() > 0.01:
+				body.add_child(_stock_mod(smod, bb))
+	var trig := str(atts.get("trigger", "stdtrigger"))
+	if trig != "stdtrigger" and trig != "":
+		body.add_child(_trigger_mod(trig, _vec(gm.get("grip", [0, -0.08, 0.07])), pistol))
 	# finish + no shadows from the viewmodel
 	var fm := finish_material(finish)
 	var meshes: Array = []
@@ -322,12 +349,14 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 		if optic_model.begins_with("scope") or optic_model == "acog" or optic_model == "lpvo" or optic_model == "prism":
 			cheek = maxf(cheek, rear + 0.075)
 	var eyepiece := {}
+	var reticle_node: MeshInstance3D = null
 	if optic_model != "":
 		var mo2 := _vec(gm.get("mount_optic", [0, 0.04, 0]))
 		if RETICLES.has(optic_model):
 			var rd: Array = RETICLES[optic_model]
 			var roff := float(rd[1])
 			var ret := _reticle(str(rd[0]), rd[2], APERTURE.get(optic_model, []), roff)
+			reticle_node = ret
 			ret.position = Vector3(0, sight_h, mo2.z + roff)
 			(slide if slide != null and pistol else body).add_child(ret)
 		if EYEPIECE_R.has(optic_model):
@@ -339,40 +368,348 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 		_walk_meshes(root, all_m)
 		for mi2: MeshInstance3D in all_m:
 			mi2.layers = 2      # viewmodel layer (hidden from the scope camera)
-	var counter: Label3D = null
-	if gm.has("display"):
-		counter = _ammo_display(gm, optic_model)
-		(slide if slide != null and bool(gm.get("display_top", false)) else body).add_child(counter)
-		if with_arms:
-			counter.layers = 2
+	var counter: Node3D = null
+	if gm.has("display") and with_arms:
+		counter = _ammo_holo(gm, Vector3(0, sight_h, cheek) * BULK, pistol)
+		root.add_child(counter)
+		var hm: Array = []
+		_walk_meshes(counter, hm)
+		for h: GeometryInstance3D in hm:
+			h.layers = 2
+		for l3: Label3D in counter.find_children("*", "Label3D", true, false):
+			l3.layers = 2
 	return {"node": root, "sight_h": sight_h * BULK.y, "muzzle": muzzle, "slide": slide, "ads_z": -cheek, "optic": optic_model,
-		"eyepiece": eyepiece, "sight_a": sight_a * BULK, "sight_b": sight_b * BULK, "eye_z": cheek, "counter": counter}
+		"eyepiece": eyepiece, "sight_a": sight_a * BULK, "sight_b": sight_b * BULK, "eye_z": cheek, "counter": counter, "reticle": reticle_node}
 
 
-## Live holographic magazine counter on the receiver (left side, or the slide top on pistols).
-static func _ammo_display(gm: Dictionary, optic_model: String) -> Label3D:
-	var l := Label3D.new()
-	l.text = "30"
-	l.font_size = 48
-	l.outline_size = 0
-	l.pixel_size = 0.00028
-	l.modulate = Color(0.35, 1.0, 1.0)
-	l.shaded = false
-	l.double_sided = false
-	var p := _vec(gm["display"])
-	l.position = p
-	if bool(gm.get("display_top", false)):
-		# readable from behind the slide: lying flat, facing up and slightly back
-		l.rotation = Vector3(-PI * 0.5 + 0.35, 0, 0)
-		l.pixel_size = 0.00016
-		l.position = p + Vector3(0, 0.0006, 0)
-		if optic_model != "":
-			l.position.z += 0.02
-	else:
-		l.rotation = Vector3(0, -PI * 0.5, 0)
-		l.position.x -= 0.0006
-	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return l
+const HOLO_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform float frac = 1.0;
+uniform float segs = 30.0;
+uniform vec4 col : source_color = vec4(0.3, 1.0, 1.0, 1.0);
+uniform float alpha = 1.0;
+uniform float glitch = 0.0;
+float h1(float x) { return fract(sin(x * 91.17) * 43758.55); }
+void fragment() {
+	vec2 uv = UV;
+	float t = floor(TIME * 24.0);
+	// EMP glitch: torn rows, jitter and drop-outs
+	float row = floor(uv.y * 14.0);
+	uv.x += (h1(row + t) - 0.5) * 0.25 * glitch * step(0.6, h1(row * 3.1 + t));
+	float drop = step(1.0 - glitch * 0.7, h1(t + 7.0));
+	float a = 0.0;
+	vec3 c = col.rgb;
+	// faint panel with scanlines
+	float scan = 0.55 + 0.45 * sin(uv.y * 160.0 - TIME * 6.0);
+	a += 0.06 * scan;
+	// frame corners
+	vec2 e = min(uv, 1.0 - uv);
+	float frame = step(min(e.x * 2.2, e.y), 0.035) * step(max(e.x * 2.2, e.y), 0.22);
+	a += frame * 0.8;
+	// segmented magazine bar along the bottom
+	if (uv.y > 0.70 && uv.y < 0.88 && uv.x > 0.06 && uv.x < 0.94) {
+		float bx = (uv.x - 0.06) / 0.88;
+		float n = clamp(segs, 1.0, 60.0);
+		float cell = fract(bx * n);
+		float idx = floor(bx * n);
+		float on = step(idx + 0.5, frac * n);
+		float gap = step(0.18, cell) * step(cell, 0.88);
+		float low = 1.0 - smoothstep(0.15, 0.35, frac);
+		c = mix(col.rgb, vec3(1.0, 0.22, 0.32), low);
+		a += gap * (on * 0.95 + (1.0 - on) * 0.12);
+	}
+	// edge glow underline
+	a += smoothstep(0.03, 0.0, abs(uv.y - 0.94)) * 0.35;
+	ALBEDO = c * 1.8;
+	ALPHA = clamp(a, 0.0, 1.0) * alpha * (1.0 - drop) * (0.85 + 0.15 * sin(TIME * 37.0));
+}
+"""
+static var _holo_shader: Shader = null
+
+
+## Floating holographic ammo readout that projects out from the side of the receiver:
+## a big round count, the magazine size, and a segmented bar that drains with each shot.
+static func _ammo_holo(gm: Dictionary, eye: Vector3, pistol: bool) -> Node3D:
+	if _holo_shader == null:
+		_holo_shader = Shader.new()
+		_holo_shader.code = HOLO_SHADER
+	var emit := _vec(gm["display"]) * BULK
+	var root := Node3D.new()
+	root.name = "ammo_holo"
+	var p := emit + (Vector3(-0.046, 0.026, 0.01) if not pistol else Vector3(-0.042, 0.03, 0.02))
+	var to_eye := eye - p
+	var b := Basis.looking_at(-to_eye.normalized(), Vector3.UP)
+	root.transform = Transform3D(b, p)
+	var w := 0.058 if not pistol else 0.05
+	var h := 0.03 if not pistol else 0.026
+	var q := QuadMesh.new()
+	q.size = Vector2(w, h)
+	var pm := ShaderMaterial.new()
+	pm.shader = _holo_shader
+	pm.render_priority = 20
+	var panel := MeshInstance3D.new()
+	panel.name = "panel"
+	panel.mesh = q
+	panel.material_override = pm
+	panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(panel)
+	var num := Label3D.new()
+	num.name = "num"
+	num.text = "30"
+	num.font_size = 64
+	num.pixel_size = 0.00021
+	num.outline_size = 10
+	num.outline_modulate = Color(0.0, 0.5, 0.6, 0.35)
+	num.modulate = Color(0.45, 1.0, 1.0)
+	num.shaded = false
+	num.double_sided = true
+	num.no_depth_test = true
+	num.render_priority = 22
+	num.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	num.position = Vector3(-w * 0.42, h * 0.12, 0.0005)
+	root.add_child(num)
+	var cap := Label3D.new()
+	cap.name = "cap"
+	cap.text = "/30"
+	cap.font_size = 32
+	cap.pixel_size = 0.00021
+	cap.modulate = Color(0.45, 1.0, 1.0, 0.6)
+	cap.shaded = false
+	cap.double_sided = true
+	cap.no_depth_test = true
+	cap.render_priority = 22
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	cap.position = Vector3(w * 0.42, h * 0.06, 0.0005)
+	root.add_child(cap)
+	# projector beam from the emitter on the receiver to the panel edges
+	var local_emit := root.transform.affine_inverse() * emit
+	var corners := [Vector3(-w * 0.5, -h * 0.5, 0), Vector3(w * 0.5, -h * 0.5, 0), Vector3(w * 0.5, h * 0.5, 0), Vector3(-w * 0.5, h * 0.5, 0)]
+	var verts := PackedVector3Array()
+	var cols := PackedColorArray()
+	for k: int in 4:
+		verts.append_array(PackedVector3Array([local_emit, corners[k], corners[(k + 1) % 4]]))
+		cols.append_array(PackedColorArray([Color(0.4, 1, 1, 0.5), Color(0.4, 1, 1, 0.0), Color(0.4, 1, 1, 0.0)]))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_COLOR] = cols
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var bm := StandardMaterial3D.new()
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	bm.vertex_color_use_as_albedo = true
+	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bm.no_depth_test = true
+	bm.render_priority = 19
+	var beam := MeshInstance3D.new()
+	beam.name = "beam"
+	beam.mesh = am
+	beam.material_override = bm
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(beam)
+	# emitter lens on the receiver
+	var lens := MeshInstance3D.new()
+	var lm := SphereMesh.new()
+	lm.radius = 0.0028
+	lm.height = 0.0056
+	lens.mesh = lm
+	lens.material_override = neon_material()
+	lens.position = local_emit
+	root.add_child(lens)
+	return root
+
+
+## Updates a holo counter: rounds, magazine size, reloading, EMP glitch (0..1) and fade (0..1).
+static func update_holo(holo: Node3D, n: int, mag: int, reloading: bool, glitch: float, fade: float) -> void:
+	if holo == null:
+		return
+	var num: Label3D = holo.get_node("num")
+	var cap: Label3D = holo.get_node("cap")
+	var panel: MeshInstance3D = holo.get_node("panel")
+	var beam: MeshInstance3D = holo.get_node("beam")
+	var frac := clampf(float(n) / float(maxi(mag, 1)), 0.0, 1.0)
+	var low := n <= mag / 4
+	var col := Color(1.0, 0.3, 0.4) if low else Color(0.45, 1.0, 1.0)
+	var t := ("%02d" % n) if not reloading else "--"
+	if n == 0 and not reloading:
+		t = "00"
+	if num.text != t:
+		num.text = t
+	var ct := "/%d" % mag if not reloading else "RELOAD"
+	if cap.text != ct:
+		cap.text = ct
+	var vis := 1.0 - glitch * (1.0 if randf() < glitch * 0.6 else 0.3)
+	num.modulate = Color(col.r, col.g, col.b, vis * fade)
+	cap.modulate = Color(col.r, col.g, col.b, 0.6 * vis * fade)
+	num.position.x = -0.024 + (randf() - 0.5) * 0.006 * glitch
+	var pm := panel.material_override as ShaderMaterial
+	pm.set_shader_parameter("frac", frac if not reloading else 0.0)
+	pm.set_shader_parameter("segs", float(mini(mag, 40)))
+	pm.set_shader_parameter("col", col)
+	pm.set_shader_parameter("glitch", glitch)
+	pm.set_shader_parameter("alpha", fade)
+	beam.visible = glitch < 0.5 or randf() < 0.3
+
+
+## Combined local AABB of a node's meshes, in the space of `space`.
+static func _node_aabb(n: Node3D, space: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	var ms: Array = []
+	_walk_meshes(n, ms)
+	for mi: MeshInstance3D in ms:
+		if mi.mesh == null:
+			continue
+		var xf := space.global_transform.affine_inverse() * mi.global_transform if mi.is_inside_tree() else _rel_xf(mi, space)
+		var bb := xf * mi.get_aabb()
+		out = bb if first else out.merge(bb)
+		first = false
+	return out
+
+
+static func _rel_xf(n: Node3D, space: Node3D) -> Transform3D:
+	var xf := n.transform
+	var p := n.get_parent()
+	while p != null and p != space and p is Node3D:
+		xf = (p as Node3D).transform * xf
+		p = p.get_parent()
+	return xf
+
+
+static func _bx_mi(sz: Vector3, mat: Material, pos: Vector3, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = sz
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation = rot
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+static func _cyl_mi(r: float, h: float, mat: Material, pos: Vector3, rot: Vector3 = Vector3.ZERO, segs: int = 16) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = h
+	cm.radial_segments = segs
+	cm.rings = 1
+	mi.mesh = cm
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation = rot
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+## Left-side rail modules (built at the mount, pointing down -Z).
+static func _side_module(kind: String) -> Node3D:
+	var n := Node3D.new()
+	n.name = "side_" + kind
+	var body_m := surface_material("polymer")
+	var metal := surface_material("steel")
+	var X := Vector3(0, 0, PI * 0.5)
+	var Z := Vector3(PI * 0.5, 0, 0)
+	n.add_child(_bx_mi(Vector3(0.006, 0.014, 0.03), metal, Vector3(0.0, 0, 0)))            # rail clamp
+	match kind:
+		"peq":
+			n.add_child(_bx_mi(Vector3(0.026, 0.03, 0.068), body_m, Vector3(-0.016, 0.002, -0.005)))
+			n.add_child(_bx_mi(Vector3(0.022, 0.006, 0.05), metal, Vector3(-0.016, 0.019, -0.005)))
+			for k: int in 2:
+				var lens := _cyl_mi(0.0055, 0.004, Game.glow_mat(Color(0.2, 1.0, 0.3) if k == 0 else Color(1.0, 0.2, 0.2), 2.4), Vector3(-0.016 + (k - 0.5) * 0.012, 0.004, -0.04), Z, 12)
+				n.add_child(lens)
+			n.add_child(_bx_mi(Vector3(0.002, 0.004, 0.03), neon_material(), Vector3(-0.0295, 0.008, -0.004)))
+		"sidelight":
+			n.add_child(_cyl_mi(0.011, 0.11, body_m, Vector3(-0.016, 0.0, -0.01), Z, 18))
+			n.add_child(_cyl_mi(0.0135, 0.028, metal, Vector3(-0.016, 0.0, -0.07), Z, 18))
+			n.add_child(_cyl_mi(0.0115, 0.002, Game.glow_mat(Color(1.0, 0.97, 0.85), 3.0), Vector3(-0.016, 0.0, -0.085), Z, 18))
+			n.add_child(_bx_mi(Vector3(0.008, 0.01, 0.014), surface_material("rubber"), Vector3(-0.016, 0.0, 0.05)))
+		"rangefinder":
+			n.add_child(_bx_mi(Vector3(0.024, 0.034, 0.06), body_m, Vector3(-0.015, 0.004, 0.0)))
+			n.add_child(_cyl_mi(0.008, 0.01, metal, Vector3(-0.015, 0.012, -0.034), Z, 14))
+			n.add_child(_cyl_mi(0.0065, 0.002, Game.glow_mat(Color(1.0, 0.3, 0.2), 2.0), Vector3(-0.015, 0.012, -0.04), Z, 14))
+			n.add_child(_bx_mi(Vector3(0.0015, 0.016, 0.03), Game.glow_mat(Color(1.0, 0.55, 0.15), 1.6), Vector3(-0.0275, 0.004, 0.006)))
+		"holomarker":
+			n.add_child(_bx_mi(Vector3(0.02, 0.026, 0.05), body_m, Vector3(-0.013, 0.0, 0.0)))
+			n.add_child(_cyl_mi(0.009, 0.003, Game.glow_mat(Color(1.0, 0.3, 0.8), 2.6), Vector3(-0.013, 0.0, -0.027), Z, 18))
+			var ring := MeshInstance3D.new()
+			var tm := TorusMesh.new()
+			tm.inner_radius = 0.0085
+			tm.outer_radius = 0.0105
+			ring.mesh = tm
+			ring.material_override = Game.glow_mat(Color(1.0, 0.3, 0.8), 2.2)
+			ring.position = Vector3(-0.013, 0.0, -0.033)
+			ring.rotation = Z
+			n.add_child(ring)
+		"smartlink":
+			n.add_child(_bx_mi(Vector3(0.022, 0.03, 0.075), metal, Vector3(-0.014, 0.003, -0.002)))
+			for k2: int in 4:
+				n.add_child(_bx_mi(Vector3(0.0015, 0.022, 0.003), neon_material(), Vector3(-0.0255, 0.003, -0.026 + k2 * 0.016)))
+			n.add_child(_cyl_mi(0.004, 0.06, surface_material("rubber"), Vector3(-0.012, -0.012, 0.055), Vector3(0.6, 0, 0), 10))   # data cable
+			n.add_child(_bx_mi(Vector3(0.012, 0.012, 0.012), Game.glow_mat(Color(0.3, 0.9, 1.0), 2.0), Vector3(-0.014, 0.02, -0.025)))
+	return n
+
+
+## Stock accessory fitted to the stock's bounding box (z+ is the butt end).
+static func _stock_mod(kind: String, bb: AABB) -> Node3D:
+	var n := Node3D.new()
+	n.name = "stockmod_" + kind
+	var c := bb.get_center()
+	var rear := bb.end.z
+	var top := bb.end.y
+	var hw := bb.size.x * 0.5
+	match kind:
+		"recoilpad":
+			n.add_child(_bx_mi(Vector3(bb.size.x * 1.08, bb.size.y * 0.92, 0.022), surface_material("rubber"), Vector3(c.x, c.y, rear + 0.01)))
+			for k: int in 4:
+				n.add_child(_bx_mi(Vector3(bb.size.x * 1.1, 0.002, 0.016), surface_material("polymer"), Vector3(c.x, c.y - bb.size.y * 0.3 + k * bb.size.y * 0.2, rear + 0.012)))
+		"cheekriser":
+			n.add_child(_bx_mi(Vector3(maxf(hw * 1.6, 0.026), 0.016, 0.085), surface_material("polymer"), Vector3(c.x, top + 0.007, rear - 0.075)))
+			n.add_child(_bx_mi(Vector3(0.002, 0.012, 0.07), neon_material(), Vector3(c.x - maxf(hw * 0.8, 0.013) - 0.001, top + 0.006, rear - 0.075)))
+		"shellcuff":
+			var cm := _bx_mi(Vector3(0.006, bb.size.y * 0.7, 0.07), surface_material("rubber"), Vector3(bb.position.x - 0.003, c.y, rear - 0.08))
+			n.add_child(cm)
+			for k2: int in 5:
+				n.add_child(_cyl_mi(0.0045, 0.024, Game.flat_mat(Color(0.75, 0.55, 0.2), 0.35, 0.8), Vector3(bb.position.x - 0.008, c.y, rear - 0.105 + k2 * 0.0125), Vector3.ZERO, 10))
+		"counterweight":
+			n.add_child(_bx_mi(Vector3(maxf(bb.size.x, 0.024), 0.022, 0.06), surface_material("steel"), Vector3(c.x, bb.position.y - 0.012, rear - 0.05)))
+			for k3: int in 4:
+				n.add_child(_bx_mi(Vector3(0.004, 0.006, 0.008), Game.glow_mat(Color(0.3, 1.0, 0.4) if k3 < 3 else Color(0.2, 0.25, 0.2), 2.0), Vector3(bb.position.x - 0.0005, bb.position.y - 0.012, rear - 0.07 + k3 * 0.012)))
+		"gyro":
+			var gp := Vector3(bb.position.x - 0.012, c.y, rear - 0.07)
+			n.add_child(_cyl_mi(0.022, 0.012, surface_material("steel"), gp, Vector3(0, 0, PI * 0.5), 24))
+			var ring := MeshInstance3D.new()
+			var tm := TorusMesh.new()
+			tm.inner_radius = 0.017
+			tm.outer_radius = 0.02
+			tm.rings = 24
+			ring.mesh = tm
+			ring.material_override = neon_material()
+			ring.position = gp + Vector3(-0.007, 0, 0)
+			ring.rotation = Vector3(0, 0, PI * 0.5)
+			n.add_child(ring)
+	return n
+
+
+## Trigger upgrades: a coloured trigger shoe, plus a glowing chip for the smart trigger.
+static func _trigger_mod(kind: String, grip: Vector3, pistol: bool) -> Node3D:
+	var n := Node3D.new()
+	n.name = "trigger_" + kind
+	var tcol := {"lighttrigger": Color(0.3, 0.7, 1.0), "flattrigger": Color(0.85, 0.85, 0.9), "hairtrigger": Color(1.0, 0.25, 0.3),
+		"binary": Color(1.0, 0.8, 0.2), "smarttrigger": Color(0.3, 1.0, 0.9)}
+	var c: Color = tcol.get(kind, Color.WHITE)
+	var tp := grip + (Vector3(0, 0.024, -0.072) if not pistol else Vector3(0, 0.03, -0.05))
+	var shoe := _bx_mi(Vector3(0.0062, 0.016 if kind != "flattrigger" else 0.018, 0.005), Game.glow_mat(c, 1.2), tp, Vector3(-0.25 if kind != "flattrigger" else 0.0, 0, 0))
+	n.add_child(shoe)
+	if kind == "smarttrigger" or kind == "binary":
+		for s: float in [-1.0, 1.0]:
+			n.add_child(_bx_mi(Vector3(0.0012, 0.008, 0.014), Game.glow_mat(c, 2.4), tp + Vector3(s * 0.012, 0.016, -0.006)))
+	return n
 
 
 ## Small emissive reticle drawn inside a dot sight; it moves with the gun like a real optic.
@@ -426,7 +763,7 @@ static func _reticle(style: String, col: Color, ap: Array = [], roff: float = 0.
 		q.size = Vector2(0.0085, 0.0085)
 	if _reticle_shader == null:
 		_reticle_shader = Shader.new()
-		_reticle_shader.code = RETICLE_SHADER
+		_reticle_shader.code = RETICLE_SHADER.replace("EMPFN", Game.EMP_GLSL)
 	var m := ShaderMaterial.new()
 	m.shader = _reticle_shader
 	m.render_priority = 30

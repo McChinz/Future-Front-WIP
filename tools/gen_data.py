@@ -6,8 +6,8 @@ import json, os, sys
 PROJ = sys.argv[1]
 PACK = sys.argv[2]
 
-PRI_SLOTS = ["optic", "muzzle", "barrel", "underbarrel", "magazine", "stock", "ammo", "finish"]
-SEC_SLOTS = ["optic", "muzzle", "underbarrel", "magazine", "ammo", "finish"]
+PRI_SLOTS = ["optic", "muzzle", "barrel", "underbarrel", "siderail", "magazine", "stock", "stockmod", "trigger", "ammo", "finish"]
+SEC_SLOTS = ["optic", "muzzle", "underbarrel", "magazine", "trigger", "ammo", "finish"]
 
 def w(id, name, slot, cls, unlock, damage, min_damage, rng, max_range, rpm, auto, mag, reserve, reload,
       hip, ads, recoil, ads_time, move, zoom, sound, pellets=1, headshot=1.5):
@@ -145,6 +145,27 @@ ATTACHMENTS = [
     a("precision", "Precision Stock", "stock", 17, LONG, {"recoil": 0.82, "ads_time": 1.09, "move": 0.97}, "Adjustable cheek riser."),
     a("tactical", "Tactical Stock", "stock", 25, LONG, {"recoil": 0.9, "ads_time": 0.95}, "Balanced all-rounder."),
     a("nostock", "No Stock", "stock", 35, LONG, {"move": 1.08, "ads_time": 0.82, "recoil": 1.35, "hip_spread": 0.9}, "Stripped for speed."),
+    # ---------------- side rail (left side of the handguard)
+    a("noside", "No Side Rail", "siderail", 1, ALL, {}, "Bare side rail."),
+    a("peq", "PEQ Laser Box", "siderail", 4, LONG, {"hip_spread": 0.82}, "IR/visible laser module: tighter hip fire."),
+    a("sidelight", "Side Flashlight", "siderail", 9, LONG, {"hip_spread": 0.9, "ads_time": 0.98}, "Offset light, slim and quick."),
+    a("rangefinder", "Laser Rangefinder", "siderail", 16, LONG, {"ads_spread": 0.9, "rangefinder": True}, "Shows target range while aiming."),
+    a("holomarker", "Holo Target Marker", "siderail", 27, LONG, {"assist": 1.25, "ads_time": 1.02}, "Projects a lock-on halo: stronger aim assist."),
+    a("smartlink", "Smart-Link Module", "siderail", 41, LONG, {"assist": 1.35, "hip_spread": 0.85, "ads_spread": 0.9}, "Neural fire-control: assist and accuracy."),
+    # ---------------- stock accessories
+    a("nostockmod", "No Stock Accessory", "stockmod", 1, ALL, {}, "Bare stock."),
+    a("recoilpad", "Recoil Pad", "stockmod", 3, LONG, {"recoil": 0.93}, "Thick rubber butt pad."),
+    a("cheekriser", "Cheek Riser", "stockmod", 8, LONG, {"ads_spread": 0.88, "ads_time": 1.02}, "Consistent cheek weld, steadier aim."),
+    a("shellcuff", "Ammo Cuff", "stockmod", 13, LONG, {"reload": 0.9}, "Spare rounds on the stock: faster reloads."),
+    a("counterweight", "Battery Counterweight", "stockmod", 21, LONG, {"recoil": 0.88, "move": 0.98}, "Rear weight balances muzzle rise."),
+    a("gyro", "Gyro Stabilizer", "stockmod", 38, LONG, {"recoil": 0.82, "ads_spread": 0.9, "ads_time": 1.05}, "Spinning gyro cancels recoil."),
+    # ---------------- triggers
+    a("stdtrigger", "Factory Trigger", "trigger", 1, ALL, {}, "Standard trigger pull."),
+    a("lighttrigger", "Light Trigger", "trigger", 5, ALL, {"rpm": 1.04}, "Lighter pull: slightly faster fire."),
+    a("flattrigger", "Flat-Face Trigger", "trigger", 12, ALL, {"ads_spread": 0.92, "recoil": 0.97}, "Straight-back pull, cleaner shots."),
+    a("hairtrigger", "Hair Trigger", "trigger", 19, ALL, {"rpm": 1.09, "hip_spread": 1.06}, "Hair-light break: faster, twitchier."),
+    a("binary", "Binary Trigger", "trigger", 31, ["dmr", "pistol", "shotgun", "sniper"], {"rpm": 1.3, "recoil": 1.08}, "Fires on pull and release."),
+    a("smarttrigger", "Smart Trigger", "trigger", 45, ALL, {"ads_spread": 0.82, "hip_spread": 0.9, "rpm": 0.96}, "Fire-control chip times each shot."),
     # ---------------- ammo
     a("fmj", "FMJ", "ammo", 1, ALL, {}, "Standard ball ammo."),
     a("hollow", "Hollow Point", "ammo", 6, ["ar", "smg", "lmg", "dmr", "pistol", "shotgun"], {"damage": 1.1, "max_range": 0.85}, "More damage up close."),

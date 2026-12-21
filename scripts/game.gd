@@ -5,11 +5,12 @@ const GameData = preload("res://scripts/game_data.gd")
 const SAVE_PATH := "user://save.json"
 const PACK_DIR_NAME := "FutureFront"
 const MAX_PLAYER_LEVEL := 30
-const MAX_GUN_LEVEL := 40
+const MAX_GUN_LEVEL := 50
 const START_CREDITS := 1500
-const SLOT_ORDER := ["optic", "muzzle", "barrel", "underbarrel", "magazine", "stock", "ammo", "finish"]
+const SLOT_ORDER := ["optic", "muzzle", "barrel", "underbarrel", "siderail", "magazine", "stock", "stockmod", "trigger", "ammo", "finish"]
 const SLOT_NAMES := {"optic": "Optic", "muzzle": "Muzzle", "barrel": "Barrel", "underbarrel": "Underbarrel",
-	"magazine": "Magazine", "stock": "Stock", "ammo": "Ammo", "finish": "Finish"}
+	"siderail": "Side Rail", "magazine": "Magazine", "stock": "Stock", "stockmod": "Stock Mod", "trigger": "Trigger",
+	"ammo": "Ammo", "finish": "Finish"}
 const DIFF_NAMES := ["Recruit", "Regular", "Hardened", "Veteran"]
 const RANK_TITLES := ["Private", "Private First Class", "Specialist", "Corporal", "Sergeant",
 	"Staff Sergeant", "Sergeant First Class", "Master Sergeant", "First Sergeant", "Sergeant Major",
@@ -44,6 +45,10 @@ func _ready() -> void:
 		autotest = true
 	if "--screenshots" in OS.get_cmdline_user_args():
 		shots = true
+	# EMP zones shared by every hologram / neon / light shader (xyz centre, w radius; strengths in emp_str)
+	for gname: String in ["emp_zone_a", "emp_zone_b"]:
+		RenderingServer.global_shader_parameter_add(gname, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(0, -9999, 0, 0))
+	RenderingServer.global_shader_parameter_add("emp_str", RenderingServer.GLOBAL_VAR_TYPE_VEC2, Vector2.ZERO)
 	load_save()
 	setup_input()
 	for i in 12:
@@ -202,6 +207,29 @@ func _load_wav(path: String) -> AudioStreamWAV:
 
 ## Material using a data pack texture (world-space triplanar tiling) with a colour fallback.
 ## Set by the match before the map is built: daylight visuals instead of night.
+## GLSL helpers pasted into shaders that react to EMP blasts.
+const EMP_GLSL := """
+global uniform vec4 emp_zone_a;
+global uniform vec4 emp_zone_b;
+global uniform vec2 emp_str;
+float emp_hash(float x) { return fract(sin(x * 78.233) * 43758.5453); }
+float emp_amt(vec3 wp) {
+	float a = 0.0;
+	if (emp_zone_a.w > 0.0) { a = max(a, emp_str.x * (1.0 - smoothstep(emp_zone_a.w * 0.7, emp_zone_a.w, distance(wp, emp_zone_a.xyz)))); }
+	if (emp_zone_b.w > 0.0) { a = max(a, emp_str.y * (1.0 - smoothstep(emp_zone_b.w * 0.7, emp_zone_b.w, distance(wp, emp_zone_b.xyz)))); }
+	return a;
+}
+// brightness multiplier: knocked out, with stuttering flickers back on
+float emp_flicker(float a, vec3 wp, float time) {
+	float t = floor(time * 16.0 + dot(wp, vec3(0.13, 0.07, 0.11)));
+	float on = step(0.8, emp_hash(t)) * (0.5 + 0.5 * emp_hash(t + 3.1));
+	return mix(1.0, on, clamp(a * 1.4, 0.0, 1.0));
+}
+// frozen / stuttering clock for animated holograms
+float emp_time(float a, float time) {
+	return a > 0.35 ? floor(time * 1.3) / 1.3 : time;
+}
+"""
 const WEATHER_NAMES := ["Dynamic", "Clear", "Overcast", "Rain", "Snow", "Windy", "Storm"]
 var is_day: bool = false
 const MAP_NAMES := ["Neon District", "Summit Vault", "Random"]
@@ -417,6 +445,10 @@ func gun_level(id: String) -> int:
 	return int(level_info(gun_total_xp(id), true)[0])
 
 
+func max_emps() -> int:
+	return 2 if player_level() >= 20 else 1
+
+
 func max_grenades() -> int:
 	return 2 if player_level() >= 12 else 1
 
@@ -608,6 +640,8 @@ func compute_stats(gun_id: String, att_ids = null) -> Dictionary:
 		s[k] = float(w.get(k, 0.0))
 	s["auto"] = bool(w.get("auto", true))
 	s["suppressed"] = false
+	s["assist"] = 1.0
+	s["rangefinder"] = false
 	s["cls"] = str(w["cls"])
 	s["name"] = str(w["name"])
 	s["sound"] = str(w.get("sound", "ar_shot"))
@@ -629,6 +663,8 @@ func compute_stats(gun_id: String, att_ids = null) -> Dictionary:
 				s["mag"] = roundf(float(s["mag"]) * float(v))
 			elif k == "suppressed":
 				s["suppressed"] = bool(v)
+			elif k == "rangefinder":
+				s["rangefinder"] = bool(v)
 			elif k == "set_pellets":
 				s["pellets"] = float(v)
 			elif k == "color":
@@ -803,10 +839,12 @@ func setup_input() -> void:
 		_set_action("fire", [_mb(MOUSE_BUTTON_LEFT), _jb(JOY_BUTTON_RIGHT_SHOULDER)], 0.4)
 		_set_action("ads", [_mb(MOUSE_BUTTON_RIGHT), _jb(JOY_BUTTON_LEFT_SHOULDER)], 0.4)
 		_set_action("grenade", [_key(KEY_G), _ja(JOY_AXIS_TRIGGER_RIGHT, 1.0)], 0.4)
+		_set_action("tactical", [_key(KEY_T), _ja(JOY_AXIS_TRIGGER_LEFT, 1.0)], 0.4)
 	else:
 		_set_action("fire", [_mb(MOUSE_BUTTON_LEFT), _ja(JOY_AXIS_TRIGGER_RIGHT, 1.0)], 0.4)
 		_set_action("ads", [_mb(MOUSE_BUTTON_RIGHT), _ja(JOY_AXIS_TRIGGER_LEFT, 1.0)], 0.4)
 		_set_action("grenade", [_key(KEY_G), _jb(JOY_BUTTON_RIGHT_SHOULDER)], 0.4)
+		_set_action("tactical", [_key(KEY_T), _jb(JOY_BUTTON_LEFT_SHOULDER)], 0.4)
 	_set_action("spec_prev", [_key(KEY_Q), _jb(JOY_BUTTON_LEFT_SHOULDER)])
 	_set_action("spec_next", [_key(KEY_E), _jb(JOY_BUTTON_RIGHT_SHOULDER)])
 	_set_action("jump", [_key(KEY_SPACE), _jb(JOY_BUTTON_A)])

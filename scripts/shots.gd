@@ -277,6 +277,15 @@ func run() -> void:
 	p.select_weapon(0)
 	await _settle(p, false)
 	await _snap("06w_hip_ammo_counter")
+	p.ammo[0] = 8
+	await _wait(0.3)
+	await _snap("06w2_counter_low")
+	p.ammo[0] = 30
+	p.rebuild_weapon(0, "m4", ["holo", "peq", "cheekriser", "smarttrigger", "extmag"])
+	p.select_weapon(0)
+	await _settle(p, false)
+	await _snap("06w3_hip_new_attachments")
+	await _emp_and_squads(m, p)
 	# jetpack view: hovering above the street
 	var keep := p.global_position
 	p.global_position = keep + Vector3(0, 9.0, 0)
@@ -335,9 +344,6 @@ func run() -> void:
 	await _snap("09_results")
 	await _weather_session(0, 0, 3, "16_city_rain_night")
 	await _weather_session(0, 1, 5, "17_city_windy_day")
-	await _weather_session(1, 1, 6, "18_mountain_blizzard")
-	await _weather_session(0, 1, 6, "19_city_storm_day")
-	await _weather_session(1, 0, 4, "20_mountain_snow_night")
 	print("SHOTS DONE")
 	get_tree().quit()
 
@@ -398,6 +404,11 @@ func _gun_range() -> void:
 		["ksg", {"optic": "reddot"}, Color("#232427")],
 		["usp", {}, Color("#232427")],
 		["python", {}, Color("#6f747a")],
+		["m4", {"optic": "holo", "siderail": "peq", "stockmod": "cheekriser", "trigger": "smarttrigger", "magazine": "extmag"}, Color("#232427"), true],
+		["scarh", {"optic": "acog", "siderail": "smartlink", "stockmod": "gyro", "trigger": "binary"}, Color("#8a7550"), true],
+		["ak74", {"optic": "kobra", "siderail": "sidelight", "stockmod": "shellcuff", "trigger": "hairtrigger"}, Color("#232427"), true],
+		["m14", {"optic": "scope4", "siderail": "rangefinder", "stockmod": "recoilpad", "trigger": "flattrigger"}, Color("#4c5a3a"), true],
+		["vector", {"optic": "reddot", "siderail": "holomarker", "stockmod": "counterweight", "trigger": "lighttrigger"}, Color("#6f747a"), true],
 	]
 	var idx := 0
 	for su in setups:
@@ -410,11 +421,12 @@ func _gun_range() -> void:
 		var pistol := str(Game.weapons[gid]["cls"]) == "pistol"
 		var span := 0.55 if pistol else 1.25
 		var cz := -0.02 if pistol else -0.12
-		cam.global_position = Vector3(span * 0.95, span * 0.22, cz + span * 0.42)
+		var left := su.size() > 3 and bool(su[3])
+		cam.global_position = Vector3(span * 0.95 * (-1.0 if left else 1.0), span * 0.22, cz + span * 0.42)
 		cam.look_at(Vector3(0, -0.03, cz), Vector3.UP)
 		await _wait(0.5)
 		idx += 1
-		await _snap("gun_%02d_%s" % [idx, gid])
+		await _snap(("gun_%02d_%s" % [idx, gid]) + ("_newatts" if left else ""))
 		g.queue_free()
 	# soldier turntable (both teams)
 	DirAccess.make_dir_recursive_absolute(dir + "/gif")
@@ -694,3 +706,57 @@ func _weather_session(map_id: int, day: int, wx: int, prefix: String) -> void:
 	p.vm_root.visible = true
 	m.quit_match()
 	await _wait(2.5)
+
+
+## An enemy EMP going off in front of the player (reticle/counter/HUD glitch, lights and
+## holograms knocked out), then a look down on a squad moving together.
+func _emp_and_squads(m, p: PlayerController) -> void:
+	var red: Bot = null
+	for b: Bot in m.teams[1]:
+		if b.alive:
+			red = b
+			break
+	if red != null:
+		var fwd := -p.cam.global_transform.basis.z
+		fwd.y = 0.0
+		fwd = fwd.normalized()
+		m.spawn_grenade(p.global_position + fwd * 7.0 + Vector3(0, 1.5, 0), Vector3(0, -1, 0), red, "emp")
+		p.force_ads = true
+		await _settle(p, true)
+		await _wait(1.6)
+		await _snap("21_emp_hit_ads")
+		p.force_ads = false
+		await _settle(p, false)
+		await _wait(0.2)
+		await _snap("21b_emp_hit_hip")
+		for k: int in 30:
+			for j: int in 2:
+				await get_tree().physics_frame
+			await RenderingServer.frame_post_draw
+			_save_frame("emp_glitch", k)
+	# find a moving blue squad and follow it from above
+	var best: Dictionary = {}
+	for sq: Dictionary in m.squads:
+		if int(sq["team"]) == 0 and (sq["members"] as Array).size() >= 4 and not (sq["leader"] as Bot).in_spawn:
+			best = sq
+			break
+	if best.is_empty():
+		return
+	p.vm_root.visible = false
+	var c := _free_cam(m)
+	for k2: int in 48:
+		var ld: Bot = best["leader"]
+		if not ld.alive:
+			break
+		var back := Vector3(sin(ld.yaw), 0, cos(ld.yaw))
+		c.global_position = c.global_position.lerp(ld.pos + back * 14.0 + Vector3(0, 13.0, 0), 1.0 if k2 == 0 else 0.25)
+		c.look_at(ld.pos + Vector3(0, 0.5, 0), Vector3.UP)
+		for j2: int in 4:
+			await get_tree().physics_frame
+		await RenderingServer.frame_post_draw
+		_save_frame("squad_move", k2)
+		if k2 == 20:
+			await _snap("22_squad_overhead")
+	c.queue_free()
+	p.cam.make_current()
+	p.vm_root.visible = true

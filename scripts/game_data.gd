@@ -51,8 +51,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -88,8 +91,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -125,8 +131,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -162,8 +171,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -199,8 +211,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -236,8 +251,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -273,8 +291,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -310,8 +331,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -347,8 +371,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -384,8 +411,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -421,8 +451,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -458,8 +491,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -495,8 +531,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -532,8 +571,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -569,8 +611,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -606,8 +651,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -643,8 +691,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -680,8 +731,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -717,8 +771,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -754,8 +811,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -791,8 +851,11 @@ const DATA = {
     "muzzle",
     "barrel",
     "underbarrel",
+    "siderail",
     "magazine",
     "stock",
+    "stockmod",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -828,6 +891,7 @@ const DATA = {
     "muzzle",
     "underbarrel",
     "magazine",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -863,6 +927,7 @@ const DATA = {
     "muzzle",
     "underbarrel",
     "magazine",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -898,6 +963,7 @@ const DATA = {
     "muzzle",
     "underbarrel",
     "magazine",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -933,6 +999,7 @@ const DATA = {
     "muzzle",
     "underbarrel",
     "magazine",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -968,6 +1035,7 @@ const DATA = {
     "muzzle",
     "underbarrel",
     "magazine",
+    "trigger",
     "ammo",
     "finish"
    ],
@@ -1869,6 +1937,319 @@ const DATA = {
    },
    "desc": "Stripped for speed.",
    "price": 3500
+  },
+  {
+   "id": "noside",
+   "name": "No Side Rail",
+   "slot": "siderail",
+   "unlock": 1,
+   "classes": [
+    "all"
+   ],
+   "mods": {},
+   "desc": "Bare side rail.",
+   "price": 0
+  },
+  {
+   "id": "peq",
+   "name": "PEQ Laser Box",
+   "slot": "siderail",
+   "unlock": 4,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "hip_spread": 0.82
+   },
+   "desc": "IR/visible laser module: tighter hip fire.",
+   "price": 600
+  },
+  {
+   "id": "sidelight",
+   "name": "Side Flashlight",
+   "slot": "siderail",
+   "unlock": 9,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "hip_spread": 0.9,
+    "ads_time": 0.98
+   },
+   "desc": "Offset light, slim and quick.",
+   "price": 1050
+  },
+  {
+   "id": "rangefinder",
+   "name": "Laser Rangefinder",
+   "slot": "siderail",
+   "unlock": 16,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "ads_spread": 0.9,
+    "rangefinder": true
+   },
+   "desc": "Shows target range while aiming.",
+   "price": 1700
+  },
+  {
+   "id": "holomarker",
+   "name": "Holo Target Marker",
+   "slot": "siderail",
+   "unlock": 27,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "assist": 1.25,
+    "ads_time": 1.02
+   },
+   "desc": "Projects a lock-on halo: stronger aim assist.",
+   "price": 2750
+  },
+  {
+   "id": "smartlink",
+   "name": "Smart-Link Module",
+   "slot": "siderail",
+   "unlock": 41,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "assist": 1.35,
+    "hip_spread": 0.85,
+    "ads_spread": 0.9
+   },
+   "desc": "Neural fire-control: assist and accuracy.",
+   "price": 4100
+  },
+  {
+   "id": "nostockmod",
+   "name": "No Stock Accessory",
+   "slot": "stockmod",
+   "unlock": 1,
+   "classes": [
+    "all"
+   ],
+   "mods": {},
+   "desc": "Bare stock.",
+   "price": 0
+  },
+  {
+   "id": "recoilpad",
+   "name": "Recoil Pad",
+   "slot": "stockmod",
+   "unlock": 3,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "recoil": 0.93
+   },
+   "desc": "Thick rubber butt pad.",
+   "price": 500
+  },
+  {
+   "id": "cheekriser",
+   "name": "Cheek Riser",
+   "slot": "stockmod",
+   "unlock": 8,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "ads_spread": 0.88,
+    "ads_time": 1.02
+   },
+   "desc": "Consistent cheek weld, steadier aim.",
+   "price": 950
+  },
+  {
+   "id": "shellcuff",
+   "name": "Ammo Cuff",
+   "slot": "stockmod",
+   "unlock": 13,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "reload": 0.9
+   },
+   "desc": "Spare rounds on the stock: faster reloads.",
+   "price": 1450
+  },
+  {
+   "id": "counterweight",
+   "name": "Battery Counterweight",
+   "slot": "stockmod",
+   "unlock": 21,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "recoil": 0.88,
+    "move": 0.98
+   },
+   "desc": "Rear weight balances muzzle rise.",
+   "price": 2200
+  },
+  {
+   "id": "gyro",
+   "name": "Gyro Stabilizer",
+   "slot": "stockmod",
+   "unlock": 38,
+   "classes": [
+    "ar",
+    "smg",
+    "lmg",
+    "dmr",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "recoil": 0.82,
+    "ads_spread": 0.9,
+    "ads_time": 1.05
+   },
+   "desc": "Spinning gyro cancels recoil.",
+   "price": 3800
+  },
+  {
+   "id": "stdtrigger",
+   "name": "Factory Trigger",
+   "slot": "trigger",
+   "unlock": 1,
+   "classes": [
+    "all"
+   ],
+   "mods": {},
+   "desc": "Standard trigger pull.",
+   "price": 0
+  },
+  {
+   "id": "lighttrigger",
+   "name": "Light Trigger",
+   "slot": "trigger",
+   "unlock": 5,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "rpm": 1.04
+   },
+   "desc": "Lighter pull: slightly faster fire.",
+   "price": 700
+  },
+  {
+   "id": "flattrigger",
+   "name": "Flat-Face Trigger",
+   "slot": "trigger",
+   "unlock": 12,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "ads_spread": 0.92,
+    "recoil": 0.97
+   },
+   "desc": "Straight-back pull, cleaner shots.",
+   "price": 1350
+  },
+  {
+   "id": "hairtrigger",
+   "name": "Hair Trigger",
+   "slot": "trigger",
+   "unlock": 19,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "rpm": 1.09,
+    "hip_spread": 1.06
+   },
+   "desc": "Hair-light break: faster, twitchier.",
+   "price": 2000
+  },
+  {
+   "id": "binary",
+   "name": "Binary Trigger",
+   "slot": "trigger",
+   "unlock": 31,
+   "classes": [
+    "dmr",
+    "pistol",
+    "shotgun",
+    "sniper"
+   ],
+   "mods": {
+    "rpm": 1.3,
+    "recoil": 1.08
+   },
+   "desc": "Fires on pull and release.",
+   "price": 3150
+  },
+  {
+   "id": "smarttrigger",
+   "name": "Smart Trigger",
+   "slot": "trigger",
+   "unlock": 45,
+   "classes": [
+    "all"
+   ],
+   "mods": {
+    "ads_spread": 0.82,
+    "hip_spread": 0.9,
+    "rpm": 0.96
+   },
+   "desc": "Fire-control chip times each shot.",
+   "price": 4500
   },
   {
    "id": "fmj",

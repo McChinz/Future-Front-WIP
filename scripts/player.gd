@@ -2,6 +2,7 @@ class_name PlayerController
 extends CharacterBody3D
 ## First-person player: movement, look (with controller aim assist), weapons, grenades.
 
+var emp_t := 0.0             # EMP hit: electronics glitch while > 0
 var lift_exit := INF          # lift shafts: height where the sideways push kicks in
 var lift_push := Vector3.ZERO
 var match_ref = null   # match.gd (untyped so its methods resolve at runtime)
@@ -38,6 +39,7 @@ var bloom: float = 0.0
 var yaw: float = 0.0
 var pitch: float = 0.0
 var grenades: int = 1
+var emps: int = 1
 var regen_delay: float = 0.0
 var step_t: float = 0.0
 var bob_t: float = 0.0
@@ -81,12 +83,16 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_opaque;
 uniform sampler2D scope_tex : source_color, filter_linear;
 uniform int style = 0;
+uniform float glitch = 0.0;
+float hsh(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float ln(float v, float w) { return 1.0 - smoothstep(w * 0.6, w, abs(v)); }
 void fragment() {
 	vec2 uv = UV;
 	vec2 q = uv - vec2(0.5);
 	float d = length(q);
 	if (d > 0.5) { discard; }
+	float tt = floor(TIME * 22.0);
+	uv.x += (hsh(vec2(floor(uv.y * 30.0), tt)) - 0.5) * 0.06 * glitch * step(0.5, hsh(vec2(tt, 3.0)));
 	vec3 c = texture(scope_tex, uv).rgb;
 	float w = 0.0035;
 	vec3 ink = vec3(0.01, 0.01, 0.02);
@@ -152,6 +158,9 @@ void fragment() {
 			c = mix(c, hot * 1.4, 1.0 - smoothstep(0.004, 0.0055, d));
 		}
 	}
+	// EMP: static and the illuminated reticle flickering out
+	float stat = hsh(uv * 300.0 + tt);
+	c = mix(c, vec3(stat) * 0.6, glitch * 0.45 * step(0.3, hsh(vec2(tt, 9.0))));
 	c *= smoothstep(0.5, 0.42, d);
 	ALBEDO = c;
 }
@@ -200,6 +209,7 @@ func setup(m: Node, spawn: Vector3, face_yaw: float) -> void:
 	cam.fov = base_fov
 	cam.make_current()
 	grenades = Game.max_grenades()
+	emps = Game.max_emps()
 	for slot: String in ["primary", "secondary"]:
 		var gid := Game.loadout_gun(slot)
 		if gid == "":
@@ -257,6 +267,24 @@ func setup(m: Node, spawn: Vector3, face_yaw: float) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+## Pushes the EMP glitch into the current gun's reticle, scope lens and neon.
+func _apply_emp_glitch() -> void:
+	var g := emp_amt()
+	var meta: Dictionary = gun_meta[cur]
+	var ret = meta.get("reticle", null)
+	if ret != null:
+		((ret as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("glitch", g)
+	var lens = scope_quads[cur] if cur < scope_quads.size() else null
+	if lens != null:
+		((lens as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("glitch", g)
+	GunModel.neon_material().set_shader_parameter("glitch", g)
+
+
+## 0..1 strength of the EMP glitch on this player's electronics.
+func emp_amt() -> float:
+	return clampf(emp_t / 2.5, 0.0, 1.0)
+
+
 func cur_stats() -> Dictionary:
 	return weapons_st[cur]
 
@@ -271,9 +299,12 @@ func _physics_process(dt: float) -> void:
 	if match_ref == null:
 		return
 	pos = global_position
+	if emp_t > 0.0:
+		emp_t = maxf(0.0, emp_t - dt)
 	if not alive:
 		return
 	time_alive += dt
+	_apply_emp_glitch()
 	var st: Dictionary = weapons_st[cur]
 	_look(dt, st)
 	_move(dt, st)
@@ -300,8 +331,9 @@ func _look(dt: float, st: Dictionary) -> void:
 	var assist: Dictionary = {}
 	if aim_assist and match_ref.has_method("aim_assist_query"):
 		assist = match_ref.aim_assist_query(cam.global_position, -cam.global_transform.basis.z, 5.0 if ads_amt > 0.5 else 7.0)
+	var a_str := clampf(assist_strength * float(st.get("assist", 1.0)), 0.0, 1.0)
 	if not assist.is_empty():
-		rate *= lerpf(1.0, 0.45, assist_strength)   # slowdown over targets
+		rate *= lerpf(1.0, 0.45, a_str)   # slowdown over targets
 	var dyaw := -lv.x * rate * dt
 	var dpitch := -lv.y * rate * dt * (-1.0 if invert_y else 1.0)
 	dyaw -= mouse_delta.x * 0.0025 * sens / zoom
@@ -316,15 +348,15 @@ func _look(dt: float, st: Dictionary) -> void:
 		var wp: float = assist["want_pitch"]
 		var tid := int(assist["id"])
 		if tid == aa_id:
-			var follow := 0.8 * assist_strength * (1.0 if (m > 0.1 or moving or ads) else 0.45)
+			var follow := 0.8 * a_str * (1.0 if (m > 0.1 or moving or ads) else 0.45)
 			yaw += wrapf(wy - aa_yaw, -PI, PI) * follow
 			pitch += (wp - aa_pitch) * follow
 		aa_id = tid
 		aa_yaw = wy
 		aa_pitch = wp
-		var pull := (2.6 if (m > 0.15 or moving) else 0.7) * assist_strength
+		var pull := (2.6 if (m > 0.15 or moving) else 0.7) * a_str
 		if ads and ads_amt > 0.05 and ads_amt < 0.98:
-			pull = 9.0 * assist_strength
+			pull = 9.0 * a_str
 		var ay: float = assist["dyaw"]
 		var ap: float = assist["dpitch"]
 		yaw += ay * clampf(pull * dt, 0.0, 0.5)
@@ -536,6 +568,11 @@ func _weapon(dt: float, st: Dictionary) -> void:
 		var fwd := -cam.global_transform.basis.z
 		match_ref.spawn_grenade(cam.global_position + fwd * 0.6, fwd * 19.0 + Vector3.UP * 4.0 + velocity * 0.5, self)
 		Game.sfx("throw", -4.0)
+	if Input.is_action_just_pressed("tactical") and emps > 0 and reload_t <= 0.0:
+		emps -= 1
+		var fwd2 := -cam.global_transform.basis.z
+		match_ref.spawn_grenade(cam.global_position + fwd2 * 0.6, fwd2 * 20.0 + Vector3.UP * 4.0 + velocity * 0.5, self, "emp")
+		Game.sfx("throw", -4.0, 1.15)
 	var pressed := Input.is_action_pressed("fire")
 	var trigger := pressed if bool(st["auto"]) else Input.is_action_just_pressed("fire")
 	if not pressed:
@@ -696,13 +733,8 @@ func _update_counter() -> void:
 	var c = gun_meta[cur].get("counter", null)
 	if c == null:
 		return
-	var lab := c as Label3D
-	var n := int(ammo[cur])
-	var t := ("%02d" % n) if reload_t <= 0.0 else "--"
-	if lab.text != t:
-		lab.text = t
-	var low := n <= int(weapons_st[cur]["mag"]) / 4
-	lab.modulate = Color(1.0, 0.25, 0.4) if low else Color(0.35, 1.0, 1.0)
+	var mag := int(weapons_st[cur]["mag"])
+	GunModel.update_holo(c as Node3D, int(ammo[cur]), mag, reload_t > 0.0, emp_amt(), lerpf(1.0, 0.55, ads_amt))
 
 
 ## Replaces weapon slot i (used by the screenshot tool to show different sights).

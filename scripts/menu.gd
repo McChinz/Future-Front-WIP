@@ -798,7 +798,7 @@ func _set_edit(gid: String) -> void:
 	mid_box.add_child(sp)
 	for slot in Game.gun_slots(gid):
 		var s := str(slot)
-		var b := _btn(mid_box, "", func() -> void: _open_picker(gid, s), 520.0, 50.0)
+		var b := _btn(mid_box, "", func() -> void: _open_picker(gid, s), 520.0, 40.0)
 		b.set_meta("slot", s)
 		b.focus_entered.connect(func() -> void: _describe(gid, s))
 		_slot_text(b, gid, s)

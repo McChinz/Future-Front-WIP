@@ -30,6 +30,8 @@ const TEAM_COLORS := [Color(0.10, 0.14, 0.26), Color(0.26, 0.07, 0.10)]
 const GEAR_COLORS := [Color(0.62, 0.67, 0.74), Color(0.15, 0.15, 0.17)]   # white-blue vs black exo armour
 const TEAM_NAMES := ["BLUE", "RED"]
 const FRAG := {"id": "frag", "name": "Frag Grenade", "headshot": 1.0}
+const EMP_RADIUS := 15.0
+const EMP_TIME := 6.0
 const ROLE_WEAPONS := [
 	{"smg": 45.0, "shotgun": 25.0, "ar": 30.0},
 	{"ar": 55.0, "lmg": 12.0, "smg": 15.0, "dmr": 10.0, "shotgun": 8.0},
@@ -69,6 +71,9 @@ var puffs: Array = []
 var puff_t: Array = []
 var puff_i: int = 0
 var grenades: Array = []
+var emp_zones: Array = []     # {pos, t}
+var squads: Array = []        # see _form_squads()
+var _squad_t := 0.0
 var fx: Array = []
 
 var stats := {"kills": 0, "headshots": 0, "assists": 0, "damage": 0.0, "shots": 0, "hits": 0,
@@ -347,17 +352,25 @@ func _bot_transform(b: Bot) -> Transform3D:
 
 func _render_bot(b: Bot) -> void:
 	var t := b.team
-	var tr := _bot_transform(b)
+	var tr0 := _bot_transform(b)
+	var crouch := 0.42 if (b.crouching and b.alive and not b.on_roof) else 0.0
+	var tr := tr0
+	tr.origin.y -= crouch
 	var up_mm: MultiMesh = mm_upper[t]
 	up_mm.set_instance_transform(b.mm_i, tr)
 	var hip := Vector3(0, 0.9, 0)
-	(mm_leg_l[t] as MultiMesh).set_instance_transform(b.mm_i, tr * Transform3D(Basis(Vector3.RIGHT, b.swing), hip))
-	(mm_leg_r[t] as MultiMesh).set_instance_transform(b.mm_i, tr * Transform3D(Basis(Vector3.RIGHT, -b.swing), hip))
+	var sl := b.swing
+	var sr := -b.swing
+	if crouch > 0.0:
+		sl = 1.25      # kneeling: one thigh forward, the other knee down
+		sr = -0.35
+	(mm_leg_l[t] as MultiMesh).set_instance_transform(b.mm_i, tr * Transform3D(Basis(Vector3.RIGHT, sl), hip))
+	(mm_leg_r[t] as MultiMesh).set_instance_transform(b.mm_i, tr * Transform3D(Basis(Vector3.RIGHT, sr), hip))
 	var gmm: MultiMesh = mm_guns[t][b.gun_id]
 	var goff: Transform3D = gun_offsets[b.gun_id]
 	gmm.set_instance_transform(b.gun_i, tr * goff)
 	if t == 0:
-		mm_marker.set_instance_transform(b.mm_i, Transform3D(Basis(Vector3.FORWARD, PI), b.pos + Vector3(0, 2.25, 0)) if b.alive else hidden_tr)
+		mm_marker.set_instance_transform(b.mm_i, Transform3D(Basis(Vector3.FORWARD, PI), b.pos + Vector3(0, 2.25 - crouch, 0)) if b.alive else hidden_tr)
 	var fl := b.flash_t > 0.0 and b.alive
 	if fl or b.flash_on:
 		b.flash_on = fl
@@ -474,23 +487,72 @@ func _spawn_bots() -> void:
 			if b.role == Bot.RUSHER:
 				b.speed = rng.randf_range(6.0, 6.8)
 			b.offset = Vector2(rng.randf_range(-3.0, 3.0), rng.randf_range(-3.0, 3.0))
-			var ents: Array = entries[team]
-			var en: int = ents[rng.randi() % ents.size()]
-			var np: Vector3 = city.net.pts[en]
-			b.pos = Vector3(_spawn_x(team), 0.0, clampf(np.z + rng.randf_range(-6.0, 6.0), 3.0, city.size - 3.0))
-			b.base_y = 0.0
-			b.next_node = en
-			b.cur_node = en
-			b.in_spawn = true
-			b.hold_t = rng.randf_range(0.0, 3.0) if b.role != Bot.RUSHER else 0.0
-			b.goal = _pick_goal(b)
+			b.frags = 1 if rng.randf() < 0.6 else 0
+			b.emps = 1 if rng.randf() < 0.3 else 0
 			b.think_t = rng.randf() * 0.3
 			b.yaw = -PI * 0.5 if team == 0 else PI * 0.5
 			b.strafe_t = rng.randf()
 			b.hop_cd = rng.randf_range(2.0, 6.0)
+			b.in_spawn = true
 			teams[team].append(b)
 			all_bots.append(b)
 		alive_count[team] = TEAM_SIZE
+		_form_squads(team)
+	# place each squad together at one spawn entry, leaving together
+	for b2: Bot in all_bots:
+		var ents: Array = entries[b2.team]
+		var en: int = ents[rng.randi() % ents.size()]
+		var hold := rng.randf_range(0.0, 3.0)
+		if b2.squad >= 0:
+			var sq: Dictionary = squads[b2.squad]
+			en = int(sq["entry"])
+			hold = float(sq["start"]) + b2.slot * 0.35
+		var np: Vector3 = city.net.pts[en]
+		b2.pos = Vector3(_spawn_x(b2.team) + rng.randf_range(-3.0, 3.0), 0.0, clampf(np.z + rng.randf_range(-5.0, 5.0), 3.0, city.size - 3.0))
+		b2.base_y = 0.0
+		b2.next_node = en
+		b2.cur_node = en
+		b2.hold_t = hold
+		b2.goal = _pick_goal(b2)
+
+
+## Splits a team (minus the roof snipers, who work alone) into fire teams of 4-6.
+## Each squad gets a job from its members' roles: assault, flank, hold (anchor) or line.
+func _form_squads(team: int) -> void:
+	var pool: Array = []
+	for b: Bot in teams[team]:
+		if b.role != Bot.ROOF:
+			pool.append(b)
+	pool.sort_custom(func(a: Bot, c: Bot) -> bool: return a.role < c.role)   # similar roles end up together
+	var i := 0
+	while i < pool.size():
+		var n := mini(rng.randi_range(4, 6), pool.size() - i)
+		if pool.size() - i - n < 3 and pool.size() - i - n > 0:
+			n = pool.size() - i
+		var members: Array = pool.slice(i, i + n)
+		i += n
+		var counts := [0, 0, 0, 0, 0]
+		for m: Bot in members:
+			counts[m.role] += 1
+		var kind := "line"
+		if counts[Bot.RUSHER] >= maxi(counts[Bot.FLANKER], counts[Bot.ANCHOR]) and counts[Bot.RUSHER] >= 2:
+			kind = "assault"
+		elif counts[Bot.FLANKER] >= 2:
+			kind = "flank"
+		elif counts[Bot.ANCHOR] >= 2:
+			kind = "anchor"
+		var sq := {"id": squads.size(), "team": team, "members": members, "leader": members[0], "kind": kind,
+			"state": "move", "goal": -1, "contact": Vector3.ZERO, "contact_t": -100.0, "ver": 0, "size0": members.size(),
+			"nade_cd": rng.randf_range(4.0, 10.0), "side": 1.0 if rng.randf() < 0.5 else -1.0,
+			"entry": int((entries[team] as Array)[rng.randi() % (entries[team] as Array).size()]), "start": rng.randf_range(0.0, 3.0)}
+		for k: int in members.size():
+			var mb: Bot = members[k]
+			mb.squad = squads.size()
+			mb.slot = k
+			if kind == "assault":
+				mb.speed = minf(mb.speed, 6.0)   # rushers keep pace with their team instead of sprinting off alone
+		squads.append(sq)
+		sq["goal"] = _squad_goal(sq)
 
 
 func _claim_perch(team: int) -> int:
@@ -535,7 +597,7 @@ func _place_street_lights() -> void:
 			var e2: Array = best[i][1]
 			ol.global_position = (e2[0] as Vector3) + Vector3(0, -0.4, 0)
 			ol.light_color = e2[1]
-			ol.visible = true
+			ol.visible = not _in_emp(e2[0]) or rng.randf() < 0.15
 		else:
 			ol.visible = false
 
@@ -545,7 +607,7 @@ func _physics_process(dt: float) -> void:
 	sound_budget = 4
 	street_light_t -= dt
 	if street_light_t <= 0.0:
-		street_light_t = 0.3
+		street_light_t = 0.3 if emp_zones.is_empty() else 0.08
 		_place_street_lights()
 	for b: Bot in all_bots:
 		if b.alive:
@@ -555,6 +617,12 @@ func _physics_process(dt: float) -> void:
 			_bot_dead(b, dt)
 	_update_fx(dt)
 	_update_grenades(dt)
+	_update_emp(dt)
+	_squad_t -= dt
+	if _squad_t <= 0.0:
+		_squad_t = 0.5
+		for sq: Dictionary in squads:
+			_squad_think(sq)
 	if not player.alive:
 		_spectate(dt)
 	if ended:
@@ -592,6 +660,15 @@ func _autotest_step(dt: float) -> void:
 		_player_killed(player, FRAG, false)
 	if _autotest_t > 25.0 and grenades.is_empty() and _autotest_t < 26.0:
 		spawn_grenade(Vector3(10, 2, city.size * 0.5), Vector3(5, 3, 0), player)
+	if _autotest_t > 30.0 and _autotest_t - dt <= 30.0:
+		spawn_grenade(player.pos + Vector3(0, 2, 0), Vector3(4, 3, 0), player, "emp")
+		print("AUTOTEST: squads ", squads.size(), " emp thrown")
+	if _autotest_t > 34.0 and _autotest_t - dt <= 34.0:
+		var engaged := 0
+		for sq: Dictionary in squads:
+			if str(sq["state"]) == "engage":
+				engaged += 1
+		print("AUTOTEST: emp zones ", emp_zones.size(), " player emp ", player.emp_t, " squads engaged ", engaged)
 
 
 # ------------------------------------------------------------------ bot AI
@@ -619,6 +696,13 @@ func _nearest_enemy_pos(b: Bot) -> Vector3:
 func _pick_goal(b: Bot) -> int:
 	if b.role == Bot.ROOF and b.perch >= 0:
 		return int(city.perches[b.perch]["node"])
+	if b.squad >= 0:
+		var sq: Dictionary = squads[b.squad]
+		if sq["leader"] == b:
+			if int(sq["goal"]) < 0 or b.cur_node == int(sq["goal"]):
+				sq["goal"] = _squad_goal(sq)
+			return int(sq["goal"])
+		return _follow_goal(b, sq)
 	var hunt := elapsed > HUNT_TIME and rng.randf() < 0.7
 	if b.role == Bot.RUSHER and not b.in_spawn:
 		hunt = true
@@ -659,6 +743,189 @@ func _node_in(b: Bot, f0: float, f1: float, edge: bool) -> int:
 	return rng.randi() % n
 
 
+# ------------------------------------------------------------------ squads
+## Where the squad heads next, by its job.
+func _squad_goal(sq: Dictionary) -> int:
+	var leader: Bot = sq["leader"]
+	if elapsed > HUNT_TIME and str(sq["kind"]) != "anchor":
+		var c := _enemy_cluster(leader)
+		if c != Vector3.INF:
+			return city.nearest_node(c)
+	match str(sq["kind"]):
+		"assault":
+			return _node_in(leader, 0.42, 0.85, false)
+		"flank":
+			return _node_in(leader, 0.45, 0.85, true)
+		"anchor":
+			return _node_in(leader, 0.24, 0.4, false)
+	return _node_in(leader, 0.3, 0.7, false)
+
+
+## Centre of the nearest group of enemies the squad knows about (closest few).
+func _enemy_cluster(b: Bot) -> Vector3:
+	var best: Array = []
+	for e: Bot in teams[1 - b.team]:
+		if e.alive and not e.on_roof:
+			best.append([e.pos.distance_squared_to(b.pos), e.pos])
+	if b.team == 1 and player.alive:
+		best.append([player.pos.distance_squared_to(b.pos), player.pos])
+	if best.is_empty():
+		return Vector3.INF
+	best.sort_custom(func(a: Array, c: Array) -> bool: return float(a[0]) < float(c[0]))
+	var sum := Vector3.ZERO
+	var n := mini(4, best.size())
+	for i: int in n:
+		sum += best[i][1] as Vector3
+	return sum / float(n)
+
+
+## A member's destination: stay with the leader while moving; during a fight, take a
+## supporting / flanking position around the contact instead of running straight at it.
+func _follow_goal(b: Bot, sq: Dictionary) -> int:
+	var leader: Bot = sq["leader"]
+	if str(sq["state"]) == "engage":
+		if b.support_node < 0 or b.support_ver != int(sq["ver"]):
+			b.support_node = _support_node(sq, b)
+			b.support_ver = int(sq["ver"])
+		return b.support_node
+	return leader.cur_node
+
+
+func _support_node(sq: Dictionary, b: Bot) -> int:
+	var leader: Bot = sq["leader"]
+	var c: Vector3 = sq["contact"]
+	var away := leader.pos - c
+	away.y = 0.0
+	var dist := away.length()
+	away = away / dist if dist > 0.5 else Vector3(-1.0 if b.team == 0 else 1.0, 0, 0)
+	var perp := Vector3(-away.z, 0.0, away.x)
+	var side := float(sq["side"]) * (1.0 if b.slot % 2 == 0 else -1.0)
+	var lat := 9.0 + 5.0 * float(b.slot / 2)
+	var back := clampf(dist * 0.6, 14.0, 32.0)
+	match str(sq["kind"]):
+		"flank":
+			side = float(sq["side"])          # the whole team swings round one side
+			lat = 24.0 + 4.0 * b.slot
+			back = clampf(dist * 0.35, 8.0, 20.0)
+		"assault":
+			back = clampf(dist * 0.45, 10.0, 22.0)
+		"anchor":
+			back = clampf(dist * 0.8, 20.0, 40.0)
+			lat *= 0.6
+	return city.nearest_node(c + away * back + perp * side * lat)
+
+
+## Squad brain, twice a second: who leads, whether we're fighting, keeping together,
+## merging broken squads and calling grenades.
+func _squad_think(sq: Dictionary) -> void:
+	var members: Array = sq["members"]
+	for i: int in range(members.size() - 1, -1, -1):
+		if not (members[i] as Bot).alive:
+			members.remove_at(i)
+	if members.is_empty():
+		return
+	var leader: Bot = sq["leader"]
+	if not leader.alive or not members.has(leader):
+		leader = members[0]
+		sq["leader"] = leader
+		leader.goal = int(sq["goal"]) if int(sq["goal"]) >= 0 else _squad_goal(sq)
+	for k: int in members.size():
+		(members[k] as Bot).slot = k
+	# shared contact: anyone fighting tells the rest
+	var fighting := 0
+	for m: Bot in members:
+		if m.target != null and bool(m.target.alive):
+			fighting += 1
+			if elapsed - float(sq["contact_t"]) > 0.4:
+				_squad_contact(sq, m.target.pos)
+	var state := str(sq["state"])
+	if state == "engage" and elapsed - float(sq["contact_t"]) > 7.0:
+		# fight's gone quiet: sweep the last contact as a group, then carry on
+		sq["state"] = "move"
+		if str(sq["kind"]) != "anchor":
+			sq["goal"] = city.nearest_node(sq["contact"])
+			leader.goal = int(sq["goal"])
+			leader.hold_t = 0.0
+	# cohesion: the leader waits for stragglers; nobody runs off ahead alone
+	if str(sq["state"]) == "move":
+		var far := 0.0
+		for m2: Bot in members:
+			if m2 != leader and not m2.in_spawn:
+				far = maxf(far, m2.pos.distance_to(leader.pos))
+		if far > 20.0 and leader.target == null:
+			leader.hold_t = maxf(leader.hold_t, 0.7)
+		for m3: Bot in members:
+			if m3 == leader or m3.target != null:
+				continue
+			m3.goal = leader.cur_node
+			if m3.pos.distance_to(leader.pos) < 6.0 + m3.slot * 1.5:
+				m3.hold_t = maxf(m3.hold_t, 0.5)
+	# broken squad: join the nearest friendly squad
+	if members.size() <= 2 and int(sq["size0"]) >= 4:
+		var best: Dictionary = {}
+		var bd := 130.0
+		for o: Dictionary in squads:
+			if o == sq or int(o["team"]) != int(sq["team"]) or (o["members"] as Array).size() < 2:
+				continue
+			var d := ((o["leader"] as Bot).pos).distance_to(leader.pos)
+			if d < bd:
+				bd = d
+				best = o
+		if not best.is_empty():
+			for m4: Bot in members:
+				m4.squad = int(best["id"])
+				(best["members"] as Array).append(m4)
+				m4.support_node = -1
+				m4.goal = (best["leader"] as Bot).cur_node
+			members.clear()
+			return
+	# grenades: soften up a dug-in enemy instead of charging it
+	sq["nade_cd"] = float(sq["nade_cd"]) - 0.5
+	if str(sq["state"]) == "engage" and float(sq["nade_cd"]) <= 0.0:
+		for m5: Bot in members:
+			if m5.target == null or (m5.frags <= 0 and m5.emps <= 0) or m5.engage_t < 1.5:
+				continue
+			var tp: Vector3 = m5.target.pos
+			var d2 := m5.pos.distance_to(tp)
+			if d2 < 10.0 or d2 > 30.0:
+				continue
+			var kind := "frag" if m5.frags > 0 else "emp"
+			if m5.emps > 0 and (bool(m5.target.is_player) or rng.randf() < 0.4):
+				kind = "emp"
+			if kind == "frag":
+				m5.frags -= 1
+			else:
+				m5.emps -= 1
+			_bot_throw(m5, tp, kind)
+			sq["nade_cd"] = rng.randf_range(9.0, 16.0)
+			break
+
+
+func _squad_contact(sq: Dictionary, p: Vector3) -> void:
+	var c: Vector3 = sq["contact"]
+	if str(sq["state"]) != "engage" or c.distance_to(p) > 15.0:
+		sq["ver"] = int(sq["ver"]) + 1      # new fight: members pick fresh support positions
+	sq["contact"] = p
+	sq["contact_t"] = elapsed
+	if str(sq["state"]) != "engage":
+		sq["state"] = "engage"
+		sq["side"] = 1.0 if rng.randf() < 0.5 else -1.0
+		for m: Bot in (sq["members"] as Array):
+			if m.target == null and not m.in_spawn:
+				m.hold_t = 0.0
+				m.goal = _follow_goal(m, sq)
+
+
+## Lobs a grenade so it lands near p (flight time ~1.1 s).
+func _bot_throw(b: Bot, p: Vector3, kind: String) -> void:
+	var from := b.pos + Vector3(0, 1.7, 0)
+	var t := 1.1
+	var v := (p - from) / t
+	v.y = (p.y + 0.3 - from.y) / t + 0.5 * 9.8 * t
+	spawn_grenade(from, v, b, kind)
+	Game.sfx3d("throw", from, -2.0)
+
+
 func _bot_update(b: Bot, dt: float) -> void:
 	b.moving = false
 	b.think_t -= dt
@@ -669,6 +936,10 @@ func _bot_update(b: Bot, dt: float) -> void:
 		b.flash_t -= dt
 	if b.hp < 100.0 and elapsed - b.last_hit > 6.0:
 		b.hp = minf(100.0, b.hp + 12.0 * dt)
+	if b.emp_t > 0.0:
+		b.emp_t -= dt
+	if b.pinned_t > 0.0:
+		b.pinned_t -= dt
 	if b.flying:
 		_bot_fly(b, dt)
 		return
@@ -684,12 +955,22 @@ func _bot_update(b: Bot, dt: float) -> void:
 			b.fire_cd -= dt
 			if b.fire_cd <= 0.0:
 				_bot_fire(b)
-		if b.role == Bot.RUSHER:
+		var d_t := to.length()
+		var sq_kind := str(squads[b.squad]["kind"]) if b.squad >= 0 else ""
+		if b.pinned_t > 0.0:
+			spd = 0.0
+		elif sq_kind == "assault":
+			# bounding overwatch: half the team pushes while the other half covers, swapping every 3 s
+			var phase := int(elapsed / 3.0 + float(b.squad) * 0.5) % 2
+			spd *= 0.6 if (b.slot % 2 == phase and d_t > 12.0) else 0.0
+		elif sq_kind == "flank" or (b.squad < 0 and b.role == Bot.FLANKER):
+			spd *= 0.4 if d_t > 18.0 else 0.0
+		elif b.role == Bot.RUSHER and b.squad < 0:
 			spd *= 0.85
-		elif b.role == Bot.FLANKER:
-			spd *= 0.35
 		else:
 			spd = 0.0
+		# take a knee behind cover when holding at range
+		b.crouching = spd == 0.0 and d_t > 16.0 and b.role != Bot.RUSHER
 		if not b.on_roof and not b.in_spawn:
 			b.strafe_t -= dt
 			if b.strafe_t <= 0.0:
@@ -702,11 +983,19 @@ func _bot_update(b: Bot, dt: float) -> void:
 				b.pos = city.net.clamp_lane(b.pos + side, b.cur_node, b.next_node)
 				b.pos.y = keep_y
 				b.moving = true
+	else:
+		b.crouching = b.pinned_t > 0.0
+		# no target yet but the squad is fighting: face the contact while holding so we spot it
+		if b.squad >= 0 and b.hold_t > 0.0:
+			var sq2: Dictionary = squads[b.squad]
+			if str(sq2["state"]) == "engage":
+				var tc: Vector3 = (sq2["contact"] as Vector3) - b.pos
+				b.yaw = lerp_angle(b.yaw, atan2(-tc.x, -tc.z), clampf(dt * 5.0, 0.0, 1.0))
 	if b.on_roof:
 		b.swing = lerpf(b.swing, 0.0, clampf(dt * 10.0, 0.0, 1.0))
 		return
 	# rusher jet hops
-	if b.role == Bot.RUSHER and not b.in_spawn:
+	if b.role == Bot.RUSHER and not b.in_spawn and b.pinned_t <= 0.0:
 		if b.hop_t >= 0.0:
 			b.hop_t += dt
 			b.pos.y = b.base_y + sin(clampf(b.hop_t, 0.0, 1.0) * PI) * 3.6
@@ -759,6 +1048,18 @@ func _bot_path(b: Bot, dt: float, spd: float) -> void:
 				b.fly_to = city.perches[b.perch]["pos"]
 				Game.sfx3d("jet", b.pos, 0.0, 0.9)
 				return
+			if b.squad >= 0:
+				var sq3: Dictionary = squads[b.squad]
+				if sq3["leader"] == b:
+					var kind3 := str(sq3["kind"])
+					b.hold_t = rng.randf_range(15.0, 30.0) if kind3 == "anchor" else (rng.randf_range(0.5, 2.0) if kind3 == "assault" else rng.randf_range(1.5, 4.0))
+					sq3["goal"] = _squad_goal(sq3)
+					b.goal = int(sq3["goal"])
+				else:
+					b.hold_t = rng.randf_range(0.4, 1.2) if str(sq3["state"]) != "engage" else rng.randf_range(2.0, 5.0)
+					b.goal = _follow_goal(b, sq3)
+				b.next_node = city.net.next_hop(b.cur_node, b.goal)
+				return
 			if b.role == Bot.FLANKER:
 				b.flanked = true
 			if b.role == Bot.RUSHER:
@@ -808,7 +1109,9 @@ func _bot_think(b: Bot) -> void:
 			b.lost_t += float(DIFF_THINK[difficulty])
 			if b.lost_t > 1.4:
 				b.target = null
-				if not b.in_spawn and not b.on_roof and b.role != Bot.ANCHOR:
+				if b.squad >= 0:
+					_squad_contact(squads[b.squad], b.last_seen)
+				elif not b.in_spawn and not b.on_roof and b.role != Bot.ANCHOR:
 					b.goal = city.nearest_node(b.last_seen)
 					b.hold_t = 0.0
 	if b.target == null and not b.flying:
@@ -912,6 +1215,10 @@ func _bot_fire(b: Bot) -> void:
 		p *= 0.75
 	if b.hop_t >= 0.0:
 		p *= 0.6
+	if b.emp_t > 0.0:
+		p *= 0.4      # optics and fire control fried
+	if b.pinned_t > 0.0:
+		p *= 0.7
 	if cls == "sniper" or cls == "dmr":
 		p *= 1.6
 	if not bool(t.is_player):
@@ -942,6 +1249,12 @@ func _bot_fire(b: Bot) -> void:
 			Game.sfx3d(str(w["sound"]), muzzle, -2.0, rng.randf_range(0.92, 1.06))
 	if not hit and bool(t.is_player) and d > 6.0 and rng.randf() < 0.45:
 		Game.sfx("whiz", -10.0, rng.randf_range(0.8, 1.2))
+	if t is Bot:
+		var tb := t as Bot
+		if rng.randf() < 0.35:
+			tb.pinned_t = maxf(tb.pinned_t, rng.randf_range(0.6, 1.4))
+		if tb.squad >= 0:
+			_squad_contact(squads[tb.squad], b.pos)
 	if hit:
 		_damage(t, dmg, b, head, w)
 
@@ -966,6 +1279,9 @@ func _damage(t, dmg: float, attacker, head: bool, w: Dictionary) -> void:
 		var gid := str(w.get("id", ""))
 		if Game.weapons.has(gid):
 			stats["gun_damage"][gid] = float(stats["gun_damage"].get(gid, 0.0)) + dealt
+	if b.squad >= 0 and attacker != null:
+		_squad_contact(squads[b.squad], attacker.pos)
+	b.pinned_t = maxf(b.pinned_t, 0.8)
 	if b.target == null and bool(attacker.alive) and b.hp > 0.0 and not b.flying:
 		b.target = attacker
 		b.engage_t = 0.0
@@ -1190,7 +1506,7 @@ func aim_assist_query(origin: Vector3, fwd: Vector3, max_deg: float) -> Dictiona
 		"want_yaw": want_yaw, "want_pitch": want_pitch, "id": best.id}
 
 
-func spawn_grenade(p: Vector3, v: Vector3, thrower) -> void:
+func spawn_grenade(p: Vector3, v: Vector3, thrower, kind: String = "frag") -> void:
 	var rb := RigidBody3D.new()
 	rb.collision_layer = 4
 	rb.collision_mask = 1
@@ -1211,12 +1527,18 @@ func spawn_grenade(p: Vector3, v: Vector3, thrower) -> void:
 	sm.radius = 0.07
 	sm.height = 0.14
 	mi.mesh = sm
-	mi.material_override = Game.flat_mat(Color(0.2, 0.26, 0.16), 0.7)
+	mi.material_override = Game.flat_mat(Color(0.2, 0.26, 0.16), 0.7) if kind == "frag" else Game.glow_mat(Color(0.3, 0.7, 1.0), 2.5)
 	rb.add_child(mi)
+	if kind == "emp":
+		var gl := OmniLight3D.new()
+		gl.light_color = Color(0.3, 0.7, 1.0)
+		gl.light_energy = 1.2
+		gl.omni_range = 3.0
+		rb.add_child(gl)
 	add_child(rb)
 	rb.global_position = p
 	rb.linear_velocity = v
-	grenades.append({"body": rb, "t": 2.6, "owner": thrower})
+	grenades.append({"body": rb, "t": 2.6 if kind == "frag" else 1.7, "owner": thrower, "kind": kind})
 
 
 func _update_grenades(dt: float) -> void:
@@ -1228,7 +1550,10 @@ func _update_grenades(dt: float) -> void:
 			var p := rb.global_position
 			rb.queue_free()
 			grenades.remove_at(i)
-			_explode(p, g["owner"])
+			if str(g.get("kind", "frag")) == "emp":
+				_emp(p, g["owner"])
+			else:
+				_explode(p, g["owner"])
 
 
 func _explode(p: Vector3, thrower) -> void:
@@ -1272,6 +1597,98 @@ func _explode(p: Vector3, thrower) -> void:
 		var cd := cam.global_position.distance_to(p)
 		if cd < 30.0:
 			hud.shake = maxf(hud.shake, (1.0 - cd / 30.0) * 0.6)
+
+
+## EMP blast: knocks out lights, holograms and enemy electronics nearby for a few seconds.
+func _emp(p: Vector3, thrower) -> void:
+	Game.sfx3d("emp", p, 6.0, rng.randf_range(0.95, 1.05))
+	var ball := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 24
+	sm.rings = 12
+	ball.mesh = sm
+	var bm := StandardMaterial3D.new()
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bm.albedo_color = Color(0.35, 0.75, 1.0, 0.9)
+	ball.material_override = bm
+	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ball)
+	ball.global_position = p
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.4, 0.75, 1.0)
+	light.light_energy = 8.0
+	light.omni_range = 22.0
+	add_child(light)
+	light.global_position = p + Vector3(0, 1.0, 0)
+	fx.append({"node": ball, "light": light, "t": 0.0, "dur": 0.7})
+	# arcs crawling over the ground
+	for k: int in 6:
+		var arc := MeshInstance3D.new()
+		var bx := BoxMesh.new()
+		bx.size = Vector3(0.05, 0.05, rng.randf_range(3.0, 7.0))
+		arc.mesh = bx
+		arc.material_override = bm
+		add_child(arc)
+		arc.global_position = p + Vector3(0, 0.3, 0)
+		arc.rotation = Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * TAU, 0)
+		var al := OmniLight3D.new()
+		al.light_energy = 0.0
+		al.omni_range = 0.01
+		add_child(al)
+		fx.append({"node": arc, "light": al, "t": 0.0, "dur": 0.35})
+	emp_zones.append({"pos": p, "t": 0.0})
+	if emp_zones.size() > 2:
+		emp_zones.pop_front()
+	var oteam := int(thrower.team)
+	for b: Bot in all_bots:
+		if not b.alive or b.team == oteam:
+			continue
+		if b.pos.distance_to(p) < EMP_RADIUS:
+			b.emp_t = 5.0
+			b.react_t += 0.8
+			b.target = null
+	if player.alive and player.pos.distance_to(p) < EMP_RADIUS and (oteam != 0 or player.pos.distance_to(p) < EMP_RADIUS * 0.6):
+		player.emp_t = 5.0
+	var cam := get_viewport().get_camera_3d()
+	if cam != null and hud != null and cam.global_position.distance_to(p) < 25.0:
+		hud.shake = maxf(hud.shake, 0.25)
+
+
+## Feeds the active EMP zones to every EMP-aware shader.
+func _update_emp(dt: float) -> void:
+	var slots := [Vector4(0, -9999, 0, 0), Vector4(0, -9999, 0, 0)]
+	var strength := Vector2.ZERO
+	for i: int in range(emp_zones.size() - 1, -1, -1):
+		var z: Dictionary = emp_zones[i]
+		z["t"] = float(z["t"]) + dt
+		if float(z["t"]) > EMP_TIME:
+			emp_zones.remove_at(i)
+	for i2: int in emp_zones.size():
+		var z2: Dictionary = emp_zones[i2]
+		var p: Vector3 = z2["pos"]
+		var t := float(z2["t"])
+		var grow := clampf(t / 0.35, 0.0, 1.0)
+		slots[i2] = Vector4(p.x, p.y, p.z, EMP_RADIUS * 1.6 * grow)
+		var k := 1.0 - clampf((t - EMP_TIME * 0.6) / (EMP_TIME * 0.4), 0.0, 1.0)
+		if i2 == 0:
+			strength.x = k
+		else:
+			strength.y = k
+	RenderingServer.global_shader_parameter_set("emp_zone_a", slots[0])
+	RenderingServer.global_shader_parameter_set("emp_zone_b", slots[1])
+	RenderingServer.global_shader_parameter_set("emp_str", strength)
+
+
+func _in_emp(p: Vector3) -> bool:
+	for z: Dictionary in emp_zones:
+		if (z["pos"] as Vector3).distance_to(p) < EMP_RADIUS * 1.6 and float(z["t"]) < EMP_TIME * 0.85:
+			return true
+	return false
 
 
 # ------------------------------------------------------------------ fx

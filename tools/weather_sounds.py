@@ -46,3 +46,12 @@ crack = rng.standard_normal(n) * np.exp(-t / 0.05) * (t < 0.4)
 roll = lp(rng.standard_normal(n), 0.004) * 30 * (np.minimum(t / 0.3, 1) * np.exp(-t / 1.8)) * (0.7 + 0.3 * np.sin(2 * np.pi * 1.3 * t))
 write("thunder", norm(lp(crack, 0.3) * 0.6 + roll, 0.95))
 print("weather sounds written")
+
+# EMP: electric snap, descending whine and crackle
+dur = 1.6; n = int(SR * dur); t = np.arange(n) / SR
+snap = rng.standard_normal(n) * np.exp(-t / 0.03)
+whine = np.sin(2 * np.pi * (2400 * np.exp(-t * 2.2) + 120) * t) * np.exp(-t / 0.6) * 0.6
+crackle = (rng.random(n) < 0.02) * rng.standard_normal(n) * np.exp(-t / 0.8) * 2.0
+buzz = np.sign(np.sin(2 * np.pi * 60 * t)) * np.exp(-t / 0.4) * 0.25
+write("emp", norm(hp(snap, 0.1) + whine + lp(crackle, 0.5) + buzz, 0.9))
+print("emp written")

@@ -60,6 +60,17 @@ var strafe_t: float = 0.0
 var last_fired: float = -100.0
 var suppressed: bool = false
 
+# squad play
+var squad: int = -1          # index into match.squads (-1 = lone roof sniper)
+var slot: int = 0            # position within the squad
+var support_node: int = -1   # where to go to back up / flank the squad's fight
+var support_ver: int = -1
+var pinned_t: float = 0.0    # under fire: stay down
+var emp_t: float = 0.0       # hit by an EMP: optics and fire control glitching
+var frags: int = 1
+var emps: int = 0
+var throw_cd: float = 0.0
+
 var kills: int = 0
 var player_dmg: float = 0.0
 var death_t: float = 0.0
