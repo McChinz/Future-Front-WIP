@@ -1587,9 +1587,7 @@ func build(parent: Node3D, seed_value: int) -> void:
 	var tower_lot: Array = lots["tower"]
 	if not tower_lot.is_empty():
 		Skyscraper.new(self, tower_lot[0] as Vector2, float(tower_lot[2])).build()
-		print("TOWER at ", tower_lot[0], " perches total ", perches.size())
-	else:
-		print("TOWER no lot")
+
 	var spire_lot: Array = lots["spire"]
 	if not spire_lot.is_empty():
 		_capture(func() -> void: _mega_spire(0.0, 0.0, facades), _lot_xf(spire_lot))
