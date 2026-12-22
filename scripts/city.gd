@@ -40,7 +40,10 @@ var car_cols: Array = CAR_COLS
 var streets: Streets
 var outskirts: Outskirts
 var lat_n: int = LAT
-var _placed: Array = []      # roads laid so far in _layout: [resampled poly, half width, end A, end B]
+var _placed: Array = []
+var obstacles: Array = []    # cars etc. bots must walk round and can hide behind: [centre Vector2, half Vector2, yaw]
+var _obs_grid: Dictionary = {}
+var tower_info: Dictionary = {}      # roads laid so far in _layout: [resampled poly, half width, end A, end B]
 var lamp_lights: Array = []   # [head position, colour] for the moving dynamic street lights
 var bldgs: Array = []         # {cx, cz, w, d, h, bx, bz}
 var plaza_pts: Array = []
@@ -721,6 +724,81 @@ func _boundary(concrete: Material, facades: Array) -> void:
 		var w := rng.randf_range(16.0, 30.0)
 		var fm: Material = facades[rng.randi() % facades.size()]
 		box(p + Vector3(0, h * 0.5, 0), Vector3(w, h, w), fm, false, 0.0, false)
+
+
+## Register a box bots can't walk through (and can take cover behind).
+func add_obstacle(c: Vector3, half: Vector2, yaw: float) -> void:
+	obstacles.append([Vector2(c.x, c.z), half, yaw])
+	var k := Vector2i(floori(c.x / 16.0), floori(c.z / 16.0))
+	if not _obs_grid.has(k):
+		_obs_grid[k] = []
+	(_obs_grid[k] as Array).append(obstacles.size() - 1)
+
+
+func _obs_near(p: Vector3) -> Array:
+	var out: Array = []
+	var k := Vector2i(floori(p.x / 16.0), floori(p.z / 16.0))
+	for gx: int in range(k.x - 1, k.x + 2):
+		for gz: int in range(k.y - 1, k.y + 2):
+			out.append_array(_obs_grid.get(Vector2i(gx, gz), []) as Array)
+	return out
+
+
+## Push a point (bot of radius r) out of any obstacle it overlaps.
+func push_out(p: Vector3, r: float) -> Vector3:
+	if obstacles.is_empty():
+		return p
+	var q := Vector2(p.x, p.z)
+	for oi: int in _obs_near(p):
+		var o: Array = obstacles[oi]
+		var c: Vector2 = o[0]
+		var h: Vector2 = o[1]
+		var y := float(o[2])
+		var ax := Vector2(cos(y), -sin(y))
+		var az := Vector2(sin(y), cos(y))
+		var d := q - c
+		var lx := d.dot(ax)
+		var lz := d.dot(az)
+		var px := h.x + r - absf(lx)
+		var pz := h.y + r - absf(lz)
+		if px > 0.0 and pz > 0.0:
+			if px < pz:
+				q += ax * px * signf(lx if lx != 0.0 else 1.0)
+			else:
+				q += az * pz * signf(lz if lz != 0.0 else 1.0)
+	return Vector3(q.x, p.y, q.y)
+
+
+func obstacle_centre(p: Vector3) -> Vector3:
+	var best := INF
+	var bc := p
+	for oi: int in _obs_near(p):
+		var c: Vector2 = (obstacles[oi] as Array)[0]
+		var dd := c.distance_squared_to(Vector2(p.x, p.z))
+		if dd < best:
+			best = dd
+			bc = Vector3(c.x, p.y, c.y)
+	return bc
+
+
+## A spot behind the nearest car (away from the threat), within reach; null when there is none.
+func cover_near(p: Vector3, threat: Vector3, reach: float) -> Variant:
+	var best := reach
+	var out: Variant = null
+	for oi: int in _obs_near(p):
+		var o: Array = obstacles[oi]
+		var c: Vector2 = o[0]
+		var h: Vector2 = o[1]
+		var away := (c - Vector2(threat.x, threat.z))
+		if away.length() < 8.0:
+			continue
+		away = away.normalized()
+		var spot := c + away * (maxf(h.x, h.y) * 0.75 + 1.1)
+		var dd := spot.distance_to(Vector2(p.x, p.z))
+		if dd < best:
+			best = dd
+			out = Vector3(spot.x, p.y, spot.y)
+	return out
 
 
 func in_bounds(p: Vector3) -> bool:
@@ -1922,73 +2000,84 @@ func _buildings(facades: Array, roof: Material) -> void:
 	var placed: Array = []      # [centre Vector2, half Vector2, yaw]
 	var grid: Dictionary = {}
 	var cands: Array = []
-	var step := 10.0
-	var x := 14.0
-	while x < size - 14.0:
-		var z := 14.0
-		while z < size - 14.0:
-			cands.append(Vector2(x + rng.randf_range(-3.0, 3.0), z + rng.randf_range(-3.0, 3.0)))
+	var step := 8.0
+	var x := 12.0
+	while x < size - 12.0:
+		var z := 12.0
+		while z < size - 12.0:
+			cands.append(Vector2(x + rng.randf_range(-2.5, 2.5), z + rng.randf_range(-2.5, 2.5)))
 			z += step
 		x += step
-	cands.shuffle()
-	for c: Vector2 in cands:
-		var n := net.nearest(Vector3(c.x, 0, c.y))
-		var nb: PackedInt32Array = net.adj[n]
-		var dir := Vector2(1, 0)
-		if not nb.is_empty():
-			var q := net.pts[nb[0]] - net.pts[n]
-			dir = Vector2(q.x, q.z).normalized()
-		var yaw := atan2(-dir.x, -dir.y)
-		var big := rng.randf() < 0.25
-		var w := rng.randf_range(22.0, 30.0) if big else rng.randf_range(10.0, 20.0)
-		var d := rng.randf_range(22.0, 30.0) if big else rng.randf_range(10.0, 20.0)
-		var half := Vector2(w, d) * 0.5
-		var ax := Vector2(cos(yaw), -sin(yaw))
-		var az := Vector2(sin(yaw), cos(yaw))
-		var ok := true
-		var hmin := INF
-		var hmax := -INF
-		for k: int in 9:
-			var sx := float(k % 3) - 1.0
-			var sz := float(k / 3) - 1.0
-			var p := c + ax * sx * half.x + az * sz * half.y
-			if p.x < 4.0 or p.y < 4.0 or p.x > size - 4.0 or p.y > size - 4.0:
-				ok = false
-				break
-			if net.road_excess(p.x, p.y) < net.flat_pad - 0.6:
-				ok = false
-				break
-			for pd: Array in pads:
-				var pc: Vector2 = pd[0]
-				var ph: float = float(pd[1]) + 3.0
-				if absf(p.x - pc.x) < ph and absf(p.y - pc.y) < ph:
+	# two passes: blocks of big and mid-size buildings first, then narrow infill to close the gaps and line alleys
+	for pass_i: int in 2:
+		cands.shuffle()
+		for c: Vector2 in cands:
+			var n := net.nearest(Vector3(c.x, 0, c.y))
+			var nb: PackedInt32Array = net.adj[n]
+			var dir := Vector2(1, 0)
+			if not nb.is_empty():
+				var q := net.pts[nb[0]] - net.pts[n]
+				dir = Vector2(q.x, q.z).normalized()
+			var yaw := atan2(-dir.x, -dir.y)
+			var w := 0.0
+			var d := 0.0
+			if pass_i == 0:
+				var big := rng.randf() < 0.25
+				w = rng.randf_range(22.0, 30.0) if big else rng.randf_range(10.0, 20.0)
+				d = rng.randf_range(22.0, 30.0) if big else rng.randf_range(10.0, 20.0)
+			else:
+				w = rng.randf_range(6.5, 11.0)
+				d = rng.randf_range(8.0, 15.0)
+			var half := Vector2(w, d) * 0.5
+			var ax := Vector2(cos(yaw), -sin(yaw))
+			var az := Vector2(sin(yaw), cos(yaw))
+			var ok := true
+			var hmin := INF
+			var hmax := -INF
+			for k: int in 9:
+				var sx := float(k % 3) - 1.0
+				var sz := float(k / 3) - 1.0
+				var p := c + ax * sx * half.x + az * sz * half.y
+				if p.x < 4.0 or p.y < 4.0 or p.x > size - 4.0 or p.y > size - 4.0:
 					ok = false
 					break
-			if not ok:
-				break
-			var hh := net.height_at(p.x, p.y)
-			hmin = minf(hmin, hh)
-			hmax = maxf(hmax, hh)
-		if not ok or hmax - hmin > 6.5:
-			continue
-		var gk := Vector2i(floori(c.x / 40.0), floori(c.y / 40.0))
-		for gx: int in range(gk.x - 1, gk.x + 2):
-			for gz: int in range(gk.y - 1, gk.y + 2):
-				for oi: int in (grid.get(Vector2i(gx, gz), []) as Array):
-					var o: Array = placed[oi]
-					if _obb_overlap(c, half + Vector2(1.5, 1.5), yaw, o[0], o[1], o[2]):
+				if net.road_excess(p.x, p.y) < net.flat_pad - (0.6 if pass_i == 0 else 1.2):
+					ok = false
+					break
+				for pd: Array in pads:
+					var pc: Vector2 = pd[0]
+					var ph: float = float(pd[1]) + 3.0
+					if absf(p.x - pc.x) < ph and absf(p.y - pc.y) < ph:
 						ok = false
 						break
 				if not ok:
 					break
+				var hh := net.height_at(p.x, p.y)
+				hmin = minf(hmin, hh)
+				hmax = maxf(hmax, hh)
+			# hillside buildings are fine: they sit on their lowest corner and dig into the slope
+			if not ok or hmax - hmin > (12.0 if pass_i == 0 else 8.0):
+				continue
+			var gk := Vector2i(floori(c.x / 40.0), floori(c.y / 40.0))
+			var gap := 1.5 if pass_i == 0 else 0.9
+			for gx: int in range(gk.x - 1, gk.x + 2):
+				for gz: int in range(gk.y - 1, gk.y + 2):
+					for oi: int in (grid.get(Vector2i(gx, gz), []) as Array):
+						var o: Array = placed[oi]
+						if _obb_overlap(c, half + Vector2(gap, gap), yaw, o[0], o[1], o[2]):
+							ok = false
+							break
+					if not ok:
+						break
+				if not ok:
+					break
 			if not ok:
-				break
-		if not ok:
-			continue
-		placed.append([c, half, yaw, hmin])
-		if not grid.has(gk):
-			grid[gk] = []
-		(grid[gk] as Array).append(placed.size() - 1)
+				continue
+			placed.append([c, half, yaw, hmin - 0.3])
+			if not grid.has(gk):
+				grid[gk] = []
+			(grid[gk] as Array).append(placed.size() - 1)
+	print("CITY buildings placed ", placed.size())
 	# a handful are bombed-out ruins
 	var ruins := {}
 	while ruins.size() < mini(6, placed.size()):

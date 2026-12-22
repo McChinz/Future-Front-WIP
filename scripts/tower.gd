@@ -116,7 +116,7 @@ func build() -> void:
 		_b(e3 + Vector3(0, top + 0.8, 0), Vector3(2.2, 1.4, 1.6), frame)          # roof plant: cover
 	city.props.add("antenna", Transform3D(Basis(), Vector3(cx + 6.5, y0 + top + 0.15, cz - 6.5)))
 	# office cover on the floors and a reception desk in the lobby
-	_b(Vector3(0, 0.75, 6.5), Vector3(6.0, 1.1, 1.0), desk)
+	_b(Vector3(-6.5, 0.75, 4.0), Vector3(1.0, 1.1, 6.0), desk)
 	for k4: int in range(1, FLOORS + 2):
 		var y4 := float(k4) * FH + 0.15
 		for d: int in 5:
@@ -167,11 +167,20 @@ func build() -> void:
 		car.stops.append(y0 + float(f) * FH + (0.2 if f == 0 else 0.15))
 		car.names.append("LOBBY" if f == 0 else ("ROOF" if f == FLOORS + 1 else "FLOOR %d" % f))
 	city.root.add_child(car)
-	# rooftop sniper perches for the bots, and the minimap footprint
+	# sniper perches for the bots: they reach them by the lift (roof and three window floors)
+	var entry := Vector3(cx, y0 + 0.2, cz + HALF + 3.0)
+	city.tower_info = {"car": car, "entry": entry, "door": Vector3(cx, y0 + 0.2, cz + CORE + 1.2)}
+	var enode: int = city.nearest_node(entry)
 	for e5: Vector2 in [Vector2(-8, -8), Vector2(8, -8), Vector2(-8, 8), Vector2(8, 8)]:
 		var pp := Vector3(cx + e5.x, y0 + top + 0.2, cz + e5.y)
 		var fw := Vector3(e5.x, 0, e5.y).normalized()
-		city.perches.append({"pos": pp, "node": city.nearest_node(pp + fw * 30.0), "yaw": atan2(-fw.x, -fw.z), "taken": false})
+		city.perches.append({"pos": pp, "node": enode, "yaw": atan2(-fw.x, -fw.z), "taken": false, "lift": SERVED.size() - 1, "shared": true})
+	for fi: int in [2, 3, 4]:
+		var fl: int = SERVED[fi]
+		for e6: Vector2 in [Vector2(-9.2, 3.0), Vector2(9.2, -3.0)]:
+			var pp2 := Vector3(cx + e6.x, y0 + float(fl) * FH + 0.15, cz + e6.y)
+			var fw2 := Vector3(signf(e6.x), 0, 0)
+			city.perches.append({"pos": pp2, "node": enode, "yaw": atan2(-fw2.x, -fw2.z), "taken": false, "lift": fi, "shared": true})
 	city.landmark_pts["tower"] = Vector3(cx, y0, cz)
 	var c2 := Vector2(cx, cz)
 	city.foot.append([PackedVector2Array([c2 + Vector2(-HALF, -HALF), c2 + Vector2(HALF, -HALF), c2 + Vector2(HALF, HALF), c2 + Vector2(-HALF, HALF)]), Color(0.3, 0.75, 0.95, 0.75)])

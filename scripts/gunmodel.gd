@@ -1628,7 +1628,7 @@ static func _glove(parent: Node3D, p: Vector3, side: float, vertical: bool, gl: 
 
 
 ## Sleeve with an armoured bracer, a cuff and a thin light strip.
-static func _arm(parent: Node3D, wrist: Vector3, elbow: Vector3, sleeve: Material, plate: Material, glow: Material) -> void:
+static func _arm(parent: Node3D, wrist: Vector3, elbow: Vector3, sleeve: Material, plate: Material, glow: Material, device: bool = false) -> void:
 	_limb(parent, wrist, elbow, 0.029, 0.04, sleeve)
 	var d := (elbow - wrist).normalized()
 	var up := Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT
@@ -1641,6 +1641,91 @@ static func _arm(parent: Node3D, wrist: Vector3, elbow: Vector3, sleeve: Materia
 	_box_at(parent, Transform3D(b, mid + b.y * 0.0345), Vector3(0.006, 0.002, 0.11), glow)
 	for k: int in 3:
 		_box_at(parent, Transform3D(b, wrist + d * (0.06 + k * 0.035) + b.y * 0.022), Vector3(0.048, 0.01, 0.006), plate)
+	if device:
+		_wrist_device(parent, Transform3D(b, wrist + d * 0.09 + b.y * 0.036))
+
+
+## The health readout on the support-arm bracer: a dark glass screen with a bar and the number.
+## The player drives it through update_wrist().
+static func _wrist_device(parent: Node3D, xf: Transform3D) -> void:
+	var dev := Node3D.new()
+	dev.name = "wrist_hp"
+	dev.transform = xf
+	parent.add_child(dev)
+	var casing := StandardMaterial3D.new()
+	casing.albedo_color = Color(0.08, 0.085, 0.1)
+	casing.metallic = 0.6
+	casing.roughness = 0.35
+	_box_at(dev, Transform3D(Basis(), Vector3(0, -0.002, 0)), Vector3(0.05, 0.008, 0.088), casing)
+	var scr := StandardMaterial3D.new()
+	scr.albedo_color = Color(0.01, 0.03, 0.04)
+	scr.roughness = 0.08
+	scr.metallic = 0.3
+	_box_at(dev, Transform3D(Basis(), Vector3(0, 0.0025, 0)), Vector3(0.042, 0.002, 0.078), scr)
+	var bar := MeshInstance3D.new()
+	bar.name = "bar"
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.009, 0.0012, 0.064)
+	bar.mesh = bm
+	var bmat := StandardMaterial3D.new()
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bmat.albedo_color = Color(0.4, 1.0, 0.85)
+	bar.material_override = bmat
+	bar.position = Vector3(-0.012, 0.0042, 0)
+	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dev.add_child(bar)
+	var back := MeshInstance3D.new()
+	var bk := BoxMesh.new()
+	bk.size = Vector3(0.0105, 0.0008, 0.066)
+	back.mesh = bk
+	var kmat := StandardMaterial3D.new()
+	kmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	kmat.albedo_color = Color(0.05, 0.16, 0.16)
+	back.material_override = kmat
+	back.position = Vector3(-0.012, 0.0036, 0)
+	dev.add_child(back)
+	var num := Label3D.new()
+	num.name = "num"
+	num.text = "100"
+	num.font_size = 64
+	num.pixel_size = 0.00022
+	num.outline_size = 0
+	num.modulate = Color(0.4, 1.0, 0.85)
+	num.no_depth_test = false
+	num.render_priority = 30
+	num.transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5) * Basis(Vector3.FORWARD, -PI * 0.5), Vector3(0.008, 0.0045, 0.004))
+	dev.add_child(num)
+	var tag := Label3D.new()
+	tag.text = "VITALS"
+	tag.font_size = 32
+	tag.pixel_size = 0.00016
+	tag.modulate = Color(0.3, 0.7, 0.75, 0.8)
+	tag.render_priority = 30
+	tag.transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5) * Basis(Vector3.FORWARD, -PI * 0.5), Vector3(0.016, 0.0045, 0.022))
+	dev.add_child(tag)
+
+
+## hp fraction 0..1; low health pulses red.
+static func update_wrist(model: Node3D, hp: float, max_hp: float, regen: bool) -> void:
+	var dev := model.find_child("wrist_hp", true, false) as Node3D
+	if dev == null:
+		return
+	var f := clampf(hp / maxf(max_hp, 1.0), 0.0, 1.0)
+	var bar := dev.get_node("bar") as MeshInstance3D
+	bar.scale = Vector3(1, 1, maxf(f, 0.001))
+	bar.position.z = 0.032 * (1.0 - f)
+	var col := Color(0.4, 1.0, 0.85)
+	if f < 0.35:
+		var pl := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012)
+		col = Color(1.0, 0.25 + 0.2 * pl, 0.2)
+	elif f < 0.7:
+		col = Color(1.0, 0.8, 0.3)
+	if regen and f < 1.0:
+		col = col.lerp(Color(0.7, 1.0, 1.0), 0.35 + 0.35 * sin(Time.get_ticks_msec() * 0.008))
+	(bar.material_override as StandardMaterial3D).albedo_color = col
+	var num := dev.get_node("num") as Label3D
+	num.text = "%d" % ceili(hp)
+	num.modulate = col
 
 
 static func _add_arms(root: Node3D, gm: Dictionary, sleeve: Color, pistol: bool) -> void:
@@ -1675,11 +1760,11 @@ static func _add_arms(root: Node3D, gm: Dictionary, sleeve: Color, pistol: bool)
 		var l := grip + Vector3(-0.028, -0.014, -0.004)
 		_glove(root, l, -1.0, true, gl, pad, 0.9)
 		var l_el := Vector3(-0.16, -0.24, l.z + 0.30)
-		_arm(root, l + Vector3(-0.016, -0.03, 0.036), l_el, sm, pad, glow)
+		_arm(root, l + Vector3(-0.016, -0.03, 0.036), l_el, sm, pad, glow, true)
 	else:
 		_glove(root, hand + Vector3(-0.004, -0.02, 0.0), -1.0, false, gl, pad, 1.05)
 		var l_el := Vector3(-0.17, -0.30, hand.z + 0.26)
-		_arm(root, hand + Vector3(-0.014, -0.034, 0.04), l_el, sm, pad, glow)
+		_arm(root, hand + Vector3(-0.014, -0.034, 0.04), l_el, sm, pad, glow, true)
 
 
 ## Single-surface low detail mesh used for bots' guns.

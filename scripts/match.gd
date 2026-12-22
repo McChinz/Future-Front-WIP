@@ -610,7 +610,7 @@ func _claim_perch(team: int) -> int:
 		var frac := p.x / float(city.size)
 		if team == 1:
 			frac = 1.0 - frac
-		if frac > 0.08 and frac < 0.6:
+		if bool(pr.get("shared", false)) or (frac > 0.08 and frac < 0.6):
 			cands.append(i)
 	if cands.is_empty():
 		return -1
@@ -718,12 +718,18 @@ func _autotest_step(dt: float) -> void:
 	if int(_autotest_t / 20.0) != int((_autotest_t - dt) / 20.0):
 		var roofs := 0
 		var flying := 0
+		var lifting := 0
+		var covering := 0
 		for b: Bot in all_bots:
 			if b.alive and b.on_roof:
 				roofs += 1
 			if b.alive and b.flying:
 				flying += 1
-		print("autotest t=%.0f blue=%d red=%d on_roof=%d flying=%d" % [elapsed, int(alive_count[0]), int(alive_count[1]), roofs, flying])
+			if b.alive and b.lift_state > 0:
+				lifting += 1
+			if b.alive and b.has_cover:
+				covering += 1
+		print("autotest t=%.0f blue=%d red=%d on_roof=%d flying=%d lift=%d cover=%d" % [elapsed, int(alive_count[0]), int(alive_count[1]), roofs, flying, lifting, covering])
 	if _autotest_t > 20.0 and player.alive:
 		player.alive = false
 		_player_killed(player, FRAG, false)
@@ -1308,6 +1314,11 @@ func _bot_update(b: Bot, dt: float) -> void:
 	if b.flying:
 		_bot_fly(b, dt)
 		return
+	if b.hop_t < 0.0:
+		if b.fuel_cd > 0.0:
+			b.fuel_cd -= dt
+		else:
+			b.fuel = minf(100.0, b.fuel + 16.0 * dt)
 	var spd := b.speed
 	if b.target != null:
 		var tp: Vector3 = b.target.pos
@@ -1336,7 +1347,28 @@ func _bot_update(b: Bot, dt: float) -> void:
 			spd = 0.0
 		# take a knee behind cover when holding at range
 		b.crouching = spd == 0.0 and d_t > 16.0 and b.role != Bot.RUSHER
-		if not b.on_roof and not b.in_spawn:
+		# behind a car: stay low, pop up to shoot now and then
+		if b.has_cover:
+			b.cover_t -= dt
+			var cto := tp - b.cover_pt
+			var flanked := cto.length() < 6.0
+			if b.cover_t <= 0.0 or flanked:
+				b.has_cover = false
+			else:
+				var to_c := b.cover_pt - b.pos
+				to_c.y = 0.0
+				if to_c.length() > 0.4:
+					var mv := to_c.normalized() * minf(b.speed * dt, to_c.length())
+					b.pos = city.push_out(b.pos + mv, 0.42)
+					b.pos.y = b.base_y
+					b.moving = true
+				else:
+					b.peek_t -= dt
+					if b.peek_t <= 0.0:
+						b.peek_t = rng.randf_range(1.0, 2.4)
+					b.crouching = b.peek_t > 0.7
+				spd = 0.0
+		if not b.on_roof and not b.in_spawn and b.lift_state == 0 and not b.has_cover:
 			b.strafe_t -= dt
 			if b.strafe_t <= 0.0:
 				b.strafe_t = rng.randf_range(0.5, 1.5)
@@ -1346,6 +1378,8 @@ func _bot_update(b: Bot, dt: float) -> void:
 				var side := Vector3(-to.z, 0.0, to.x).normalized() * b.strafe_dir * mult * dt
 				var keep_y := b.pos.y
 				b.pos = city.net.clamp_lane(b.pos + side, b.cur_node, b.next_node)
+				if city.has_method("push_out"):
+					b.pos = city.push_out(b.pos, 0.42)
 				b.pos.y = keep_y
 				b.moving = true
 	else:
@@ -1356,6 +1390,9 @@ func _bot_update(b: Bot, dt: float) -> void:
 			if str(sq2["state"]) == "engage":
 				var tc: Vector3 = (sq2["contact"] as Vector3) - b.pos
 				b.yaw = lerp_angle(b.yaw, atan2(-tc.x, -tc.z), clampf(dt * 5.0, 0.0, 1.0))
+	if b.lift_state > 0:
+		_bot_lift(b, dt)
+		return
 	if b.on_roof:
 		b.swing = lerpf(b.swing, 0.0, clampf(dt * 10.0, 0.0, 1.0))
 		return
@@ -1370,8 +1407,10 @@ func _bot_update(b: Bot, dt: float) -> void:
 				b.hop_cd = rng.randf_range(3.0, 7.0)
 		else:
 			b.hop_cd -= dt
-			if b.hop_cd <= 0.0 and b.moving == false and spd > 0.0:
+			if b.hop_cd <= 0.0 and b.moving == false and spd > 0.0 and b.fuel >= 35.0:
 				b.hop_t = 0.0
+				b.fuel -= 35.0
+				b.fuel_cd = 1.5
 	if b.hold_t > 0.0:
 		b.hold_t -= dt
 	elif spd > 0.0:
@@ -1407,10 +1446,22 @@ func _bot_path(b: Bot, dt: float, spd: float) -> void:
 		b.cur_node = b.next_node
 		if b.cur_node == b.goal:
 			if b.role == Bot.ROOF and b.perch >= 0:
+				var pr: Dictionary = city.perches[b.perch]
+				if pr.has("lift") and city.get("tower_info") != null and not (city.tower_info as Dictionary).is_empty():
+					_bot_lift_start(b, pr)
+					return
+				# a roof flight burns fuel by height: wait on the ground until there is enough
+				var dh := (pr["pos"] as Vector3).y - b.pos.y
+				var need := clampf(dh * 2.6 + 20.0, 30.0, 100.0)
+				if b.fuel < need:
+					b.hold_t = (need - b.fuel) / 16.0 + 0.5
+					return
+				b.fuel -= need
+				b.fuel_cd = 2.0
 				b.flying = true
 				b.fly_t = 0.0
 				b.fly_from = b.pos
-				b.fly_to = city.perches[b.perch]["pos"]
+				b.fly_to = pr["pos"]
 				Game.sfx3d("jet", b.pos, 0.0, 0.9)
 				return
 			if b.squad >= 0:
@@ -1444,11 +1495,120 @@ func _bot_path(b: Bot, dt: float, spd: float) -> void:
 	var step := minf(spd * dt * clampf(1.0 - absf(dy) / maxf(d, 0.5) * 0.4, 0.55, 1.0), d)
 	b.base_y += dy * (step / d)
 	var y := b.pos.y
-	b.pos += to / d * step
+	var mv := to / d * step
+	if b.detour_t > 0.0:
+		b.detour_t -= dt
+		mv = (mv * 0.35 + b.detour_dir * step).normalized() * step
+	var want := b.pos + mv
+	if b.hop_t < 0.0 and city.has_method("push_out"):
+		var got: Vector3 = city.push_out(want, 0.42)
+		# walked into a car: side-step round it, toward the end nearer the way we're going
+		if (got - b.pos).length() < step * 0.35 and b.detour_t <= 0.0:
+			var side := Vector3(-to.z, 0.0, to.x).normalized()
+			var oc: Vector3 = city.obstacle_centre(want)
+			b.detour_dir = side * (1.0 if side.dot(b.pos - oc) >= 0.0 else -1.0)
+			b.detour_t = 0.9
+		want = got
+	b.pos = want
 	b.pos.y = b.base_y if b.hop_t < 0.0 else y + dy * (step / d)
 	b.moving = true
 	if b.target == null:
 		b.yaw = lerp_angle(b.yaw, atan2(-to.x, -to.z), clampf(dt * 7.0, 0.0, 1.0))
+
+
+## Skyscraper lift for roof/window snipers: walk into the lobby, call and ride the car, walk to the perch.
+func _bot_lift_start(b: Bot, pr: Dictionary) -> void:
+	var ti: Dictionary = city.tower_info
+	b.lift_state = 1
+	b.lift_stop = int(pr["lift"])
+	b.lift_t = 0.0
+	b.lift_wp = [ti["entry"], ti["door"]]
+
+
+func _bot_walk_wp(b: Bot, dt: float, spd: float) -> bool:
+	if b.lift_wp.is_empty():
+		return true
+	var tgt: Vector3 = b.lift_wp[0]
+	var to := tgt - b.pos
+	to.y = 0.0
+	var d := to.length()
+	if d < 0.3:
+		b.lift_wp.pop_front()
+		return b.lift_wp.is_empty()
+	b.pos += to / d * minf(spd * dt, d)
+	b.pos.y = tgt.y
+	b.base_y = tgt.y
+	b.moving = true
+	if b.target == null:
+		b.yaw = lerp_angle(b.yaw, atan2(-to.x, -to.z), clampf(dt * 8.0, 0.0, 1.0))
+	return false
+
+
+func _bot_lift(b: Bot, dt: float) -> void:
+	var ti: Dictionary = city.tower_info
+	var car: Elevator = ti["car"]
+	b.lift_t += dt
+	if b.lift_t > 90.0 or car == null:
+		# something went wrong: settle at the perch
+		b.lift_state = 0
+		b.pos = city.perches[b.perch]["pos"]
+		b.on_roof = true
+		return
+	var spd := b.speed * 0.8
+	match b.lift_state:
+		1:
+			if _bot_walk_wp(b, dt, spd):
+				b.lift_state = 2
+		2:
+			if car.target < 0 and car.at == 0:
+				var cp := car.global_position
+				b.lift_wp = [Vector3(cp.x + rng.randf_range(-0.6, 0.6), cp.y, cp.z + rng.randf_range(-0.6, 0.3))]
+				b.lift_state = 3
+			elif car.target < 0:
+				car.bot_call(0)
+		3:
+			var cp2 := car.global_position
+			if not b.lift_wp.is_empty():
+				if _bot_walk_wp(b, dt, spd):
+					b.offset = Vector2(b.pos.x - cp2.x, b.pos.z - cp2.z)
+					car.bot_call(b.lift_stop)
+				elif car.target >= 0:
+					b.lift_wp.clear()
+					b.offset = Vector2(b.pos.x - cp2.x, b.pos.z - cp2.z)
+			else:
+				# riding: stay where we stand in the car
+				b.pos = Vector3(cp2.x + b.offset.x, cp2.y, cp2.z + b.offset.y)
+				b.base_y = cp2.y
+				if car.target < 0 and car.at == b.lift_stop:
+					var pr: Dictionary = city.perches[b.perch]
+					b.lift_wp = [Vector3(cp2.x, cp2.y, cp2.z + 2.6), Vector3((pr["pos"] as Vector3).x, cp2.y, (pr["pos"] as Vector3).z)]
+					b.lift_state = 4
+				elif car.target < 0:
+					car.bot_call(b.lift_stop)
+		4:
+			if _bot_walk_wp(b, dt, spd):
+				b.lift_state = 0
+				b.on_roof = true
+				b.yaw = float(city.perches[b.perch]["yaw"])
+	if b.moving:
+		b.walk_phase += dt * 9.5 * (b.speed / 5.0)
+		b.swing = sin(b.walk_phase) * 0.6
+	else:
+		b.swing = lerpf(b.swing, 0.0, clampf(dt * 10.0, 0.0, 1.0))
+
+
+## Look for a car to hide behind from the current target: the spot on its far side, close to us.
+func _bot_seek_cover(b: Bot) -> void:
+	if not city.has_method("cover_near"):
+		return
+	var t = b.target
+	var tp: Vector3 = t.pos
+	var cp: Variant = city.cover_near(b.pos, tp, 14.0)
+	if cp is Vector3:
+		b.has_cover = true
+		b.cover_pt = Vector3((cp as Vector3).x, b.base_y, (cp as Vector3).z)
+		b.cover_t = rng.randf_range(6.0, 14.0)
+		b.peek_t = rng.randf_range(0.8, 1.8)
 
 
 func _chest(t) -> Vector3:
@@ -1470,6 +1630,8 @@ func _bot_think(b: Bot) -> void:
 		elif _los_points(eye, _chest(t)):
 			b.lost_t = 0.0
 			b.last_seen = t.pos
+			if not b.has_cover and not b.on_roof and b.lift_state == 0 and b.role != Bot.RUSHER and b.hop_t < 0.0 and rng.randf() < 0.35:
+				_bot_seek_cover(b)
 		else:
 			b.lost_t += float(DIFF_THINK[difficulty])
 			if b.lost_t > 1.4:
@@ -1668,6 +1830,8 @@ func _bot_killed(b: Bot, killer, w: Dictionary, head: bool) -> void:
 	b.moving = false
 	b.flying = false
 	b.hop_t = -1.0
+	b.lift_state = 0
+	b.has_cover = false
 	alive_count[b.team] = int(alive_count[b.team]) - 1
 	var ktm := int(killer.team)
 	if bool(killer.is_player):

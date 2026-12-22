@@ -710,6 +710,7 @@ func _car(p: Vector3, b: Basis, wreck: bool, flipped: bool = false, roll: float 
 		xb = b * Basis(Vector3(0, 0, 1), roll)
 	props.add(kind_c, Transform3D(xb, p + off), col)
 	props.collider(Transform3D(b, p + Vector3(0, csz.y * 0.5, 0)), csz)
+	city.add_obstacle(p, Vector2(csz.x * 0.5, csz.z * 0.5), atan2(b.z.x, b.z.z))
 
 
 # ------------------------------------------------------------------ abandoned cars
@@ -901,6 +902,7 @@ func _alleys() -> void:
 			if r < 0.22:
 				props.add("dumpster", Transform3D(face * Basis(Vector3.UP, PI * 0.5), edge + Vector3(0, 0.1, 0)))
 				props.collider(Transform3D(face, edge + Vector3(0, 0.8, 0)), Vector3(1.2, 1.6, 2.1))
+				city.add_obstacle(edge, Vector2(0.6, 1.05), atan2(face.z.x, face.z.z))
 			elif r < 0.45:
 				for k: int in rng.randi_range(2, 4):
 					props.add("trash_bag", Transform3D(Basis(Vector3.UP, rng.randf() * TAU), edge + tg * (k * 0.8) + Vector3(0, 0.1, 0)))

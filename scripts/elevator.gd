@@ -15,6 +15,14 @@ var half := 1.35
 var door_z := 1.7              # landing doors are on the car's +Z side
 var label: Label3D
 var player: Node3D
+var bot_req := -1              # a bot asked for this stop
+
+
+func bot_call(stop: int) -> void:
+	if stop != at or target >= 0:
+		bot_req = stop
+	if wait > 1.0 and stop != at:
+		wait = 1.0
 
 
 func _ready() -> void:
@@ -49,6 +57,10 @@ func _physics_process(dt: float) -> void:
 			elif at <= 0:
 				dir = 1
 			target = at + dir
+		elif bot_req >= 0 and bot_req != at and wait <= 0.0 and not inside:
+			target = bot_req
+			dir = 1 if bot_req > at else -1
+			bot_req = -1
 		elif not inside and player != null and wait <= 0.0:
 			for i: int in stops.size():
 				if i == at:

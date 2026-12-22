@@ -52,6 +52,10 @@ var pitch: float = 0.0
 var grenades: int = 1
 var emps: int = 1
 var regen_delay: float = 0.0
+var regen_t: float = 0.0
+const REGEN_DELAY := 5.0     # seconds without taking damage before health starts coming back
+const REGEN_RATE := 9.0      # health per second once it does (a full refill takes ~11 s)
+var burnout: bool = false    # thrusters emptied: no boosting until the meter is full again (like BO3)
 var step_t: float = 0.0
 var bob_t: float = 0.0
 var flash_t: float = 0.0
@@ -421,11 +425,15 @@ func _physics_process(dt: float) -> void:
 	_move(dt, st)
 	_weapon(dt, st)
 	_viewmodel(dt, st)
-	# health regen
+	# health regen, CoD style: nothing for a few seconds after a hit, then a slow climb back
 	if regen_delay > 0.0:
 		regen_delay -= dt
+		regen_t = 0.0
 	elif hp < max_hp:
-		hp = minf(max_hp, hp + 28.0 * dt * max_hp / 100.0)
+		regen_t += dt
+		hp = minf(max_hp, hp + REGEN_RATE * dt * minf(regen_t / 1.5, 1.0) * max_hp / 100.0)
+	if cur < guns.size():
+		GunModel.update_wrist(guns[cur], hp, max_hp, regen_delay <= 0.0 and hp < max_hp)
 	pos = global_position
 
 
@@ -527,7 +535,9 @@ func _move(dt: float, st: Dictionary) -> void:
 		if fuel_delay > 0.0:
 			fuel_delay -= dt
 		else:
-			fuel = minf(100.0, fuel + 24.0 * dt)
+			fuel = minf(100.0, fuel + (30.0 if burnout else 40.0) * dt)
+			if burnout and fuel >= 100.0:
+				burnout = false
 	var spd := 5.2 * float(st["move"]) * float(armor_d.get("speed", 1.0))
 	if revive_t > 0.0:
 		spd = 0.0         # kneeling over a teammate
@@ -562,21 +572,26 @@ func _move(dt: float, st: Dictionary) -> void:
 				if on_floor:
 					velocity.y = 6.8
 					crouching = false
-				elif fuel >= 20.0 and bool(armor_d.get("jet", true)):
+				elif fuel >= 20.0 and not burnout and bool(armor_d.get("jet", true)):
 					# jetpack boost on the second jump
 					velocity.y = minf(maxf(velocity.y, 0.0) + JET_BOOST, 12.0)
 					var push := dir * 2.5
 					velocity.x += push.x
 					velocity.z += push.z
-					fuel -= 22.0
+					fuel = maxf(0.0, fuel - 22.0)
+					if fuel <= 0.0:
+						burnout = true
 					fuel_delay = 1.2
 					boosted_air = true
 					Game.sfx("jet", -4.0, randf_range(0.95, 1.05))
 					if match_ref.hud != null:
 						match_ref.hud.shake = maxf(match_ref.hud.shake, 0.15)
-			if not on_floor and boosted_air and Input.is_action_pressed("jump") and fuel > 0.0 and velocity.y < 8.5:
+			if not on_floor and boosted_air and not burnout and Input.is_action_pressed("jump") and fuel > 0.0 and velocity.y < 8.5:
 				velocity.y = minf(velocity.y + JET_THRUST * dt, 8.5)
-				fuel = maxf(0.0, fuel - 30.0 * dt)
+				fuel = maxf(0.0, fuel - 34.0 * dt)
+				if fuel <= 0.0:
+					burnout = true
+					Game.sfx("ui_back", -6.0, 0.7)
 				fuel_delay = 1.2
 				thrusting = true
 				jet_snd_t -= dt
@@ -1078,7 +1093,7 @@ func take_damage(dmg: float, from_pos: Vector3) -> void:
 	if Game.autotest or Game.shots:
 		return
 	hp -= dmg
-	regen_delay = 4.5
+	regen_delay = REGEN_DELAY
 	if match_ref.hud != null:
 		match_ref.hud.damage_from(from_pos)
 	if hp <= 0.0:

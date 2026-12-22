@@ -39,6 +39,8 @@ var killfeed: VBoxContainer
 var popups: VBoxContainer
 var center_msg: Label
 var oob_fx: ColorRect
+var thrust: Control
+var thrust_a := 0.0          # meter opacity: shows while used or refilling, fades when full
 var oob_title: Label
 var oob_count: Label
 var oob_sub: Label
@@ -171,6 +173,14 @@ func _ready() -> void:
 	fuel_bar.position = Vector2(2, 2)
 	fuel_bar.size = Vector2(376, 8)
 	fuel_back.add_child(fuel_bar)
+	# health now lives on the wrist device and thrust on the meter by the crosshair
+	hp_back.visible = false
+	fuel_back.visible = false
+	thrust = Control.new()
+	thrust.set_anchors_preset(Control.PRESET_FULL_RECT)
+	thrust.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	thrust.draw.connect(_draw_thrust)
+	root.add_child(thrust)
 
 	# --- bottom right weapon
 	var wbox := Control.new()
@@ -376,6 +386,36 @@ func _update_xp(dt: float) -> void:
 			gl.modulate.a = 0.55 * a * clampf(split / 3.0, 0.0, 1.0)
 
 
+## Black Ops 3 style thrust meter: a segmented arc hugging the left of the crosshair.
+func _draw_thrust() -> void:
+	var p = match_ref.player if match_ref != null else null
+	if p == null or not bool(p.alive) or thrust_a <= 0.01:
+		return
+	var c := thrust.size * 0.5
+	var r := 70.0
+	var segs := 12
+	var a0 := PI * 0.62
+	var a1 := PI * 1.38
+	var f := clampf(float(p.fuel) / 100.0, 0.0, 1.0)
+	var burn := bool(p.burnout)
+	for i: int in segs:
+		var t0 := float(i) / float(segs)
+		var t1 := (float(i) + 0.78) / float(segs)
+		var sa := lerpf(a1, a0, t0)
+		var sb := lerpf(a1, a0, t1)
+		var lit := t0 < f
+		var col := Color(0.45, 0.85, 1.0) if lit else Color(0.15, 0.2, 0.25)
+		if burn:
+			col = Color(1.0, 0.3, 0.2) if lit else Color(0.3, 0.08, 0.06)
+		elif lit and f < 0.25:
+			col = Color(1.0, 0.7, 0.25)
+		col.a = thrust_a * (0.9 if lit else 0.45)
+		thrust.draw_arc(c, r, sa, sb, 4, col, 5.0, true)
+	if burn:
+		var fnt := ThemeDB.fallback_font
+		thrust.draw_string(fnt, c + Vector2(-r - 70.0, 6.0), "OVERHEAT", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.35, 0.25, thrust_a))
+
+
 ## left < 0 hides the warning; otherwise shows the seconds left before the player is eliminated.
 func set_oob(left: float) -> void:
 	var on := left >= 0.0
@@ -523,6 +563,9 @@ func _process(dt: float) -> void:
 		hp_bar.color = Color(0.4, 1.0, 0.85) if p.hp > 35.0 else Color(1.0, 0.3, 0.25)
 		vignette.color.a = clampf((60.0 - p.hp / p.max_hp * 100.0) / 60.0, 0.0, 1.0) * 0.35
 		fuel_bar.size.x = 376.0 * p.fuel / 100.0
+		var want_a := 1.0 if (p.fuel < 99.5 or p.thrusting or p.burnout) else 0.0
+		thrust_a = move_toward(thrust_a, want_a, get_process_delta_time() * (5.0 if want_a > thrust_a else 1.2))
+		thrust.queue_redraw()
 		fuel_bar.color = Color(0.45, 0.78, 1.0) if p.fuel >= 20.0 else Color(0.5, 0.5, 0.55)
 	else:
 		weapon_lbl.text = ""

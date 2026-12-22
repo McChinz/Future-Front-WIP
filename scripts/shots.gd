@@ -158,7 +158,8 @@ func run() -> void:
 	Game.set_att("m4", "grip", "ergogrip")
 	if not "--full-shots" in OS.get_cmdline_user_args():
 		await _roads_session()
-		await _fight_gifs()          # quick pass: only what this update changed (older shots stay in the repo)
+		if "--fights" in OS.get_cmdline_user_args():
+			await _fight_gifs()          # quick pass: only what this update changed (older shots stay in the repo)
 		print("SHOTS DONE")
 		get_tree().quit()
 		return
@@ -537,9 +538,28 @@ func _roads_session() -> void:
 	var city = m.city
 	var st: Streets = city.streets
 	var s: float = city.size
+	# health on the wrist, thrust meter by the crosshair
+	p.vm_root.visible = true
+	p.hp = 58.0
+	p.regen_delay = 30.0
+	p.fuel = 42.0
+	p.pitch = -0.25
+	await _wait(0.6)
+	await _snap("21_wrist_health")
+	p.fuel = 0.0
+	p.burnout = true
+	await _wait(0.4)
+	await _snap("21_thrust_overheat")
+	p.burnout = false
+	p.fuel = 100.0
+	p.hp = p.max_hp
+	p.pitch = 0.0
+	p.vm_root.visible = false
 	var c := _free_cam(m)
 	c.fov = 60.0
 	await _cam_snap(c, Vector3(s * 0.32, 150.0, s * 0.32 + 1.0), Vector3(s * 0.32, 0.0, s * 0.32), "18_roads_top_a")
+	await _cam_snap(c, Vector3(s * 0.15, 60.0, s * 0.9), Vector3(s * 0.55, 0.0, s * 0.45), "21_city_filled")
+	await _cam_snap(c, Vector3(s * 0.6, 22.0, s * 0.62), Vector3(s * 0.45, 2.0, s * 0.45), "21_city_filled_low")
 	await _cam_snap(c, Vector3(s * 0.68, 150.0, s * 0.62 + 1.0), Vector3(s * 0.68, 0.0, s * 0.62), "18_roads_top_b")
 	# best junctions: four-way with a crosswalk and signals, then a three-way
 	var picks: Array = []
