@@ -741,6 +741,11 @@ func _autotest_step(dt: float) -> void:
 				lifting += 1
 			if b.alive and b.has_cover:
 				covering += 1
+		for b2: Bot in all_bots:
+			if b2.alive and b2.role == Bot.ROOF and b2.perch >= 0 and (city.perches[b2.perch] as Dictionary).has("lift"):
+				var gp: Vector3 = city.net.pts[b2.goal]
+				print("LIFT dbg %s state=%d cur=%d next=%d goal=%d dist=%.0f hold=%.1f spawn=%s fuel=%.0f" % [b2.callsign, b2.lift_state, b2.cur_node, b2.next_node, b2.goal, Vector2(gp.x - b2.pos.x, gp.z - b2.pos.z).length(), b2.hold_t, str(b2.in_spawn), b2.fuel])
+				break
 		print("autotest t=%.0f blue=%d red=%d on_roof=%d flying=%d lift=%d cover=%d" % [elapsed, int(alive_count[0]), int(alive_count[1]), roofs, flying, lifting, covering])
 	if _autotest_t > 20.0 and player.alive:
 		player.alive = false
