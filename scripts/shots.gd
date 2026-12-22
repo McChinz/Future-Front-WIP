@@ -444,13 +444,21 @@ func _update_shots() -> void:
 		await get_tree().process_frame
 		var mg := _find_prefix(g, "mag_")
 		if mg != null:
-			_frame(cam, g, mg, Vector3(-1.0, 0.15, 0.25), 2.6)
+			_frame(cam, g, mg, Vector3(-1.0, 0.15, 0.25), 1.6)
 			await _wait(0.3)
 			await _snap("magwin_" + gid)
-			if mg is GeometryInstance3D:            # ghost the mag body to show the whole round stack inside
-				(mg as GeometryInstance3D).transparency = 0.82
-				await _wait(0.2)
-				await _snap("magstack_" + gid)
+			# ghost the mag body to show the whole round stack inside
+			var ghost: Array = []
+			if mg is GeometryInstance3D:
+				ghost.append(mg)
+			for c: Node in mg.find_children("*", "GeometryInstance3D", true, false):
+				if c.name != "rounds" and c.name != "follower":
+					ghost.append(c)
+			for gi: GeometryInstance3D in ghost:
+				gi.transparency = 0.85
+			_frame(cam, g, mg, Vector3(-1.0, 0.1, 0.1), 1.5)
+			await _wait(0.2)
+			await _snap("magstack_" + gid)
 		g.queue_free()
 	# every model attachment, framed close on the gun
 	var groups := [["optic", ["reddot", "holo", "kobra", "mro", "glassdot", "holopane", "projector", "dataglass", "prism", "acog", "lpvo", "scope4"]],

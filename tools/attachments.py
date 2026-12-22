@@ -10,7 +10,7 @@ from meshkit import *
 from gunsmith import extrude_z, side_x, rounded, RAIL_H
 
 MATERIALS.setdefault("smoke", dict(color=(0.16, 0.17, 0.19), metal=0.2, rough=0.12, alpha=0.38))
-MATERIALS.setdefault("smoke_mag", dict(color=(0.07, 0.065, 0.06), metal=0.1, rough=0.18, alpha=0.72))
+MATERIALS.setdefault("smoke_mag", dict(color=(0.13, 0.12, 0.11), metal=0.1, rough=0.15, alpha=0.5))
 MATERIALS.setdefault("ceram", dict(color=(0.58, 0.6, 0.62), metal=0.15, rough=0.42))
 MATERIALS.setdefault("carbon", dict(color=(0.055, 0.055, 0.065), metal=0.45, rough=0.28))
 
