@@ -149,7 +149,7 @@ func ground(city_mat: StandardMaterial3D) -> void:
 	bm.vertex_color_is_srgb = true
 	bm.roughness = 0.95
 	net.terrain_mesh(city.root, bm, func(x: float, z: float, h: float, _n: Vector3) -> Color: return beach_col(nz, x - s, z, h), func(x: float, _z: float) -> bool: return x <= s)
-	city.wet_mats.append([bm, bm.roughness, bm.albedo_color])
+	city.wet_mats.append([bm, bm.roughness, bm.albedo_color, 0.5])
 
 
 # ------------------------------------------------------------------ build

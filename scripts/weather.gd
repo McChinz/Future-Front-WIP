@@ -363,7 +363,7 @@ func _apply(dt: float) -> void:
 	if city != null and "wet_mats" in city:
 		for e: Array in city.wet_mats:
 			var mat: StandardMaterial3D = e[0]
-			mat.roughness = lerpf(float(e[1]), 0.06, wet * 0.85)
+			mat.roughness = lerpf(float(e[1]), float(e[3]) if e.size() > 3 else 0.06, wet * 0.85)   # open ground stays matt-ish
 			mat.albedo_color = (e[2] as Color).darkened(0.35 * wet)
 	# audio (muffled under cover)
 	var muff := 0.25 if covered else 1.0

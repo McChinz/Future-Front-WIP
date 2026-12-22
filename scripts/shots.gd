@@ -413,7 +413,7 @@ func run() -> void:
 func _roads_session() -> void:
 	main_ref.force_map = 0
 	main_ref.force_day = 1
-	main_ref.force_weather = 0
+	main_ref.force_weather = 1          # 1 = fixed CLEAR (0 means dynamic)
 	main_ref.start_match()
 	await _wait(4.0)
 	var m = main_ref.match_node

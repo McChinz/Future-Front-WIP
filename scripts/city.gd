@@ -1791,7 +1791,7 @@ func _ground(sidewalk: Material, asphalt: Material, grass: Material) -> void:
 	streets = Streets.new(self)
 	streets.build(am, sw)
 	for wm: StandardMaterial3D in [tm, am, sw]:
-		wet_mats.append([wm, wm.roughness, wm.albedo_color])
+		wet_mats.append([wm, wm.roughness, wm.albedo_color, 0.55 if wm == tm else 0.06])
 	var path_m := Game.flat_mat(Color(0.42, 0.38, 0.34), 0.9)
 	net.ribbon(root, [RoadNet.KIND_PATH], 0.0, 0.1, path_m)
 	net.ribbon(root, [RoadNet.KIND_PATH], 0.45, 0.09, Game.flat_mat(Color(0.58, 0.56, 0.52), 0.9))   # paver edging
