@@ -157,7 +157,8 @@ func run() -> void:
 	Game.set_att("m4", "siderail", "peq")
 	Game.set_att("m4", "grip", "ergogrip")
 	if not "--full-shots" in OS.get_cmdline_user_args():
-		await _roads_session()          # quick pass: only what this update changed (older shots stay in the repo)
+		await _roads_session()
+		await _fight_gifs()          # quick pass: only what this update changed (older shots stay in the repo)
 		print("SHOTS DONE")
 		get_tree().quit()
 		return
@@ -407,6 +408,119 @@ func run() -> void:
 	await _weather_session(0, 1, 5, "17_city_windy_day")
 	print("SHOTS DONE")
 	get_tree().quit()
+
+
+## First-person firefight clips: a live match, the player dropped in behind a blue bot that is trading fire,
+## aiming at the nearest red soldier and shooting (aim is steered, recoil and spread are the real ones).
+func _fight_gifs() -> void:
+	var scenes := [
+		["fight_city_m4", 0, 1, 1, "m4", ["holo", "comp", "vgrip", "extmag"]],
+		["fight_city_night_ak", 0, 0, 1, "ak74", ["kobra", "", "", ""]],
+		["fight_city_rain_shotgun", 0, 0, 3, "m870", ["", "", "", ""]],
+		["fight_mountain_svd", 1, 1, 1, "svd", ["scope4", "", "", ""]],
+		["fight_mountain_night_lmg", 1, 0, 1, "m249", ["reddot", "", "", ""]],
+	]
+	for sc: Array in scenes:
+		await _fight_gif(str(sc[0]), int(sc[1]), int(sc[2]), int(sc[3]), str(sc[4]), sc[5])
+
+
+func _fight_gif(gname: String, map_id: int, day: int, wx: int, gid: String, att_ids: Array) -> void:
+	DirAccess.make_dir_recursive_absolute(dir + "/gif")
+	main_ref.force_map = map_id
+	main_ref.force_day = day
+	main_ref.force_weather = wx
+	main_ref.start_match()
+	await _wait(3.0)
+	var m = main_ref.match_node
+	var p: PlayerController = m.player
+	Engine.time_scale = 4.0
+	var pair: Array = []
+	for i: int in 160:
+		await _wait(0.5)
+		if float(m.elapsed) > 40.0:
+			pair = _find_pair(m)
+			if not pair.is_empty():
+				break
+	Engine.time_scale = 1.0
+	if pair.is_empty():
+		print("GIF ", gname, " no fight found")
+		m.quit_match()
+		await _wait(2.0)
+		return
+	var atts: Array = []
+	var slots := ["optic", "muzzle", "underbarrel", "magazine"]
+	for k: int in att_ids.size():
+		if str(att_ids[k]) != "":
+			Game.set_att(gid, slots[k], str(att_ids[k]))
+	atts = Game.equipped_atts(gid) if Game.has_method("equipped_atts") else []
+	p.rebuild_weapon(0, gid, atts)
+	p.select_weapon(0)
+	var blue: Bot = pair[0]
+	var red: Bot = pair[1]
+	var d := red.pos - blue.pos
+	d.y = 0.0
+	d = d.normalized()
+	var side := Vector3(-d.z, 0.0, d.x)
+	var pp: Vector3 = blue.pos - d * 4.0 + side * 1.6
+	pp.y = blue.base_y
+	p.global_position = pp + Vector3(0, 0.2, 0)
+	p.velocity = Vector3.ZERO
+	var look := red.pos + Vector3(0, 1.2, 0) - (pp + Vector3(0, 1.62, 0))
+	p.yaw = atan2(-look.x, -look.z)
+	p.pitch = asin(clampf(look.normalized().y, -1.0, 1.0))
+	p.vm_root.visible = true
+	await _settle(p, false)
+	p.force_ads = true
+	var st: Dictionary = p.cur_stats()
+	var auto := bool(st["auto"])
+	var frames := 0
+	var held := false
+	for f: int in 96:
+		# nearest live enemy roughly in front
+		var tgt: Bot = null
+		var best := 90.0
+		var eye := p.cam.global_position
+		var fwd := -p.cam.global_transform.basis.z
+		for b: Bot in m.teams[1]:
+			if not b.alive:
+				continue
+			var to := b.pos + Vector3(0, 1.25, 0) - eye
+			var dist := to.length()
+			if dist < best and to.normalized().dot(fwd) > 0.55:
+				best = dist
+				tgt = b
+		var fire := false
+		if tgt != null:
+			var to2 := tgt.pos + Vector3(0, 1.25, 0) - eye
+			var want_yaw := atan2(-to2.x, -to2.z)
+			var want_pitch := asin(clampf(to2.normalized().y, -1.0, 1.0))
+			p.yaw = lerp_angle(p.yaw, want_yaw, 0.28)
+			p.pitch = lerpf(p.pitch, want_pitch, 0.28)
+			var err := absf(angle_difference(p.yaw, want_yaw)) + absf(p.pitch - want_pitch)
+			fire = err < 0.05 and p.ads_amt > 0.8
+		if int(p.ammo[p.cur]) <= 0 and p.reload_t <= 0.0:
+			p._start_reload(st)
+		if fire and (auto or f % 5 < 2):
+			if not held:
+				Input.action_press("fire")
+				held = true
+		elif held:
+			Input.action_release("fire")
+			held = false
+		for j: int in 2:
+			await get_tree().physics_frame
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		if img != null:
+			img.resize(720, 405, Image.INTERPOLATE_BILINEAR)
+			img.save_jpg(dir + "/gif/%s_%03d.jpg" % [gname, frames], 0.84)
+		frames += 1
+	if held:
+		Input.action_release("fire")
+	p.force_ads = false
+	print("GIF frames ", gname, " ", frames, " kills ", int(p.kills) if "kills" in p else -1)
+	m.quit_match()
+	await _wait(2.5)
 
 
 ## City street pass: overhead and street-level looks at junctions, kerbs, crosswalks, signals, wrecks and litter.
