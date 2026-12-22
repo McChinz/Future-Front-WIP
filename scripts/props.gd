@@ -9,7 +9,7 @@ const CHUNK := 100.0
 const RANGE := {"bench": 85.0, "bin": 70.0, "bollard": 70.0, "hydrant": 70.0, "kiosk": 110.0, "vending": 110.0,
 	"planter": 110.0, "barrier": 140.0, "car_sedan": 190.0, "car_coupe": 190.0, "car_van": 190.0, "lamp": 260.0,
 	"signal": 220.0, "signal_mast": 260.0, "litter": 55.0, "trash_bag": 80.0, "cardboard": 70.0, "tire": 70.0,
-	"rubble_s": 90.0, "rubble_l": 160.0, "cone": 90.0, "pallet": 80.0, "tree_pit": 70.0, "newsbox": 90.0, "ac_unit": 150.0, "water_tank": 260.0, "antenna": 300.0, "dish": 220.0, "vent": 160.0}
+	"rubble_s": 90.0, "rubble_l": 160.0, "cone": 90.0, "pallet": 80.0, "tree_pit": 70.0, "newsbox": 90.0, "dumpster": 120.0, "ac_unit": 150.0, "water_tank": 260.0, "antenna": 300.0, "dish": 220.0, "vent": 160.0}
 
 static var _meshes: Dictionary = {}
 var _items: Dictionary = {}     # key "name|cx|cz" -> [mesh, Array[Transform3D], Array[Color], range]

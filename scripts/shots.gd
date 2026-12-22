@@ -478,14 +478,49 @@ func _roads_session() -> void:
 		var q3 := Streets.at_arc(t3, Streets.arc_len(t3) * 0.3)
 		await _cam_snap(c, q3 + Vector3(0, 55.0, 0.5), q3, "18_roads_curve")
 	print("ROADS juncs ", st.juncs.size(), " roads ", st.roads.size())
-	# the outskirts: woods with the country road and blue camp, the beach, pier and boats
 	var net: RoadNet = city.net
+	# a back alley, the hills, and the enterable skyscraper
+	for ra: Dictionary in net.roads:
+		if int(ra["kind"]) == RoadNet.KIND_ALLEY:
+			var ap := Streets.smooth(ra["p"] as PackedVector3Array, 2)
+			var aq := Streets.at_arc(ap, 6.0)
+			var atg := Streets.tan_arc(ap, 6.0)
+			await _cam_snap(c, aq + Vector3(0, 1.8, 0), aq + atg * 20.0 + Vector3(0, 1.4, 0), "20_alley")
+			break
+	await _cam_snap(c, Vector3(-40.0, 35.0, -40.0), Vector3(s * 0.5, 4.0, s * 0.5), "20_city_elevation")
+	if city.landmark_pts.has("tower"):
+		var tw: Vector3 = city.landmark_pts["tower"]
+		await _cam_snap(c, tw + Vector3(-45.0, 14.0, 52.0), tw + Vector3(0, 26.0, 0), "20_tower_outside")
+		await _cam_snap(c, tw + Vector3(-8.0, 1.7, 9.0), tw + Vector3(0, 1.4, 1.75), "20_tower_lobby")
+		c.queue_free()
+		p.cam.make_current()
+		p.vm_root.visible = true
+		p.global_position = tw + Vector3(0, 0.6, 0)
+		p.velocity = Vector3.ZERO
+		p.yaw = 0.0
+		p.pitch = -0.1
+		for i: int in 120:
+			await get_tree().physics_frame
+		await _snap("20_tower_lift_doors")
+		for i2: int in 240:
+			await get_tree().physics_frame
+		print("SHOT lift: player y %.1f (lobby %.1f)" % [p.global_position.y, tw.y])
+		p.yaw = PI
+		await _snap("20_tower_lift_floor")
+		p.global_position = tw + Vector3(-6.0, float(Skyscraper.FLOORS + 1) * Skyscraper.FH + 1.0, 6.0)
+		p.velocity = Vector3.ZERO
+		p.yaw = PI * 0.75
+		for i3: int in 60:
+			await get_tree().physics_frame
+		await _snap("20_tower_roof")
+		p.vm_root.visible = false
+		c = _free_cam(m)
+		c.fov = 60.0
+	# the outskirts: woods with the country road and blue camp, the beach, pier and boats
 	var mid := s * 0.5
 	await _cam_snap(c, Vector3(-150.0, 95.0, mid + 150.0), Vector3(s * 0.25, 0.0, mid), "19_outskirts_woods_overview")
 	await _cam_snap(c, Vector3(s + 230.0, 70.0, mid - 160.0), Vector3(s + 20.0, 0.0, mid), "19_outskirts_beach_overview")
 	var wy := net.height_at(-48.0, mid)
-	await _cam_snap(c, Vector3(-48.0, wy + 6.0, mid + 0.5), Vector3(-48.0, wy, mid), "19_debug_down_woods")
-	await _cam_snap(c, Vector3(s * 0.5 + 3.0, net.height_at(s * 0.5 + 3.0, s * 0.37) + 6.0, s * 0.37 + 0.5), Vector3(s * 0.5 + 3.0, 0.0, s * 0.37), "19_debug_down_city")
 	await _cam_snap(c, Vector3(-30.0, wy + 2.2, mid + 8.0), Vector3(-60.0, wy + 1.0, mid - 6.0), "19_outskirts_woods_camp")
 	for rr: Dictionary in st.roads:
 		if bool(rr["rural"]):

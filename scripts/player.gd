@@ -254,6 +254,7 @@ const WALLRUN_TIME := 1.8
 
 
 func setup(m: Node, spawn: Vector3, face_yaw: float) -> void:
+	add_to_group("player")
 	armor = Game.player_armor()
 	armor_d = Game.ARMORS[armor]
 	pclass = Game.player_class()

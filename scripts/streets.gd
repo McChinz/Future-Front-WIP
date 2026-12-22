@@ -146,6 +146,7 @@ func build(asphalt: StandardMaterial3D, sidewalk: StandardMaterial3D) -> void:
 	_wrecks()
 	_litter()
 	_sidewalk_life()
+	_alleys()
 
 
 func _collect() -> void:
@@ -382,31 +383,141 @@ func _surfaces(asphalt: StandardMaterial3D, sidewalk: StandardMaterial3D) -> voi
 			for q6: int in cv.size() - 1:
 				var a2 := b2 + q6 * 2
 				SI.append_array(PackedInt32Array([a2, a2 + 1, a2 + 2, a2 + 1, a2 + 3, a2 + 2]))
-			for q7: int in cv.size() - 1:
-				var m0 := (cv[q7] + cv[q7 + 1]) * 0.5
-				var sg := cv[q7 + 1] - cv[q7]
-				sg.y = 0.0
-				if sg.length() < 0.05:
-					continue
-				var nn := Vector3(sg.z, 0.0, -sg.x).normalized()
-				var bb := Basis.looking_at(sg.normalized(), Vector3.UP)
-				props.add_box(curb, Transform3D(bb * Basis.from_scale(Vector3(0.3, 0.24, sg.length() + 0.12)), m0 + nn * 0.15 + Vector3(0, 0.12, 0)), 160.0)
+			var top_a := PackedVector3Array()
+			var top_b := PackedVector3Array()
+			var face_a := PackedVector3Array()
+			var face_b := PackedVector3Array()
+			for q7: int in cv.size():
+				var tg7 := cv[mini(q7 + 1, cv.size() - 1)] - cv[maxi(q7 - 1, 0)]
+				tg7.y = 0.0
+				tg7 = tg7.normalized()
+				var nn := Vector3(tg7.z, 0.0, -tg7.x)
+				top_a.append(cv[q7] + Vector3(0, 0.24, 0))
+				top_b.append(cv[q7] + nn * 0.3 + Vector3(0, 0.24, 0))
+				face_a.append(cv[q7] + Vector3(0, 0.1, 0))
+				face_b.append(cv[q7] + Vector3(0, 0.24, 0))
+			bag_strip(curb, top_a, top_b, Vector3.UP)
+			bag_strip(curb, face_a, face_b, Vector3.ZERO)
 	_mesh(AV, AI, asphalt, 0.125)
 	_mesh(SV, SI, sidewalk, 0.3)
+	bag_flush()
 
 
 func _curb_line(curb: Material, t: PackedVector3Array, w: float, sg: float) -> void:
-	for i: int in t.size() - 1:
-		var a := t[i]
-		var b := t[i + 1]
-		var d := b - a
-		d.y = 0.0
-		var l := d.length()
-		if l < 0.05:
+	if t.size() < 2:
+		return
+	var sd := sides(t)
+	var top_a := PackedVector3Array()
+	var top_b := PackedVector3Array()
+	var face_a := PackedVector3Array()
+	var face_b := PackedVector3Array()
+	for i: int in t.size():
+		var e := t[i] + sd[i] * sg * w
+		top_a.append(e + Vector3(0, 0.24, 0))
+		top_b.append(e + sd[i] * sg * 0.3 + Vector3(0, 0.24, 0))
+		face_a.append(e + Vector3(0, 0.1, 0))
+		face_b.append(e + Vector3(0, 0.24, 0))
+	bag_strip(curb, top_a, top_b, Vector3.UP)
+	bag_strip(curb, face_a, face_b, Vector3.ZERO)
+
+
+# ------------------------------------------------------------------ continuous strip meshes (kerbs, paint)
+var _bag: Dictionary = {}      # material -> [V, N, I]
+
+
+## Per-point flat side vectors (left of travel) from neighbouring points.
+static func sides(p: PackedVector3Array) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for i: int in p.size():
+		var t := p[mini(i + 1, p.size() - 1)] - p[maxi(i - 1, 0)]
+		t.y = 0.0
+		t = t.normalized() if t.length_squared() > 1e-8 else Vector3(0, 0, -1)
+		out.append(side_of(t))
+	return out
+
+
+## Quad strip between two matching point rows. n = Vector3.ZERO: normal from the strip itself (walls).
+func bag_strip(mat: Material, A: PackedVector3Array, B: PackedVector3Array, n: Vector3) -> void:
+	if A.size() < 2:
+		return
+	if not _bag.has(mat):
+		_bag[mat] = [PackedVector3Array(), PackedVector3Array(), PackedInt32Array()]
+	var e: Array = _bag[mat]
+	var V: PackedVector3Array = e[0]
+	var N: PackedVector3Array = e[1]
+	var I: PackedInt32Array = e[2]
+	var base := V.size()
+	for i: int in A.size():
+		var nn := n
+		if n == Vector3.ZERO:
+			var along := A[mini(i + 1, A.size() - 1)] - A[maxi(i - 1, 0)]
+			nn = along.cross(B[i] - A[i]).normalized()
+		V.append(A[i])
+		V.append(B[i])
+		N.append(nn)
+		N.append(nn)
+	for k: int in A.size() - 1:
+		var a := base + k * 2
+		I.append_array(PackedInt32Array([a, a + 1, a + 2, a + 1, a + 3, a + 2]))
+	e[0] = V
+	e[1] = N
+	e[2] = I
+
+
+## A painted band along p between lateral offsets o0..o1 (optionally dashed: dash/gap in metres).
+func paint(mat: Material, p: PackedVector3Array, o0: float, o1: float, dash: float = 0.0, gap: float = 0.0, from: float = 0.0, to: float = -1.0) -> void:
+	var l := arc_len(p)
+	var a0 := from
+	var a1 := l if to < 0.0 else minf(to, l)
+	var runs: Array = []
+	if dash <= 0.0:
+		runs.append([a0, a1])
+	else:
+		var a := a0
+		while a < a1 - 0.3:
+			runs.append([a, minf(a + dash, a1)])
+			a += dash + gap
+	for r: Array in runs:
+		var sub := cut(p, float(r[0]), float(r[1]))
+		if sub.size() < 2:
 			continue
-		var sd := side_of(d / l)
-		var bb := Basis.looking_at((b - a).normalized(), Vector3.UP)
-		props.add_box(curb, Transform3D(bb * Basis.from_scale(Vector3(0.3, 0.24, l + 0.12)), (a + b) * 0.5 + sd * sg * (w + 0.15) + Vector3(0, 0.12, 0)), 160.0)
+		# keep paint vertices close together so it hugs curves
+		var fine := PackedVector3Array([sub[0]])
+		for i: int in range(1, sub.size()):
+			var seg := v2(sub[i] - sub[i - 1]).length()
+			var n := maxi(1, int(ceil(seg / 0.75)))
+			for k: int in range(1, n + 1):
+				fine.append(sub[i - 1].lerp(sub[i], float(k) / float(n)))
+		var sd := sides(fine)
+		var A := PackedVector3Array()
+		var B := PackedVector3Array()
+		for i2: int in fine.size():
+			A.append(fine[i2] + sd[i2] * o0 + Vector3(0, Y_ROAD + 0.012, 0))
+			B.append(fine[i2] + sd[i2] * o1 + Vector3(0, Y_ROAD + 0.012, 0))
+		bag_strip(mat, A, B, Vector3.UP)
+
+
+func bag_flush() -> void:
+	for mat: Material in _bag.keys():
+		var e: Array = _bag[mat]
+		var V: PackedVector3Array = e[0]
+		if V.is_empty():
+			continue
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = V
+		arr[Mesh.ARRAY_NORMAL] = e[1]
+		arr[Mesh.ARRAY_INDEX] = e[2]
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var mi := MeshInstance3D.new()
+		mi.mesh = am
+		var m2 := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+		m2.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mi.material_override = m2
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		city.root.add_child(mi)
+	_bag.clear()
 
 
 # ------------------------------------------------------------------ markings
@@ -422,27 +533,17 @@ func _markings() -> void:
 		var w := float(r["hw"])
 		var main := int(r["kind"]) == RoadNet.KIND_MAIN
 		var rural := bool(r["rural"])
-		var a := 3.0
-		while a < l - 3.0:
-			var p := at_arc(t, a)
-			var tg := tan_arc(t, a)
-			var sd := side_of(tg)
-			var bb := Basis.looking_at(tg, Vector3.UP)
-			var y := Vector3(0, Y_ROAD + 0.012, 0)
-			if rural:
-				props.add_box(white, Transform3D(bb * Basis.from_scale(Vector3(0.14, 0.02, 3.0)), p + y), 120.0)
-				for s3: float in [-1.0, 1.0]:
-					props.add_box(white, Transform3D(bb * Basis.from_scale(Vector3(0.13, 0.02, 1.55)), p + sd * s3 * (w - 0.4) + y), 110.0)
-				a += 1.5
-			elif main:
-				for s: float in [-0.14, 0.14]:
-					props.add_box(yellow, Transform3D(bb * Basis.from_scale(Vector3(0.12, 0.02, 1.55)), p + sd * s + y), 120.0)
-				for s2: float in [-1.0, 1.0]:
-					props.add_box(white, Transform3D(bb * Basis.from_scale(Vector3(0.14, 0.02, 1.55)), p + sd * s2 * (w - 0.55) + y), 110.0)
-				a += 1.5
-			else:
-				props.add_box(yellow, Transform3D(bb * Basis.from_scale(Vector3(0.16, 0.02, 2.2)), p + y), 120.0)
-				a += 5.0
+		if rural:
+			paint(white, t, -0.08, 0.08, 3.0, 4.5, 3.0, l - 3.0)
+			paint(white, t, w - 0.5, w - 0.36, 0.0, 0.0, 4.6, l - 4.6)
+			paint(white, t, -w + 0.36, -w + 0.5, 0.0, 0.0, 4.6, l - 4.6)
+		elif main:
+			paint(yellow, t, 0.08, 0.2, 0.0, 0.0, 4.6, l - 4.6)
+			paint(yellow, t, -0.2, -0.08, 0.0, 0.0, 4.6, l - 4.6)
+			paint(white, t, w - 0.62, w - 0.48, 0.0, 0.0, 4.6, l - 4.6)
+			paint(white, t, -w + 0.48, -w + 0.62, 0.0, 0.0, 4.6, l - 4.6)
+		else:
+			paint(yellow, t, -0.08, 0.08, 2.4, 3.2, 4.6, l - 4.6)
 		# wear: patches, cracks, utility covers
 		var b := 4.0
 		while b < l - 4.0:
@@ -489,6 +590,7 @@ func _markings() -> void:
 			# stop line across the inbound half (traffic arriving drives on the -side half)
 			var sp := at_arc(tt, 3.6 if fwd else ll - 3.6)
 			props.add_box(white, Transform3D(db * Basis.from_scale(Vector3(w2 - 0.4, 0.02, 0.45)), sp - sd3 * (w2 * 0.5) + Vector3(0, Y_ROAD + 0.014, 0)), 110.0)
+	bag_flush()
 
 
 # ------------------------------------------------------------------ flashing signals
@@ -761,3 +863,44 @@ func _sidewalk_life() -> void:
 				props.add("newsbox", Transform3D(Basis(Vector3.UP, city._yaw_to(-out)), pp))
 			else:
 				props.add("bin", Transform3D(Basis(), pp))
+
+
+# ------------------------------------------------------------------ back alleys
+func _alleys() -> void:
+	var puddle := Game.flat_mat(Color(0.06, 0.07, 0.09), 0.04, 0.4)
+	for rd: Dictionary in net.roads:
+		if int(rd["kind"]) != RoadNet.KIND_ALLEY:
+			continue
+		var p := smooth(rd["p"] as PackedVector3Array, 2)
+		var l := arc_len(p)
+		var w := float(rd["hw"])
+		var a := 9.0
+		var nci: int = rng.randi() % (city.neon_cols as Array).size()
+		while a < l - 9.0:
+			var q := at_arc(p, a)
+			var tg := tan_arc(p, a)
+			var sd := side_of(tg)
+			var s := 1.0 if rng.randf() < 0.5 else -1.0
+			var face := Basis(Vector3.UP, city._yaw_to(-sd * s))
+			var r := rng.randf()
+			var edge := q + sd * s * (w + 0.9)
+			if r < 0.22:
+				props.add("dumpster", Transform3D(face * Basis(Vector3.UP, PI * 0.5), edge + Vector3(0, 0.1, 0)))
+				props.collider(Transform3D(face, edge + Vector3(0, 0.8, 0)), Vector3(1.2, 1.6, 2.1))
+			elif r < 0.45:
+				for k: int in rng.randi_range(2, 4):
+					props.add("trash_bag", Transform3D(Basis(Vector3.UP, rng.randf() * TAU), edge + tg * (k * 0.8) + Vector3(0, 0.1, 0)))
+			elif r < 0.6:
+				props.add("pallet", Transform3D(face * Basis(Vector3.RIGHT, -1.3), edge + sd * s * 0.4 + Vector3(0, 0.6, 0)))
+			elif r < 0.72:
+				props.add("cardboard", Transform3D(Basis(Vector3.UP, rng.randf() * TAU), edge + Vector3(0, 0.1, 0)))
+			if rng.randf() < 0.5:
+				props.add("litter", Transform3D(Basis(Vector3.UP, rng.randf() * TAU), q + sd * rng.randf_range(-w, w) + Vector3(0, 0.1, 0)))
+			if rng.randf() < 0.3:
+				var sz := rng.randf_range(0.8, 2.0)
+				props.add_box(puddle, Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(sz, 0.01, sz * 0.7)), q + sd * rng.randf_range(-w * 0.6, w * 0.6) + Vector3(0, 0.115, 0)), 70.0)
+			# strings of lights slung across the lane
+			if rng.randf() < 0.35:
+				var y := q.y + rng.randf_range(4.5, 6.5)
+				(city.neon_xf[nci] as Array).append(Transform3D(Basis(Vector3.UP, city._yaw_to(sd)) * Basis.from_scale(Vector3(0.05, 0.05, w * 2.0 + 4.0)), Vector3(q.x, y, q.z)))
+			a += rng.randf_range(5.0, 9.0)

@@ -9,6 +9,7 @@ const KIND_STREET := 1
 const KIND_PATH := 2      # footpath / alley
 const KIND_TRAIL := 3     # mountain trail
 const KIND_TUNNEL := 4
+const KIND_ALLEY := 5      # narrow back lane between buildings
 const HC := 12.0          # hash cell size
 
 var pts := PackedVector3Array()   # graph nodes
@@ -439,8 +440,9 @@ func terrain_mesh(parent: Node3D, mat: Material, color_fn: Callable, skip_fn: Ca
 			var b := a + 1
 			var c := a + tnx
 			var d := c + 1
-			idx.append_array(PackedInt32Array([a, c, b, b, c, d]))
-			faces.append_array(PackedVector3Array([verts[a], verts[c], verts[b], verts[b], verts[c], verts[d]]))
+			# clockwise seen from above = front face (the old order faced down, so the ground was culled)
+			idx.append_array(PackedInt32Array([a, b, c, b, d, c]))
+			faces.append_array(PackedVector3Array([verts[a], verts[b], verts[c], verts[b], verts[d], verts[c]]))
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts
@@ -454,7 +456,6 @@ func terrain_mesh(parent: Node3D, mat: Material, color_fn: Callable, skip_fn: Ca
 	mi.mesh = am
 	mi.material_override = mat
 	parent.add_child(mi)
-	print("TERRAIN verts ", verts.size(), " tris ", idx.size() / 3, " aabb ", am.get_aabb())
 	var sb := StaticBody3D.new()
 	sb.collision_layer = 1
 	sb.collision_mask = 0

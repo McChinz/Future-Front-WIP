@@ -371,6 +371,19 @@ def tree_pit():
     return m
 
 
+def dumpster():
+    m = Mesh()
+    extrude([(-0.9, 0.12), (0.9, 0.12), (1.0, 1.25), (-0.9, 1.35)], -1.0, 1.0, "hull_blue", 0.03, mesh=m)
+    m.extend(box(0, 0, 0, 2.05, 0.06, 1.0, "darkmetal", 0.01), chain(T_translate(0, 1.38, -0.45), T_rot("x", 0.08)))
+    m.extend(box(0, 0, 0, 2.05, 0.06, 0.95, "darkmetal", 0.01), chain(T_translate(0, 1.52, 0.35), T_rot("x", -0.5)))
+    for x in (-0.8, 0.8):
+        for z in (-0.7, 0.7):
+            vcyl(x, 0, 0.12, z, 0.07, "rubber", 8, m)
+    box(1.01, 0.9, 0, 0.04, 0.12, 1.2, "darkmetal", 0.0, m)
+    box(-1.01, 0.7, 0, 0.02, 0.5, 0.8, "hazard", 0.0, m)
+    return m
+
+
 def newsbox():
     m = Mesh()
     box(0, 0.55, 0, 0.5, 0.75, 0.45, "bag_blue", 0.02, m)
@@ -611,7 +624,7 @@ def vent():
 PROPS = {"car_sedan": car_sedan, "car_coupe": car_coupe, "car_van": car_van, "lamp": lamp, "bench": bench, "bin": trash_bin,
          "vending": vending, "kiosk": kiosk, "bollard": bollard, "planter": planter, "hydrant": hydrant, "signal": signal,
          "barrier": barrier, "signal_mast": signal_mast, "trash_bag": trash_bag, "cardboard": cardboard, "litter": litter,
-         "tire": tire, "rubble_s": rubble_s, "rubble_l": rubble_l, "cone": cone, "pallet": pallet, "tree_pit": tree_pit, "newsbox": newsbox,
+         "tire": tire, "rubble_s": rubble_s, "rubble_l": rubble_l, "cone": cone, "pallet": pallet, "tree_pit": tree_pit, "newsbox": newsbox, "dumpster": dumpster,
          "boat_speed": boat_speed, "boat_sail": boat_sail, "boat_fish": boat_fish, "buoy": buoy, "umbrella": umbrella, "lounger": lounger,
          "lifeguard": lifeguard, "beach_hut": beach_hut, "palm": palm, "tent": tent, "log": log, "campfire": campfire, "ac_unit": ac_unit, "water_tank": water_tank, "antenna": antenna, "dish": dish, "vent": vent}
 

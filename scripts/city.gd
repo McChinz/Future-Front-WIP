@@ -4,9 +4,9 @@ extends RefCounted
 
 const SPAWN_DEPTH := 36.0
 const BLOCK := 36.0
-const LAT := 6                # lattice cells per side (road junctions are a jittered 7x7 lattice)
+const LAT := 8                # lattice cells per side (road junctions are a jittered 9x9 lattice)
 
-var size: float = 420.0
+var size: float = 560.0
 var spawn_depth: float = SPAWN_DEPTH
 var team_size: int = 100
 var match_time: float = 900.0
@@ -1421,10 +1421,14 @@ static func _sstep(a: float, b: float, x: float) -> float:
 ## flat at the spawn edges, and flat lots for landmarks/parks/plazas.
 func raw_h(x: float, z: float) -> float:
 	var p := Vector2(x, z)
-	var h := 16.0 * exp(-p.distance_squared_to(hill_a) / 6400.0)
-	h += 11.0 * exp(-p.distance_squared_to(hill_b) / 3600.0)
-	h -= 7.0 * exp(-p.distance_squared_to(basin) / 3200.0)
-	h += _noise.get_noise_2d(x, z) * 3.5
+	var h := 22.0 * exp(-p.distance_squared_to(hill_a) / 7400.0)
+	h += 16.0 * exp(-p.distance_squared_to(hill_b) / 4200.0)
+	h -= 9.0 * exp(-p.distance_squared_to(basin) / 3600.0)
+	# a long ridge and a knoll across the middle districts break up the sight lines
+	var rd := absf((p - Vector2(size * 0.5, size * 0.5)).dot(Vector2(0.8, -0.6)) - size * 0.08)
+	h += 9.0 * exp(-rd * rd / 1400.0) * _sstep(0.0, 90.0, size * 0.5 - absf(p.y - size * 0.5) + 60.0)
+	h += 12.0 * exp(-p.distance_squared_to(Vector2(size * 0.72, size * 0.7)) / 3000.0)
+	h += _noise.get_noise_2d(x, z) * 5.5
 	h *= _sstep(0.0, 48.0, x) * _sstep(0.0, 48.0, size - x) * _sstep(0.0, 30.0, z) * _sstep(0.0, 30.0, size - z)
 	if x < 0.0:
 		h += Outskirts.woods_h(_noise, x, z)
@@ -1489,7 +1493,7 @@ func build(parent: Node3D, seed_value: int) -> void:
 		Game.mat("facade_5", Color(0.36, 0.33, 0.31), 8.0, 0.85),
 	]
 	# deep backdrop ground far below (horizon fill beyond the walls)
-	box(Vector3(size * 0.5, -12.5, size * 0.5), Vector3(size + 600.0, 1.0, size + 600.0), Game.flat_mat(Color(0.5, 0.05, 0.05)), false, 0.0, false)   # DEBUG red
+	box(Vector3(size * 0.5, -12.5, size * 0.5), Vector3(size + 600.0, 1.0, size + 600.0), concrete, false, 0.0, false)
 
 	var lots := _layout()
 	net.finalize(raw_h)
@@ -1501,6 +1505,9 @@ func build(parent: Node3D, seed_value: int) -> void:
 	if not fountain_lot.is_empty():
 		_capture(func() -> void: _grand_fountain(0.0, 0.0, concrete), _lot_xf(fountain_lot))
 		_lot_foot(fountain_lot, Color(0.25, 0.6, 0.85, 0.55))
+	var tower_lot: Array = lots["tower"]
+	if not tower_lot.is_empty():
+		Skyscraper.new(self, tower_lot[0] as Vector2, float(tower_lot[2])).build()
 	var spire_lot: Array = lots["spire"]
 	if not spire_lot.is_empty():
 		_capture(func() -> void: _mega_spire(0.0, 0.0, facades), _lot_xf(spire_lot))
@@ -1544,9 +1551,9 @@ func _layout() -> Dictionary:
 			var bi := i == 0 or i == LAT
 			var bj := j == 0 or j == LAT
 			if not bi:
-				x += rng.randf_range(-10.0, 10.0) if bj else rng.randf_range(-14.0, 14.0)
+				x += rng.randf_range(-12.0, 12.0) if bj else rng.randf_range(-20.0, 20.0)
 			if not bj:
-				z += rng.randf_range(-10.0, 10.0) if bi else rng.randf_range(-14.0, 14.0)
+				z += rng.randf_range(-12.0, 12.0) if bi else rng.randf_range(-20.0, 20.0)
 			col.append(Vector2(x, z))
 		lp.append(col)
 	# lattice edges; drop some interior ones while keeping everything connected
@@ -1565,7 +1572,9 @@ func _layout() -> Dictionary:
 	var dropped := 0
 	for k: int in order:
 		var e2: Array = edges[k]
-		if _is_border(e2[0], e2[1]) or dropped >= 9 or rng.randf() > 0.3:
+		# drop more east-west links than north-south ones so no street runs spawn to spawn
+		var horiz := (e2[0] as Vector2i).y == (e2[1] as Vector2i).y
+		if _is_border(e2[0], e2[1]) or dropped >= 20 or rng.randf() > (0.5 if horiz else 0.22):
 			continue
 		alive.erase(_ekey(e2[0], e2[1]))
 		if _lattice_connected(alive):
@@ -1573,6 +1582,7 @@ func _layout() -> Dictionary:
 		else:
 			alive[_ekey(e2[0], e2[1])] = true
 	# road polylines
+	var edge_poly: Dictionary = {}
 	var centre := Vector2(size, size) * 0.5
 	for e3: Array in edges:
 		var a: Vector2i = e3[0]
@@ -1585,7 +1595,7 @@ func _layout() -> Dictionary:
 		var perp := Vector2(-d.y, d.x).normalized()
 		var poly: PackedVector2Array
 		var horizontal := a.y == b.y
-		var main := (horizontal and (a.y == 2 or a.y == 4)) or (not horizontal and a.x == 3)
+		var main := (horizontal and (a.y == 2 or a.y == 6)) or (not horizontal and a.x == 4)
 		var hwr := 8.0 if main else 6.0
 		# pick the shape once, then relax it until it clears every road already laid (sidewalks included)
 		var style := 0
@@ -1593,13 +1603,13 @@ func _layout() -> Dictionary:
 		if _is_border(a, b):
 			var inward := 1.0 if perp.dot(centre - (A + B) * 0.5) > 0.0 else -1.0
 			amt = inward * rng.randf_range(0.0, 0.07)
-		elif rng.randf() < 0.35 and not main:
+		elif rng.randf() < 0.45 and not main:
 			style = 1
 			amt = rng.randf_range(0.09, 0.14)
 		else:
-			amt = rng.randf_range(0.08, 0.2) * (1.0 if rng.randf() < 0.5 else -1.0)
+			amt = rng.randf_range(0.12, 0.26) * (1.0 if rng.randf() < 0.5 else -1.0)
 			if main:
-				amt *= 0.6
+				amt *= 0.75
 		for k: float in [1.0, 0.7, 0.45, 0.25, 0.1, 0.0]:
 			if style == 1 and k > 0.0:
 				poly = RoadNet.wiggle(A, B, d.length() * amt * k, 2.0, 0.0, 36)
@@ -1608,6 +1618,7 @@ func _layout() -> Dictionary:
 			if _road_fits(poly, hwr, A, B, 2.0 * Streets.SW + 1.0):
 				break
 		_placed.append([RoadNet.resample(poly, 3.0), hwr, A, B])
+		edge_poly[_ekey(a, b)] = poly
 		net.add_road(poly, hwr, RoadNet.KIND_MAIN if main else RoadNet.KIND_STREET)
 	outskirts.add_roads(lp)       # winding road out through the woods
 	# cells: centres and whether all four sides survived
@@ -1627,6 +1638,7 @@ func _layout() -> Dictionary:
 	lots["fountain"] = fl
 	var sl := _pick_lot(cells, Vector2(size * 0.56, size * 0.3), 20.0)
 	lots["spire"] = sl
+	lots["tower"] = _pick_lot(cells, Vector2(size * 0.4, size * 0.46), 17.0)
 	for k2: int in 3:
 		var pk := _pick_lot(cells, Vector2(rng.randf_range(0.2, 0.8), rng.randf_range(0.2, 0.8)) * size, 19.0)
 		if not pk.is_empty():
@@ -1639,7 +1651,7 @@ func _layout() -> Dictionary:
 	hill_a = (sl[0] as Vector2) if not sl.is_empty() else Vector2(size * 0.56, size * 0.3)
 	hill_b = ((lots["parks"][0] as Array)[0] as Vector2) if not (lots["parks"] as Array).is_empty() else Vector2(size * 0.27, size * 0.72)
 	# lot heights come from the natural ground (in order, so later lots see earlier ones)
-	for key: String in ["fountain", "spire"]:
+	for key: String in ["fountain", "spire", "tower"]:
 		var lot: Array = lots[key]
 		if not lot.is_empty():
 			lot.append(raw_h(lot[0].x, lot[0].y))
@@ -1666,12 +1678,39 @@ func _layout() -> Dictionary:
 				_placed.append([RoadNet.resample(fp, 3.0), 2.6, pa, pb])
 				cell["used"] = true
 				break
+	# back alleys: narrow lanes with a dog-leg, cutting a block from one street to the opposite one
+	for cell2: Dictionary in cells:
+		if bool(cell2["used"]) or rng.randf() > 0.65:
+			continue
+		var ij: Vector2i = cell2["ij"]
+		var ew := rng.randf() < 0.5
+		var k1 := _ekey(ij, ij + Vector2i(0, 1)) if ew else _ekey(ij, ij + Vector2i(1, 0))
+		var k2 := _ekey(ij + Vector2i(1, 0), ij + Vector2i(1, 1)) if ew else _ekey(ij + Vector2i(0, 1), ij + Vector2i(1, 1))
+		if not edge_poly.has(k1) or not edge_poly.has(k2):
+			ew = not ew
+			k1 = _ekey(ij, ij + Vector2i(0, 1)) if ew else _ekey(ij, ij + Vector2i(1, 0))
+			k2 = _ekey(ij + Vector2i(1, 0), ij + Vector2i(1, 1)) if ew else _ekey(ij + Vector2i(0, 1), ij + Vector2i(1, 1))
+			if not edge_poly.has(k1) or not edge_poly.has(k2):
+				continue
+		var e1: PackedVector2Array = edge_poly[k1]
+		var e2p: PackedVector2Array = edge_poly[k2]
+		for tries: int in 4:
+			var q0 := e1[clampi(int(e1.size() * rng.randf_range(0.3, 0.7)), 1, e1.size() - 2)]
+			var q3 := e2p[clampi(int(e2p.size() * rng.randf_range(0.3, 0.7)), 1, e2p.size() - 2)]
+			var dq := q3 - q0
+			var pq := Vector2(-dq.y, dq.x).normalized() * rng.randf_range(6.0, 13.0) * (1.0 if rng.randf() < 0.5 else -1.0)
+			var al := PackedVector2Array([q0, q0.lerp(q3, 0.3), q0.lerp(q3, 0.4) + pq, q0.lerp(q3, 0.6) + pq, q0.lerp(q3, 0.7), q3])
+			if _road_fits(al, 2.3, q0, q3, Streets.SW + 0.6, 14.0):
+				net.add_road(al, 2.3, RoadNet.KIND_ALLEY, true, 4.0)
+				_placed.append([RoadNet.resample(al, 3.0), 2.3, q0, q3])
+				cell2["used"] = true
+				break
 	return lots
 
 
 ## True when the road stays clear of every road already laid (edge-to-edge gap), except near the junctions it
 ## shares with them, and leaves each shared junction at a clear angle from the roads already there.
-func _road_fits(poly: PackedVector2Array, h: float, A: Vector2, B: Vector2, gap: float) -> bool:
+func _road_fits(poly: PackedVector2Array, h: float, A: Vector2, B: Vector2, gap: float, end_skip: float = 0.0) -> bool:
 	var rp := RoadNet.resample(poly, 3.0)
 	if rp.size() < 3:
 		return true
@@ -1698,7 +1737,7 @@ func _road_fits(poly: PackedVector2Array, h: float, A: Vector2, B: Vector2, gap:
 			if mine.dot(theirs) > cos(0.75):
 				return false
 		for q: Vector2 in rp:
-			var skip := false
+			var skip := end_skip > 0.0 and (q.distance_to(A) < end_skip or q.distance_to(B) < end_skip)
 			for e3: Vector2 in shared:
 				if q.distance_to(e3) < need + 12.0:
 					skip = true
@@ -1795,6 +1834,11 @@ func _ground(sidewalk: Material, asphalt: Material, grass: Material) -> void:
 	var path_m := Game.flat_mat(Color(0.42, 0.38, 0.34), 0.9)
 	net.ribbon(root, [RoadNet.KIND_PATH], 0.0, 0.1, path_m)
 	net.ribbon(root, [RoadNet.KIND_PATH], 0.45, 0.09, Game.flat_mat(Color(0.58, 0.56, 0.52), 0.9))   # paver edging
+	var alley_m := (asphalt as StandardMaterial3D).duplicate() as StandardMaterial3D
+	alley_m.albedo_color = alley_m.albedo_color.darkened(0.25)
+	net.ribbon(root, [RoadNet.KIND_ALLEY], 0.0, 0.1, alley_m)
+	net.ribbon(root, [RoadNet.KIND_ALLEY], 0.5, 0.09, Game.flat_mat(Color(0.4, 0.39, 0.38), 0.9))     # gutters
+	wet_mats.append([alley_m, alley_m.roughness, alley_m.albedo_color, 0.06])
 
 
 ## Paved flats, green embankments where the ground was cut or filled.
