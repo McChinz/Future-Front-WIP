@@ -615,6 +615,12 @@ func _claim_perch(team: int) -> int:
 	if cands.is_empty():
 		return -1
 	var pick: int = cands[rng.randi() % cands.size()]
+	if Game.autotest:
+		var nl := 0
+		for cj: int in cands:
+			if (perches[cj] as Dictionary).has("lift"):
+				nl += 1
+		print("LIFT claim team %d: %d perches, %d by lift" % [team, cands.size(), nl])
 	# the skyscraper is a prize: some snipers head for its lift perches first
 	if rng.randf() < 0.4:
 		for ci: int in cands:
