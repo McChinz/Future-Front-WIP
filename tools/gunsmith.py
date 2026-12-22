@@ -328,7 +328,7 @@ def seat_mags(gid, g):
                 V[inw, 2] = np.clip(V[inw, 2], zf_w + 0.003, zb_w - 0.003)
                 chunks[k] = (V, N, I)
     print(gid, "mag seated: well half-width %.4f  z %.3f..%.3f  lip y %.3f  width x%.2f" % (hw, zf_w, zb_w, y_wb, sx))
-    return {"sx": sx, "y_wb": y_wb}
+    return {"sx": sx, "y_wb": y_wb, "zf": zf_w + 0.003, "zb": zb_w - 0.003}
 
 
 SHELLS = {"m870": "shell", "spas12": "shell", "ksg": "shell", "aa12": "shell", "m1911": "pistol", "glock18": "pistol",

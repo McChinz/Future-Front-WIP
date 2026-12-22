@@ -7,7 +7,7 @@ QD sockets and vent slots - every feature is snapped onto the real surface with 
 """
 import math
 import numpy as np
-from meshkit import Mesh, box, cyl_axis, extrude
+from meshkit import Mesh, box, cyl_axis, extrude, ensure_ccw, inset
 
 MAG_PROFILES = {}        # id(mesh) -> list of profiles registered by curve_mag
 
@@ -21,45 +21,119 @@ WINDOW_MAGS = {"m4": ("mag_std", "mag_ext"), "mcx": ("mag_std", "mag_ext"), "g36
 ROUND_PITCH = 0.0062
 
 
-def _window_strip(add, front, back, xs, side, y_top, y_bot):
-    """One continuous smoked plastic window following the mag's curve, with a moulded frame round it.
-    Returns the round slots behind it (left side): [x, y, z, tilt, half length]."""
+WIN_FRAC = (0.62, 0.8)      # narrow window near the rear of the mag (fraction of the mag depth)
+
+
+def _win_edges(front, back, y, grow=0.0):
+    zf, zb = _interp(front, y), _interp(back, y)
+    d = zb - zf
+    return zf + d * WIN_FRAC[0] - grow, zf + d * WIN_FRAC[1] + grow
+
+
+def _quad(m, mat, pts, n):
+    V = np.array(pts, float)
+    N = np.array([n] * 4, float)
+    I = np.array([(0, 1, 2), (0, 2, 3)])
+    from meshkit import fix_winding
+    m.add(mat, V, N, fix_winding(V, N, I))
+
+
+def cut_window(m, pr, hw, xo, seat, y_top_w, y_bot_w):
+    """Open a real slot through both side walls of the magazine: the flat side caps are removed and rebuilt as
+    bands that skip the window, so the rounds modelled inside show through it. A dark liner on the centre plane
+    stops you seeing straight through the mag."""
+    front, back = pr["front"], pr["back"]
+    mat = pr["mat"]
+    chunks = m.parts.get(mat, [])
+    for k, (V, N, I) in enumerate(chunks):
+        T = V[I]                                  # [n,3,3]
+        TN = N[I]
+        dx = np.abs(T[:, :, 0] - xo)
+        on_cap = (np.abs(dx - hw) < 4e-5).all(1) & (np.abs(TN[:, :, 0]) > 0.9).all(1)
+        if on_cap.any():
+            chunks[k] = (V, N, I[~on_cap])
+    # exact inset outline the extrude used for its caps
+    b = min(0.0018, pr["width"] * 0.3)
+    P = list(front) + list(back)[::-1]
+    Pc = ensure_ccw(P)
+    rev = tuple(Pc[0]) != tuple(P[0])
+    Pb = inset(Pc, b)
+    if len(Pb) != len(P):
+        Pb = Pc
+    Pb = list(Pb)[::-1] if rev else list(Pb)
+    nf = len(front)
+    fb = [tuple(p) for p in Pb[:nf]]
+    bb = [tuple(p) for p in Pb[nf:]][::-1]
+    y_hi = min(fb[0][1], bb[0][1]); y_lo = max(fb[-1][1], bb[-1][1])
+    ys = set(np.linspace(y_hi, y_lo, 48).tolist())
+    ys |= {p[1] for p in fb + bb if y_lo <= p[1] <= y_hi}
+    ys |= {y_top_w, y_bot_w}
+    if seat and seat.get("y_wb") is not None:
+        ys.add(seat["y_wb"] - 0.001)
+    ys = sorted((y for y in ys if y_lo <= y <= y_hi), reverse=True)
+
+    def zr(y):
+        a, c = _interp(fb, y), _interp(bb, y)
+        if seat and "zf" in seat and y > seat["y_wb"] - 0.001:
+            a, c = np.clip(a, seat["zf"], seat["zb"]), np.clip(c, seat["zf"], seat["zb"])
+        return a, c
+    for side in (-1, 1):
+        x = xo + side * hw
+        for y0, y1 in zip(ys[:-1], ys[1:]):
+            f0, k0 = zr(y0); f1, k1 = zr(y1)
+            ym = (y0 + y1) / 2
+            if y_bot_w <= ym <= y_top_w:
+                a0, c0 = _win_edges(front, back, y0); a1, c1 = _win_edges(front, back, y1)
+                spans = [((f0, a0), (f1, a1)), ((c0, k0), (c1, k1))]
+            else:
+                spans = [((f0, k0), (f1, k1))]
+            for (za0, zb0), (za1, zb1) in spans:
+                _quad(m, mat, [(x, y0, za0), (x, y0, zb0), (x, y1, zb1), (x, y1, za1)], (side, 0, 0))
+    # liner on the centre plane behind the window (both faces)
+    for side in (-1, 1):
+        for y0, y1 in zip(ys[:-1], ys[1:]):
+            ym = (y0 + y1) / 2
+            if not (y_bot_w <= ym <= y_top_w):
+                continue
+            a0, c0 = _win_edges(front, back, y0, 0.002); a1, c1 = _win_edges(front, back, y1, 0.002)
+            _quad(m, "dark", [(xo + side * 1e-4, y0, a0), (xo + side * 1e-4, y0, c0), (xo + side * 1e-4, y1, c1), (xo + side * 1e-4, y1, a1)], (side, 0, 0))
+
+
+def _window_strip(add, front, back, xs, side, y_top, y_bot, hw_wall):
+    """Narrow, mostly opaque smoked pane set into the slot cut by cut_window, with a moulded frame round it."""
     if y_top - y_bot < 0.02:
-        return []
-    ys = np.linspace(y_top, y_bot, 12)
-    def edges(y, grow=0.0):
-        zf, zb = _interp(front, y), _interp(back, y)
-        d = zb - zf
-        return zf + d * 0.1 - grow, zf + d * 0.9 + grow
-    left = [(edges(y)[0], y) for y in ys]
-    right = [(edges(y)[1], y) for y in ys]
+        return
+    ys = np.linspace(y_top, y_bot, 14)
+    left = [(_win_edges(front, back, y)[0], y) for y in ys]
+    right = [(_win_edges(front, back, y)[1], y) for y in ys]
     poly = left + right[::-1]
-    x_out = xs + side * 0.0015
-    x0, x1 = sorted((xs + side * 0.0005, x_out))
-    extrude(poly, x0, x1, "smoke", 0.0003, 40, add)
-    # frame: lips along both long edges and caps top and bottom
+    xw = xs - side * 0.0003                     # the wall surface
+    x0, x1 = sorted((xw - side * 0.0011, xw - side * 0.0003))    # pane recessed into the wall
+    extrude(poly, x0, x1, "smoke_mag", 0.0002, 40, add)
+    fx0, fx1 = sorted((xw - side * 0.0011, xw + side * 0.0013))
     for e in (0, 1):
-        pts = [(edges(y, 0.0011)[e], y) for y in ys]
-        inner = [(edges(y)[e], y) for y in ys]
+        pts = [(_win_edges(front, back, y, 0.001)[e], y) for y in ys]
+        inner = [(_win_edges(front, back, y)[e], y) for y in ys]
         lip = pts + inner[::-1] if e == 0 else inner + pts[::-1]
-        fx0, fx1 = sorted((xs - side * 0.0002, xs + side * 0.0019))
         extrude(lip, fx0, fx1, "polymer", 0.0003, 40, add)
-    for y in (y_top, y_bot):
-        a, b = edges(y, 0.0011)
-        fx0, fx1 = sorted((xs - side * 0.0002, xs + side * 0.0019))
-        extrude([(a, y - 0.0011), (b, y - 0.0011), (b, y + 0.0011), (a, y + 0.0011)], fx0, fx1, "polymer", 0.0003, 40, add)
-    slots = []
-    n = int((y_top - y_bot - 0.003) // ROUND_PITCH)
-    for k in range(n):
-        y = y_top - 0.003 - k * ROUND_PITCH
-        a, b = edges(y)
-        y2 = y - 0.004
-        a2, b2 = edges(y2)
-        tilt = math.atan2((a2 + b2) / 2 - (a + b) / 2, 0.004)       # rounds lie square to the curve
-        # full-length cartridges: they run under the frame lips at both ends, so the whole round shows
-        slots.append([round(float(xs + side * 0.00015), 5), round(float(y), 5), round(float((a + b) / 2 + (0.0008 if k % 2 else -0.0008)), 5),
-                      round(float(tilt), 4), round(float((b - a) / 2 + 0.0007), 5)])
-    return slots
+    for y, sg in ((y_top, 1), (y_bot, -1)):
+        a, c = _win_edges(front, back, y, 0.001)
+        extrude([(a, y), (c, y), (c, y + sg * 0.001), (a, y + sg * 0.001)], fx0, fx1, "polymer", 0.0003, 40, add)
+
+
+def mag_column(front, back, seat, hw):
+    """Centre line of the round stack, top (feed lips) to bottom: [[y, z centre, tilt]...], plus the cartridge
+    length and the inner half width - the game lays the real round count along it."""
+    y_top = front[0][1] - 0.004
+    y_bot = front[-1][1] + 0.01
+    pts = []
+    for y in np.linspace(y_top, y_bot, 24):
+        zf, zb = _interp(front, y), _interp(back, y)
+        zf2, zb2 = _interp(front, y - 0.004), _interp(back, y - 0.004)
+        tilt = math.atan2((zf2 + zb2) / 2 - (zf + zb) / 2, 0.004)
+        pts.append([round(float(y), 5), round(float((zf + zb) / 2 + (zb - zf) * 0.02), 5), round(float(tilt), 4)])
+    depth = _interp(back, (y_top + y_bot) / 2) - _interp(front, (y_top + y_bot) / 2)
+    return {"pts": pts, "len": round(float(depth - 0.0045), 5), "hw": round(float(hw - 0.0013), 5)}
 
 
 def register_profile(mesh, front, back, xoff, width, mat):
@@ -107,6 +181,9 @@ def mag_detail(gid, g, seat):
             if vis_h < 0.02:
                 continue
             steel = pr["mat"] == "steel"
+            if pi == 0 and key in WINDOW_MAGS.get(gid, ()) and not steel:
+                cut_window(m, pr, hw, xo, seat, y_vis - 0.004, y_bot + 0.036)
+                key_wins.append(mag_column(front, back, seat, hw))
             if pi == 0:
                 profs_out[key] = [[round(float(y), 5), round(float(_interp(front, y)), 5), round(float(_interp(back, y)), 5), round(float(hw), 5)]
                                   for y in np.linspace(y_vis, y_bot + 0.004, 7)]
@@ -130,11 +207,9 @@ def mag_detail(gid, g, seat):
                         zf, zb = _interp(front, y), _interp(back, y)
                         d = zb - zf
                         box(xs + side * 0.0002, y, zf + d * 0.32, 0.0012, 0.0026, d * 0.42, pr["mat"], 0.0003, add)
-                    # see-through smoked window strip near the rear edge (only some mags have one)
-                    if key in WINDOW_MAGS.get(gid, ()) and pi == 0:
-                        slots = _window_strip(add, front, back, xs, side, y_vis - 0.004, y_bot + 0.036)
-                        if side == -1:
-                            key_wins.extend(slots)
+                    # narrow smoked window near the rear edge (only some mags have one)
+                    if windowed:
+                        _window_strip(add, front, back, xs, side, y_vis - 0.004, y_bot + 0.036, hw)
             # base plate: grip lines across the front and back
             zf, zb = front[-1][0], back[-1][0]
             yb = y_bot - 0.001
@@ -144,9 +219,7 @@ def mag_detail(gid, g, seat):
         if add.parts:
             m.extend(add)
         if key_wins:
-            # order: top window first; left side then right side alternate per level
-            key_wins.sort(key=lambda w: -w[1])
-            wins[key] = key_wins
+            wins[key] = key_wins[0]
     return wins, profs_out
 
 
