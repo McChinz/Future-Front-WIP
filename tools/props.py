@@ -32,6 +32,18 @@ MATERIALS.update({
     "orange":    dict(color=(1.0, 0.36, 0.05), metal=0.0, rough=0.6),
     "reflect":   dict(color=(0.9, 0.9, 0.9), metal=0.4, rough=0.3),
     "wood":      dict(color=(0.5, 0.38, 0.24), metal=0.0, rough=0.9),
+    "hull":      dict(color=(0.92, 0.93, 0.94), metal=0.2, rough=0.3),
+    "hull_red":  dict(color=(0.62, 0.1, 0.1), metal=0.2, rough=0.4),
+    "hull_blue": dict(color=(0.1, 0.22, 0.45), metal=0.2, rough=0.4),
+    "teak":      dict(color=(0.55, 0.36, 0.2), metal=0.0, rough=0.7),
+    "sail":      dict(color=(0.95, 0.94, 0.9), metal=0.0, rough=0.9),
+    "canvas_r":  dict(color=(0.85, 0.2, 0.22), metal=0.0, rough=0.9),
+    "canvas_y":  dict(color=(0.95, 0.75, 0.2), metal=0.0, rough=0.9),
+    "canvas_t":  dict(color=(0.1, 0.6, 0.62), metal=0.0, rough=0.9),
+    "canvas_g":  dict(color=(0.3, 0.38, 0.22), metal=0.0, rough=0.9),
+    "bark":      dict(color=(0.33, 0.25, 0.17), metal=0.0, rough=1.0),
+    "frond":     dict(color=(0.22, 0.48, 0.2), metal=0.0, rough=0.8),
+    "rope":      dict(color=(0.75, 0.68, 0.5), metal=0.0, rough=0.9),
 })
 
 
@@ -368,6 +380,174 @@ def newsbox():
     return m
 
 
+# ------------------------------------------------------------------ beach, sea and woods
+def extrude_y(P, y0, y1, mat, bevel=0.01):
+    """Prism from a plan outline P [(x, z)...] between heights y0..y1."""
+    tmp = extrude([(z, x) for x, z in P], y0, y1, mat, bevel, 30)
+    out = Mesh()
+    for mt, chunks in tmp.parts.items():
+        for V, N, I in chunks:
+            V2 = V[:, [1, 0, 2]].copy(); N2 = N[:, [1, 0, 2]].copy()
+            out.add(mt, V2, N2, fix_winding(V2, N2, I))
+    return out
+
+
+def _hull(m, L, B, D, mat, deck="teak"):
+    """Boat hull along Z (bow at -Z): pointed bow, flat transom, flaring out toward the deck at y=D."""
+    prof = [(-L * 0.5, 0.0), (-L * 0.36, 0.38), (-L * 0.18, 0.47), (0.0, 0.5), (L * 0.5, 0.46)]
+    for k in range(4):
+        y0, y1 = D * k / 4.0, D * (k + 1) / 4.0
+        sc = 0.55 + 0.45 * ((k + 1) / 4.0) ** 0.7
+        P = [(w * B * sc, z) for z, w in prof] + [(-w * B * sc, z) for z, w in prof[::-1]][1:]
+        m.extend(extrude_y(P, y0, y1, mat, 0.0))
+    P = [(w * B * 0.97, z) for z, w in prof] + [(-w * B * 0.97, z) for z, w in prof[::-1]][1:]
+    m.extend(extrude_y(P, D, D + 0.05, deck, 0.0))
+
+
+def boat_speed():
+    m = Mesh()
+    _hull(m, 7.0, 2.4, 0.9, "hull")
+    box(0, 0.9 + 0.5, 0.2, 1.8, 0.9, 1.6, "hull", 0.05, m)
+    box(0, 1.55, -0.62, 1.7, 0.6, 0.06, "cglass", 0.0, m)
+    box(0, 0.4, 3.45, 0.5, 0.6, 0.4, "darkmetal", 0.03, m)                 # outboard
+    box(0, 0.65, 0.0, 2.45, 0.08, 6.0, "hull_blue", 0.0, m)               # rub stripe
+    return m
+
+
+def boat_sail():
+    m = Mesh()
+    _hull(m, 9.0, 2.8, 1.0, "hull")
+    box(0, 1.35, 1.2, 1.6, 0.6, 2.6, "hull", 0.05, m)
+    vcyl(0, 1.0, 11.5, -0.6, 0.07, "alu", 8, m)
+    cyl_axis((0, 2.4, -0.6), (0, 2.4, 3.4), 0.05, "alu", 8, m)            # boom
+    extrude([(-0.55, 2.5), (3.3, 2.5), (-0.55, 11.0)], -0.015, 0.015, "sail", 0.0, mesh=m)
+    extrude([(-0.65, 2.0), (-4.2, 1.15), (-0.65, 10.6)], -0.012, 0.012, "sail", 0.0, mesh=m)
+    cyl_axis((0, 11.4, -0.6), (0, 1.2, -4.4), 0.012, "rope", 4, m)
+    return m
+
+
+def boat_fish():
+    m = Mesh()
+    _hull(m, 10.0, 3.4, 1.4, "hull_red")
+    box(0, 2.4, 1.4, 2.2, 2.0, 2.6, "hull", 0.05, m)
+    box(0, 2.9, -0.12, 2.0, 0.6, 0.05, "cglass", 0.0, m)
+    box(0, 3.45, 1.4, 2.4, 0.1, 2.8, "hull_blue", 0.0, m)
+    vcyl(0, 3.5, 6.5, 1.8, 0.06, "metal", 8, m)
+    cyl_axis((0, 6.0, 1.8), (0, 3.0, -3.6), 0.04, "metal", 6, m)
+    cyl_axis((0, 6.0, 1.8), (0, 2.2, 4.6), 0.03, "rope", 4, m)
+    for z in (-2.6, 3.8):
+        box(1.3, 1.7, z, 0.5, 0.5, 0.5, "orange", 0.02, m)                # floats
+    return m
+
+
+def buoy():
+    m = Mesh()
+    vlathe([(-0.6, 0.001), (-0.5, 0.55), (0.3, 0.55), (0.6, 0.2), (1.6, 0.05), (1.7, 0.001)], "redpaint", 12, 0, 0, m)
+    vlathe([(1.6, 0.12), (1.85, 0.12), (1.9, 0.001)], "amber", 10, 0, 0, m)
+    return m
+
+
+def umbrella():
+    m = Mesh()
+    vcyl(0, 0, 2.4, 0, 0.03, "alu", 6, m)
+    vlathe([(2.12, 1.45), (2.2, 1.4), (2.3, 0.9)], "canvas_r", 16, 0, 0, m)
+    vlathe([(2.3, 0.9), (2.38, 0.45)], "sail", 16, 0, 0, m)
+    vlathe([(2.38, 0.45), (2.48, 0.001)], "canvas_r", 16, 0, 0, m)
+    vlathe([(2.1, 1.45), (2.12, 1.45)], "canvas_r", 16, 0, 0, m)
+    return m
+
+
+def lounger():
+    m = Mesh()
+    box(0, 0.3, 0.3, 0.7, 0.06, 1.2, "sail", 0.01, m)
+    m.extend(box(0, 0, 0, 0.7, 0.06, 0.75, "sail", 0.01), chain(T_translate(0, 0.55, -0.55), T_rot("x", -0.7)))
+    for x in (-0.3, 0.3):
+        for z in (-0.4, 0.8):
+            vcyl(x, 0, 0.3, z, 0.02, "alu", 5, m)
+    return m
+
+
+def lifeguard():
+    m = Mesh()
+    for x in (-1.1, 1.1):
+        for z in (-1.1, 1.1):
+            cyl_axis((x * 1.2, 0, z * 1.2), (x, 2.2, z), 0.08, "wood", 6, m)
+    box(0, 2.25, 0, 2.6, 0.12, 2.6, "wood", 0.01, m)
+    box(0, 3.25, 0.2, 2.2, 1.9, 1.8, "canvas_t", 0.03, m)
+    box(0, 3.4, -0.72, 1.6, 0.7, 0.05, "cglass", 0.0, m)
+    extrude([(-1.4, 4.2), (1.4, 4.2), (0, 4.9)], -1.4, 1.4, "canvas_r", 0.01, mesh=m)
+    for k in range(6):
+        box(0, 0.35 * k + 0.2, 1.75 + k * 0.12, 0.8, 0.05, 0.25, "wood", 0.0, m)   # ladder
+    box(0.0, 4.95, 0, 0.05, 0.6, 0.05, "alu", 0.0, m)
+    box(0.25, 5.15, 0, 0.5, 0.3, 0.02, "canvas_y", 0.0, m)
+    return m
+
+
+def beach_hut():
+    m = Mesh()
+    box(0, 1.3, 0, 3.0, 2.6, 2.6, "canvas_t", 0.03, m)
+    extrude([(-1.6, 2.6), (1.6, 2.6), (0, 3.7)], -1.7, 1.7, "sail", 0.01, mesh=m)
+    box(0, 1.1, -1.31, 1.0, 2.0, 0.04, "wood", 0.0, m)
+    for k in range(5):
+        box(0, 0.3 + k * 0.55, -1.315, 3.0, 0.05, 0.02, "sail", 0.0, m)
+    box(0, 0.06, -2.0, 3.2, 0.12, 1.4, "wood", 0.0, m)
+    return m
+
+
+def palm():
+    m = Mesh()
+    pts = [(0, 0, 0)]
+    for k in range(1, 9):
+        t = k / 8.0
+        pts.append((0.9 * t * t, 7.5 * t, 0.2 * t))
+    for a, b in zip(pts[:-1], pts[1:]):
+        cyl_axis(a, b, 0.22 - 0.1 * (a[1] / 7.5), "bark", 8, m)
+    top = pts[-1]
+    for k in range(9):
+        ang = k * 2 * math.pi / 9
+        dx, dz = math.cos(ang), math.sin(ang)
+        prev = top
+        for s in range(1, 5):
+            t = s / 4.0
+            p = (top[0] + dx * 3.2 * t, top[1] + 0.6 * t - 1.9 * t * t, top[2] + dz * 3.2 * t)
+            w = 0.55 * (1.0 - t * 0.8)
+            m.extend(box(0, 0, 0, w, 0.03, math.dist(prev, p) + 0.05, "frond"), chain(T_translate((prev[0] + p[0]) / 2, (prev[1] + p[1]) / 2, (prev[2] + p[2]) / 2),
+                     T_rot("y", math.atan2(-(p[0] - prev[0]), -(p[2] - prev[2]))), T_rot("x", math.atan2(p[1] - prev[1], math.hypot(p[0] - prev[0], p[2] - prev[2])))))
+            prev = p
+    for k in range(4):
+        vlathe([(0, 0.001), (0.13, 0.13), (0.26, 0.001)], "bark", 8, top[0] + 0.25 * math.cos(k * 1.6), top[2] + 0.25 * math.sin(k * 1.6), m, top[1] - 0.45)
+    return m
+
+
+def tent():
+    m = Mesh()
+    extrude([(-1.3, 0.0), (1.3, 0.0), (0.0, 1.5)], -1.6, 1.6, "canvas_g", 0.01, mesh=m)
+    box(-1.61, 0.55, 0, 0.02, 1.0, 0.8, "dark", 0.0, m)
+    for x in (-1.7, 1.7):
+        vcyl(x, 0, 1.65, 0, 0.025, "wood", 5, m)
+    return m
+
+
+def log():
+    m = Mesh()
+    cyl_axis((-2.6, 0.32, 0), (2.6, 0.3, 0), 0.32, "bark", 10, m)
+    m.extend(lathe([(0.0, 0.001), (0.0, 0.3)], "wood", 10, 0, 0, None), chain(T_translate(2.6, 0.3, 0), T_rot("y", math.pi / 2)))
+    cyl_axis((0.6, 0.45, 0), (1.1, 1.0, 0.25), 0.06, "bark", 5, m)
+    return m
+
+
+def campfire():
+    m = Mesh()
+    for k in range(8):
+        a = k * math.pi / 4
+        box(math.cos(a) * 0.6, 0.1, math.sin(a) * 0.6, 0.3, 0.2, 0.25, "rubble", 0.02, m)
+    for k in range(4):
+        a = k * math.pi / 2 + 0.3
+        cyl_axis((math.cos(a) * 0.4, 0.05, math.sin(a) * 0.4), (0, 0.45, 0), 0.06, "bark", 5, m)
+    vlathe([(0.05, 0.25), (0.5, 0.001)], "amber", 8, 0, 0, m)
+    return m
+
+
 # ------------------------------------------------------------------ rooftop / wall equipment
 def ac_unit():
     m = Mesh()
@@ -431,7 +611,9 @@ def vent():
 PROPS = {"car_sedan": car_sedan, "car_coupe": car_coupe, "car_van": car_van, "lamp": lamp, "bench": bench, "bin": trash_bin,
          "vending": vending, "kiosk": kiosk, "bollard": bollard, "planter": planter, "hydrant": hydrant, "signal": signal,
          "barrier": barrier, "signal_mast": signal_mast, "trash_bag": trash_bag, "cardboard": cardboard, "litter": litter,
-         "tire": tire, "rubble_s": rubble_s, "rubble_l": rubble_l, "cone": cone, "pallet": pallet, "tree_pit": tree_pit, "newsbox": newsbox, "ac_unit": ac_unit, "water_tank": water_tank, "antenna": antenna, "dish": dish, "vent": vent}
+         "tire": tire, "rubble_s": rubble_s, "rubble_l": rubble_l, "cone": cone, "pallet": pallet, "tree_pit": tree_pit, "newsbox": newsbox,
+         "boat_speed": boat_speed, "boat_sail": boat_sail, "boat_fish": boat_fish, "buoy": buoy, "umbrella": umbrella, "lounger": lounger,
+         "lifeguard": lifeguard, "beach_hut": beach_hut, "palm": palm, "tent": tent, "log": log, "campfire": campfire, "ac_unit": ac_unit, "water_tank": water_tank, "antenna": antenna, "dish": dish, "vent": vent}
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "models"

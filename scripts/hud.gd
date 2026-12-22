@@ -38,6 +38,10 @@ var vignette: ColorRect
 var killfeed: VBoxContainer
 var popups: VBoxContainer
 var center_msg: Label
+var oob_fx: ColorRect
+var oob_title: Label
+var oob_count: Label
+var oob_sub: Label
 var center_sub: Label
 var spec_lbl: Label
 var hint_lbl: Label
@@ -58,6 +62,22 @@ const XP_GLYPHS := "#%@&$01<>/\\|=+*_-"
 const XP_BLUE := Color(0.35, 0.78, 1.0)
 var start_hint_t: float = 9.0
 var dead: bool = false
+
+
+const OOB_SHADER := """
+shader_type canvas_item;
+uniform float amt = 0.3;
+float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void fragment() {
+	vec2 uv = UV;
+	float t = floor(TIME * 18.0);
+	float line = step(0.82, h(vec2(floor(uv.y * 140.0), t))) * 0.5;
+	float grain = h(floor(uv * vec2(320.0, 180.0)) + t) * 0.35;
+	float edge = smoothstep(0.25, 0.75, length(uv - 0.5) * 1.3);
+	float a = (edge * 0.55 + grain * 0.35 + line * 0.25) * amt;
+	COLOR = vec4(0.75 + grain * 0.3, 0.06, 0.05, a);
+}
+"""
 
 
 func _ready() -> void:
@@ -192,6 +212,26 @@ func _ready() -> void:
 	popups.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(popups)
 
+	# return-to-battle warning: red static over the screen, title and countdown
+	oob_fx = ColorRect.new()
+	oob_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	oob_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var osm := ShaderMaterial.new()
+	var osh := Shader.new()
+	osh.code = OOB_SHADER
+	osm.shader = osh
+	oob_fx.material = osm
+	oob_fx.visible = false
+	root.add_child(oob_fx)
+	oob_title = _label(root, "RETURN TO THE BATTLE", 64, HORIZONTAL_ALIGNMENT_CENTER)
+	_place(oob_title, Control.PRESET_CENTER, Vector2(-700, -230), Vector2(1400, 80))
+	oob_title.add_theme_color_override("font_color", Color(1.0, 0.32, 0.28))
+	oob_count = _label(root, "10", 120, HORIZONTAL_ALIGNMENT_CENTER)
+	_place(oob_count, Control.PRESET_CENTER, Vector2(-300, -150), Vector2(600, 140))
+	oob_sub = _label(root, "You are leaving the combat zone", 28, HORIZONTAL_ALIGNMENT_CENTER)
+	_place(oob_sub, Control.PRESET_CENTER, Vector2(-700, -10), Vector2(1400, 40))
+	for c: Control in [oob_title, oob_count, oob_sub]:
+		c.visible = false
 	center_msg = _label(root, "", 84, HORIZONTAL_ALIGNMENT_CENTER)
 	_place(center_msg, Control.PRESET_CENTER, Vector2(-700, -260), Vector2(1400, 110))
 	center_sub = _label(root, "", 32, HORIZONTAL_ALIGNMENT_CENTER)
@@ -334,6 +374,25 @@ func _update_xp(dt: float) -> void:
 			gl.text = shown
 			gl.position = Vector2(jitter + (split if gi == 0 else -split), (1.0 if gi == 0 else -1.0) * split * 0.25)
 			gl.modulate.a = 0.55 * a * clampf(split / 3.0, 0.0, 1.0)
+
+
+## left < 0 hides the warning; otherwise shows the seconds left before the player is eliminated.
+func set_oob(left: float) -> void:
+	var on := left >= 0.0
+	if oob_fx == null:
+		return
+	if oob_fx.visible != on:
+		for c: Control in [oob_fx, oob_title, oob_count, oob_sub]:
+			c.visible = on
+	if not on:
+		return
+	var k := 1.0 - clampf(left / 10.0, 0.0, 1.0)
+	(oob_fx.material as ShaderMaterial).set_shader_parameter("amt", 0.25 + k * 0.75)
+	oob_count.text = "%d" % ceili(left)
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012)
+	oob_count.modulate = Color(1.0, 0.55 + 0.35 * pulse, 0.5 + 0.3 * pulse)
+	oob_count.scale = Vector2.ONE
+	oob_title.modulate.a = 0.75 + 0.25 * pulse
 
 
 func popup(txt: String, col: Color) -> void:

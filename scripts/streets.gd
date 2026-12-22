@@ -155,7 +155,13 @@ func _collect() -> void:
 		if k != RoadNet.KIND_MAIN and k != RoadNet.KIND_STREET:
 			continue
 		var s := smooth(rd["p"] as PackedVector3Array, SUB)
-		roads.append({"ri": ri, "s": s, "t": s, "hw": float(rd["hw"]), "kind": k, "len": arc_len(s), "j0": -1, "j1": -1, "a0": 0.0, "a1": 0.0})
+		var mx := 0.0
+		for q: Vector3 in s:
+			mx += q.x
+		mx /= float(maxi(s.size(), 1))
+		# country roads outside the city: no kerbs, sidewalks, street lights or city clutter
+		var rural := mx < 0.0 or mx > float(city.size)
+		roads.append({"ri": ri, "s": s, "t": s, "hw": float(rd["hw"]), "kind": k, "len": arc_len(s), "j0": -1, "j1": -1, "a0": 0.0, "a1": 0.0, "rural": rural})
 
 
 func _junc_at(p: Vector3) -> int:
@@ -306,6 +312,8 @@ func _surfaces(asphalt: StandardMaterial3D, sidewalk: StandardMaterial3D) -> voi
 		var t: PackedVector3Array = r["t"]
 		var w := float(r["hw"])
 		_strip(AV, AI, t, -w, w, Y_ROAD)
+		if bool(r["rural"]):
+			continue
 		_strip(SV, SI, t, w + 0.2, w + SW, Y_WALK)
 		_strip(SV, SI, t, -w - SW, -w - 0.2, Y_WALK)
 		_curb_line(curb, t, w, 1.0)
@@ -413,6 +421,7 @@ func _markings() -> void:
 		var l := arc_len(t)
 		var w := float(r["hw"])
 		var main := int(r["kind"]) == RoadNet.KIND_MAIN
+		var rural := bool(r["rural"])
 		var a := 3.0
 		while a < l - 3.0:
 			var p := at_arc(t, a)
@@ -420,7 +429,12 @@ func _markings() -> void:
 			var sd := side_of(tg)
 			var bb := Basis.looking_at(tg, Vector3.UP)
 			var y := Vector3(0, Y_ROAD + 0.012, 0)
-			if main:
+			if rural:
+				props.add_box(white, Transform3D(bb * Basis.from_scale(Vector3(0.14, 0.02, 3.0)), p + y), 120.0)
+				for s3: float in [-1.0, 1.0]:
+					props.add_box(white, Transform3D(bb * Basis.from_scale(Vector3(0.13, 0.02, 1.55)), p + sd * s3 * (w - 0.4) + y), 110.0)
+				a += 1.5
+			elif main:
 				for s: float in [-0.14, 0.14]:
 					props.add_box(yellow, Transform3D(bb * Basis.from_scale(Vector3(0.12, 0.02, 1.55)), p + sd * s + y), 120.0)
 				for s2: float in [-1.0, 1.0]:
@@ -516,6 +530,8 @@ func _lamps_and_parking() -> void:
 	var ri := 0
 	for r: Dictionary in roads:
 		ri += 1
+		if bool(r["rural"]):
+			continue
 		var t: PackedVector3Array = r["t"]
 		var l := arc_len(t)
 		var w := float(r["hw"])
@@ -588,7 +604,7 @@ func _wrecks() -> void:
 		var w := float(r["hw"])
 		var a := rng.randf_range(8.0, 20.0)
 		while a < l - 6.0:
-			if rng.randf() < 0.32:
+			if rng.randf() < (0.1 if bool(r["rural"]) else 0.32):
 				var p := at_arc(t, a)
 				var tg := tan_arc(t, a)
 				var sd := side_of(tg)
@@ -637,6 +653,8 @@ func _clear_of_cross(p: Vector3) -> bool:
 
 func _litter() -> void:
 	for r: Dictionary in roads:
+		if bool(r["rural"]):
+			continue
 		var t: PackedVector3Array = r["t"]
 		var l := arc_len(t)
 		var w := float(r["hw"])
@@ -692,6 +710,8 @@ func _sidewalk_life() -> void:
 	var leaf := Foliage.canopy_mat(Color(0.22, 0.42, 0.2))
 	var trunk := Game.flat_mat(Color(0.25, 0.18, 0.13), 1.0)
 	for r: Dictionary in roads:
+		if bool(r["rural"]):
+			continue
 		var t: PackedVector3Array = r["t"]
 		var l := arc_len(t)
 		var w := float(r["hw"])

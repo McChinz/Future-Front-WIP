@@ -478,7 +478,35 @@ func _roads_session() -> void:
 		var q3 := Streets.at_arc(t3, Streets.arc_len(t3) * 0.3)
 		await _cam_snap(c, q3 + Vector3(0, 55.0, 0.5), q3, "18_roads_curve")
 	print("ROADS juncs ", st.juncs.size(), " roads ", st.roads.size())
+	# the outskirts: woods with the country road and blue camp, the beach, pier and boats
+	var net: RoadNet = city.net
+	var mid := s * 0.5
+	await _cam_snap(c, Vector3(-150.0, 95.0, mid + 150.0), Vector3(s * 0.25, 0.0, mid), "19_outskirts_woods_overview")
+	await _cam_snap(c, Vector3(s + 230.0, 70.0, mid - 160.0), Vector3(s + 20.0, 0.0, mid), "19_outskirts_beach_overview")
+	var wy := net.height_at(-48.0, mid)
+	await _cam_snap(c, Vector3(-30.0, wy + 2.2, mid + 8.0), Vector3(-60.0, wy + 1.0, mid - 6.0), "19_outskirts_woods_camp")
+	for rr: Dictionary in st.roads:
+		if bool(rr["rural"]):
+			var t4: PackedVector3Array = rr["t"]
+			var q4 := Streets.at_arc(t4, Streets.arc_len(t4) * 0.55)
+			var tg4 := Streets.tan_arc(t4, Streets.arc_len(t4) * 0.55)
+			await _cam_snap(c, q4 + Vector3(0, 2.2, 0) - tg4 * 6.0, q4 + tg4 * 30.0 + Vector3(0, 1.0, 0), "19_outskirts_woods_road")
+			await _cam_snap(c, q4 + Vector3(0, 60.0, 0.5), q4, "19_outskirts_woods_road_top")
+			break
+	var by := net.height_at(s + 40.0, s * 0.4)
+	await _cam_snap(c, Vector3(s + 26.0, by + 2.2, s * 0.4), Vector3(s + 90.0, by + 0.5, s * 0.34), "19_outskirts_beach")
+	await _cam_snap(c, Vector3(s + 70.0, 9.0, s * 0.3 - 30.0), Vector3(s + 110.0, 0.0, s * 0.3), "19_outskirts_pier")
+	# return-to-battle warning: walk the player out into the sea
 	c.queue_free()
+	p.cam.make_current()
+	p.vm_root.visible = true
+	p.global_position = Vector3(s + 90.0, 2.0, s * 0.5)
+	p.velocity = Vector3.ZERO
+	p.yaw = -PI * 0.5
+	for i: int in 150:
+		await get_tree().physics_frame
+	await _snap("19_out_of_bounds")
+	c = _free_cam(m)
 	p.cam.make_current()
 	m.quit_match()
 	await _wait(2.0)

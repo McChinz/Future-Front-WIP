@@ -38,6 +38,8 @@ var props: PropKit            # chunked, instanced detail props
 var neon_cols: Array = NEON
 var car_cols: Array = CAR_COLS
 var streets: Streets
+var outskirts: Outskirts
+var lat_n: int = LAT
 var _placed: Array = []      # roads laid so far in _layout: [resampled poly, half width, end A, end B]
 var lamp_lights: Array = []   # [head position, colour] for the moving dynamic street lights
 var bldgs: Array = []         # {cx, cz, w, d, h, bx, bz}
@@ -705,32 +707,28 @@ func _spawn_areas(concrete: Material, facades: Array, roof: Material) -> void:
 
 
 func _boundary(concrete: Material, facades: Array) -> void:
-	var x_min := -SPAWN_DEPTH
-	var x_max := size + SPAWN_DEPTH
+	# walls close the city's north and south edges; the woods (west) and the beach (east) stay open
 	var wall_h := 7.0
-	box(Vector3((x_min + x_max) * 0.5, wall_h * 0.5, -0.5), Vector3(x_max - x_min, wall_h, 1.0), concrete, true)
-	box(Vector3((x_min + x_max) * 0.5, wall_h * 0.5, size + 0.5), Vector3(x_max - x_min, wall_h, 1.0), concrete, true)
-	box(Vector3(x_min - 0.5, wall_h * 0.5, size * 0.5), Vector3(1.0, wall_h, size), concrete, true)
-	box(Vector3(x_max + 0.5, wall_h * 0.5, size * 0.5), Vector3(1.0, wall_h, size), concrete, true)
-	# Distant skyline beyond the walls (no collision, no shadows)
-	for i: int in 44:
-		var t := float(i) / 44.0
-		var per := 2.0 * ((x_max - x_min) + size)
-		var d := t * per
-		var p := Vector3.ZERO
-		var off := rng.randf_range(18.0, 40.0)
-		if d < x_max - x_min:
-			p = Vector3(x_min + d, 0, -off)
-		elif d < (x_max - x_min) + size:
-			p = Vector3(x_max + off, 0, d - (x_max - x_min))
-		elif d < 2.0 * (x_max - x_min) + size:
-			p = Vector3(x_max - (d - (x_max - x_min) - size), 0, size + off)
-		else:
-			p = Vector3(x_min - off, 0, size - (d - 2.0 * (x_max - x_min) - size))
+	box(Vector3(size * 0.5, wall_h * 0.5, -0.5), Vector3(size, wall_h, 1.0), concrete, true)
+	box(Vector3(size * 0.5, wall_h * 0.5, size + 0.5), Vector3(size, wall_h, 1.0), concrete, true)
+	# distant skyline beyond those walls (no collision, no shadows)
+	for i: int in 30:
+		var north := i % 2 == 0
+		var x := rng.randf_range(10.0, size - 10.0)
+		var off := rng.randf_range(22.0, 50.0)
+		var p := Vector3(x, 0, -off if north else size + off)
 		var h := rng.randf_range(20.0, 60.0)
 		var w := rng.randf_range(16.0, 30.0)
 		var fm: Material = facades[rng.randi() % facades.size()]
 		box(p + Vector3(0, h * 0.5, 0), Vector3(w, h, w), fm, false, 0.0, false)
+
+
+func in_bounds(p: Vector3) -> bool:
+	return outskirts.in_bounds(p)
+
+
+func spawn_band(team: int) -> Vector2:
+	return outskirts.spawn_band(team)
 
 
 # ------------------------------------------------------------------ cyberpunk dressing
@@ -1428,6 +1426,10 @@ func raw_h(x: float, z: float) -> float:
 	h -= 7.0 * exp(-p.distance_squared_to(basin) / 3200.0)
 	h += _noise.get_noise_2d(x, z) * 3.5
 	h *= _sstep(0.0, 48.0, x) * _sstep(0.0, 48.0, size - x) * _sstep(0.0, 30.0, z) * _sstep(0.0, 30.0, size - z)
+	if x < 0.0:
+		h += Outskirts.woods_h(_noise, x, z)
+	elif x > size:
+		h += Outskirts.beach_h(_noise, x - size, z)
 	for pd: Array in pads:
 		var c: Vector2 = pd[0]
 		var half: float = pd[1]
@@ -1469,6 +1471,7 @@ func build(parent: Node3D, seed_value: int) -> void:
 	foot.clear()
 	pads.clear()
 	props = PropKit.new(root)
+	outskirts = Outskirts.new(self)
 	Foliage.reset()
 	wet_mats.clear()
 	_path_nodes.clear()
@@ -1490,7 +1493,7 @@ func build(parent: Node3D, seed_value: int) -> void:
 
 	var lots := _layout()
 	net.finalize(raw_h)
-	net.build_heights(-SPAWN_DEPTH - 24.0, -24.0, size + SPAWN_DEPTH + 24.0, size + 24.0, 3.0, raw_h)
+	net.build_heights(-Outskirts.WOODS - Outskirts.EXTRA_W, -90.0, size + Outskirts.EXTRA_E, size + 90.0, 3.0, raw_h)
 	_ground(sidewalk, asphalt, grass)
 
 	# landmark lots
@@ -1515,7 +1518,7 @@ func build(parent: Node3D, seed_value: int) -> void:
 	_grass()
 	_craters()
 	_skybridges()
-	_spawn_areas(concrete, facades, roof)
+	outskirts.build()             # sea, pier, boats, beach, woods and both spawn camps
 	_boundary(concrete, facades)
 	_finish_neon()
 	_finish_holos()
@@ -1606,6 +1609,7 @@ func _layout() -> Dictionary:
 				break
 		_placed.append([RoadNet.resample(poly, 3.0), hwr, A, B])
 		net.add_road(poly, hwr, RoadNet.KIND_MAIN if main else RoadNet.KIND_STREET)
+	outskirts.add_roads(lp)       # winding road out through the woods
 	# cells: centres and whether all four sides survived
 	var cells: Array = []
 	for ci: int in LAT:
@@ -1780,7 +1784,7 @@ func _lot_foot(lot: Array, col: Color) -> void:
 func _ground(sidewalk: Material, asphalt: Material, grass: Material) -> void:
 	var tm := (sidewalk as StandardMaterial3D).duplicate() as StandardMaterial3D
 	tm.vertex_color_use_as_albedo = true
-	net.terrain_mesh(root, tm, _ground_col)
+	outskirts.ground(tm)          # city ground, woods floor, beach and sea bed
 	var am := (asphalt as StandardMaterial3D).duplicate() as StandardMaterial3D
 	var sw := (sidewalk as StandardMaterial3D).duplicate() as StandardMaterial3D
 	# streets: smoothed, trimmed at junctions, joined by kerbed junction plates, raised sidewalks + dressing

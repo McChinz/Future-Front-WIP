@@ -17,6 +17,8 @@ var is_range := false         # set by range.gd (no bots, no score, no rewards)
 var is_day := false
 var entries: Array = [[], []]
 var force_map := -1           # screenshot tool overrides
+const OOB_TIME := 10.0
+var oob_t := -1.0
 var force_day := -1
 var force_weather := -1
 var weather: Node3D
@@ -410,6 +412,9 @@ func _hide_bot(b: Bot) -> void:
 
 # ------------------------------------------------------------------ spawning
 func _spawn_x(team: int) -> float:
+	if city.has_method("spawn_band"):
+		var sb: Vector2 = city.spawn_band(team)
+		return rng.randf_range(sb.x, sb.y)
 	if team == 0:
 		return rng.randf_range(-city.spawn_depth + 5.0, -6.0)
 	return rng.randf_range(city.size + 6.0, city.size + city.spawn_depth - 5.0)
@@ -419,7 +424,14 @@ func _spawn_player() -> void:
 	player = PlayerController.new()
 	add_child(player)
 	var z: float = city.size * 0.5 + rng.randf_range(-city.size * 0.22, city.size * 0.22)
-	player.setup(self, Vector3(-city.spawn_depth * 0.5, 0.1, z), -PI * 0.5)
+	var sx: float = -city.spawn_depth * 0.5
+	if city.has_method("spawn_band"):
+		var sb: Vector2 = city.spawn_band(0)
+		sx = (sb.x + sb.y) * 0.5
+	var sy: float = 0.1
+	if city.has_method("spawn_band"):
+		sy = (city.net as RoadNet).height_at(sx, z) + 0.3
+	player.setup(self, Vector3(sx, sy, z), -PI * 0.5)
 
 
 func _weapon_for(role: int) -> String:
@@ -456,7 +468,7 @@ func _find_entries() -> void:
 	entries = [[], []]
 	for i: int in net.pts.size():
 		var p := net.pts[i]
-		if p.y > 3.0:
+		if p.y > 3.0 or p.x < -2.0 or p.x > city.size + 2.0:
 			continue
 		if p.x < city.size * 0.07:
 			(entries[0] as Array).append(i)
@@ -539,6 +551,9 @@ func _spawn_bots() -> void:
 		var np: Vector3 = city.net.pts[en]
 		b2.pos = Vector3(_spawn_x(b2.team) + rng.randf_range(-3.0, 3.0), 0.0, clampf(np.z + rng.randf_range(-5.0, 5.0), 3.0, city.size - 3.0))
 		b2.base_y = 0.0
+		if city.has_method("spawn_band"):
+			b2.base_y = (city.net as RoadNet).height_at(b2.pos.x, b2.pos.z)
+			b2.pos.y = b2.base_y
 		b2.next_node = en
 		b2.cur_node = en
 		b2.hold_t = hold
@@ -664,8 +679,32 @@ func _physics_process(dt: float) -> void:
 	if time_left <= 0.0:
 		time_left = 0.0
 		_check_end()
+	_check_bounds(dt)
 	if Game.autotest:
 		_autotest_step(dt)
+
+
+## Return to battle: outside the play area a 10 s countdown runs, then the player is eliminated.
+func _check_bounds(dt: float) -> void:
+	if not city.has_method("in_bounds") or not player.alive or not player_down.is_empty():
+		oob_t = -1.0
+		hud.set_oob(-1.0)
+		return
+	if bool(city.in_bounds(player.pos)):
+		if oob_t >= 0.0:
+			oob_t = -1.0
+			hud.set_oob(-1.0)
+		return
+	oob_t = maxf(oob_t, 0.0) + dt
+	hud.set_oob(maxf(OOB_TIME - oob_t, 0.0))
+	if oob_t >= OOB_TIME and not (Game.autotest or Game.shots):
+		oob_t = -1.0
+		hud.set_oob(-1.0)
+		player.alive = false
+		player.hp = 0.0
+		player.vm_root.visible = false
+		player_bled = true
+		_player_killed(player, {"name": "Left the battle"}, false)
 
 
 func _autotest_step(dt: float) -> void:
