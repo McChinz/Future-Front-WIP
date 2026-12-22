@@ -143,8 +143,25 @@ func ground(city_mat: StandardMaterial3D) -> void:
 	wm.albedo_color = Color(0.5, 0.6, 0.34)      # forest floor (set on the material: vertex tints wash out on some GPUs)
 	var nz: FastNoiseLite = city._noise
 	net.terrain_mesh(city.root, wm, func(x: float, z: float, _h: float, n: Vector3) -> Color: return woods_col(nz, x, z, n), func(x: float, _z: float) -> bool: return x >= 0.0)
-	var bm := (Game.mat("concrete", Color(0.6, 0.59, 0.56), 3.0, 0.95) as StandardMaterial3D).duplicate() as StandardMaterial3D
-	bm.albedo_color = Color(0.86, 0.76, 0.55)    # sand
+	# sand: soft noise ripples, no paving lines
+	var bm := StandardMaterial3D.new()
+	var nt := NoiseTexture2D.new()
+	var fn := FastNoiseLite.new()
+	fn.frequency = 0.03
+	fn.fractal_octaves = 4
+	nt.noise = fn
+	nt.seamless = true
+	nt.width = 256
+	nt.height = 256
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.8, 0.7, 0.5))
+	ramp.set_color(1, Color(0.95, 0.88, 0.7))
+	nt.color_ramp = ramp
+	bm.albedo_texture = nt
+	bm.uv1_triplanar = true
+	bm.uv1_world_triplanar = true
+	bm.uv1_scale = Vector3.ONE / 6.0
+	bm.albedo_color = Color(0.92, 0.85, 0.7)
 	bm.roughness = 0.95
 	net.terrain_mesh(city.root, bm, func(x: float, z: float, h: float, _n: Vector3) -> Color: return beach_col(nz, x - s, z, h), func(x: float, _z: float) -> bool: return x <= s)
 	city.wet_mats.append([bm, bm.roughness, bm.albedo_color, 0.5])
