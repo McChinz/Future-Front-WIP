@@ -9,6 +9,7 @@ var menu = null   # menu.gd instance
 var match_node = null   # match.gd instance
 var force_map := -1     # screenshot/autotest overrides for the next match
 var force_weather := -1
+var force_mode := -1
 var force_day := -1
 var _autotest_clock: float = 0.0
 var ui_layer: CanvasLayer = null
@@ -29,6 +30,8 @@ func _ready() -> void:
 				force_day = int(arg.substr(6))
 			if arg.begins_with("--weather="):
 				force_weather = int(arg.substr(10))
+			if arg.begins_with("--mode="):
+				force_mode = int(arg.substr(7))
 		if "--range" in OS.get_cmdline_user_args():
 			print("AUTOTEST: starting firing range")
 			start_range()
@@ -80,6 +83,8 @@ func start_match() -> void:
 	match_node.force_map = force_map
 	match_node.force_day = force_day
 	match_node.force_weather = force_weather
+	match_node.force_mode = force_mode
+	force_mode = -1
 	force_weather = -1
 	force_map = -1     # one-shot overrides (quick match, screenshots, autotest)
 	force_day = -1

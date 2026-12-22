@@ -120,7 +120,7 @@ jobs:
         run: |
           timeout 300 godot --headless --path . -- --autotest --weather=3 > smoke.log 2>&1 || true
           tail -n 60 smoke.log
-          grep -E "^LIFT|^TOWER" smoke.log | head -n 30 || true
+          grep -E "^LIFT|^TOWER|^STAIRS|^DOM" smoke.log | head -n 40 || true
           if grep -nE "SCRIPT ERROR|Parse Error|Failed to load script|Invalid call|Invalid get|Invalid set|Invalid access|Invalid operands|Cannot call|Nonexistent function" smoke.log; then
             echo "::error::Script errors found - copy the lines above and send them to Claude"
             exit 1
@@ -133,6 +133,14 @@ jobs:
             exit 1
           fi
           grep -q "AUTOTEST DONE" smoke2.log || { echo "::error::Mountain smoke test did not finish"; exit 1; }
+          timeout 300 godot --headless --path . -- --autotest --mode=1 --weather=1 > smoke4.log 2>&1 || true
+          grep -E "^DOM|^autotest t=" smoke4.log | head -n 30 || true
+          tail -n 15 smoke4.log
+          if grep -nE "SCRIPT ERROR|Parse Error|Failed to load script|Invalid call|Invalid get|Invalid set|Invalid access|Invalid operands|Cannot call|Nonexistent function" smoke4.log; then
+            echo "::error::Script errors in Domination"
+            exit 1
+          fi
+          grep -q "AUTOTEST DONE" smoke4.log || { echo "::error::Domination smoke test did not finish"; exit 1; }
           timeout 200 godot --headless --path . -- --autotest --range > smoke3.log 2>&1 || true
           tail -n 30 smoke3.log
           if grep -nE "SCRIPT ERROR|Parse Error|Failed to load script|Invalid call|Invalid get|Invalid set|Invalid access|Invalid operands|Cannot call|Nonexistent function" smoke3.log; then

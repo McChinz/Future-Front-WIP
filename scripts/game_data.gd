@@ -4209,80 +4209,80 @@ const DATA = {
   {
    "id": "longshot",
    "name": "Marksman",
-   "desc": "Get 10 kills from 50 m or more",
-   "goal": 10,
+   "desc": "Get 40 kills from 50 m or more",
+   "goal": 40,
    "level": 3,
    "finish": "fin_tan"
   },
   {
    "id": "headshot",
    "name": "Headhunter",
-   "desc": "Get 15 headshot kills",
-   "goal": 15,
+   "desc": "Get 60 headshot kills",
+   "goal": 60,
    "level": 5,
    "finish": "fin_olive"
   },
   {
    "id": "jetkill",
    "name": "Sky Hunter",
-   "desc": "Get 5 kills while flying on your jetpack",
-   "goal": 5,
+   "desc": "Get 20 kills while flying on your jetpack",
+   "goal": 20,
    "level": 8,
    "finish": "fin_urban"
   },
   {
    "id": "wallkill",
    "name": "Wall Runner",
-   "desc": "Get 3 kills while wall running",
-   "goal": 3,
+   "desc": "Get 12 kills while wall running",
+   "goal": 12,
    "level": 11,
    "finish": "fin_woodland"
   },
   {
    "id": "cqb",
    "name": "Close Quarters",
-   "desc": "Get 15 kills within 8 m",
-   "goal": 15,
+   "desc": "Get 60 kills within 8 m",
+   "goal": 60,
    "level": 14,
    "finish": "fin_arctic"
   },
   {
    "id": "hipfire",
    "name": "Hip Shooter",
-   "desc": "Get 15 kills without aiming down sights",
-   "goal": 15,
+   "desc": "Get 60 kills without aiming down sights",
+   "goal": 60,
    "level": 17,
    "finish": "fin_crimson"
   },
   {
    "id": "double",
    "name": "Double Down",
-   "desc": "Get 5 double kills (2 kills within 3 s)",
-   "goal": 5,
+   "desc": "Get 20 double kills (2 kills within 3 s)",
+   "goal": 20,
    "level": 20,
    "finish": "fin_carbon"
   },
   {
    "id": "above",
    "name": "Death From Above",
-   "desc": "Get 5 kills on enemies at least 6 m below you",
-   "goal": 5,
+   "desc": "Get 20 kills on enemies at least 6 m below you",
+   "goal": 20,
    "level": 24,
    "finish": "fin_cobalt"
   },
   {
    "id": "antiair",
    "name": "Anti-Air",
-   "desc": "Get 5 kills on enemies in mid-air",
-   "goal": 5,
+   "desc": "Get 20 kills on enemies in mid-air",
+   "goal": 20,
    "level": 28,
    "finish": "fin_damascus"
   },
   {
    "id": "clutch",
    "name": "Clutch",
-   "desc": "Get 5 kills with less than 35 health",
-   "goal": 5,
+   "desc": "Get 20 kills with less than 35 health",
+   "goal": 20,
    "level": 32,
    "finish": "fin_obsidian"
   }

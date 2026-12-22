@@ -8,7 +8,7 @@ const LAT := 8                # lattice cells per side (road junctions are a jit
 
 var size: float = 560.0
 var spawn_depth: float = SPAWN_DEPTH
-var team_size: int = 100
+var team_size: int = 200
 var match_time: float = 900.0
 var map_name := "Neon District"
 var jump_pads: Array = []      # [position, radius, launch speed]

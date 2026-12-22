@@ -40,6 +40,7 @@ var popups: VBoxContainer
 var center_msg: Label
 var oob_fx: ColorRect
 var thrust: Control
+var dom_strip: Control
 var thrust_a := 0.0          # meter opacity: shows while used or refilling, fades when full
 var oob_title: Label
 var oob_count: Label
@@ -386,6 +387,41 @@ func _update_xp(dt: float) -> void:
 			gl.modulate.a = 0.55 * a * clampf(split / 3.0, 0.0, 1.0)
 
 
+## Domination: five flag badges under the score, and capture progress while you stand on one.
+func _draw_dom() -> void:
+	var d: Domination = match_ref.dom
+	if d == null:
+		return
+	var fnt := ThemeDB.fallback_font
+	var cx := dom_strip.size.x * 0.5
+	var y := 112.0
+	for i: int in d.flags.size():
+		var f: Dictionary = d.flags[i]
+		var x := cx + (float(i) - 2.0) * 52.0
+		var o := int(f["owner"])
+		var col := Domination.NEUTRAL if o < 0 else (Domination.BLUE if o == 0 else Domination.RED)
+		var prog := float(f["prog"])
+		dom_strip.draw_circle(Vector2(x, y), 19.0, Color(0.03, 0.03, 0.08, 0.75))
+		dom_strip.draw_arc(Vector2(x, y), 19.0, -PI * 0.5, -PI * 0.5 + TAU * absf(prog), 32, Domination.BLUE if prog > 0.0 else Domination.RED, 4.0, true)
+		var contested := int(f["n"][0]) > 0 and int(f["n"][1]) > 0
+		if contested and int(Time.get_ticks_msec() / 250) % 2 == 0:
+			col = Color(1, 1, 1)
+		dom_strip.draw_string(fnt, Vector2(x - 8.0, y + 8.0), str(f["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, col)
+	var pf := d.player_flag()
+	if not pf.is_empty():
+		var o2 := int(pf["owner"])
+		var nb := int(pf["n"][0])
+		var nr := int(pf["n"][1])
+		var txt := ""
+		if nb > 0 and nr > 0:
+			txt = "CONTESTED  %s" % pf["name"]
+		elif o2 == 0:
+			txt = "HOLDING  %s" % pf["name"]
+		else:
+			txt = "CAPTURING  %s   %d%%" % [pf["name"], int(maxf(float(pf["prog"]), 0.0) * 100.0)]
+		dom_strip.draw_string(fnt, Vector2(cx - 140.0, dom_strip.size.y * 0.5 + 140.0), txt, HORIZONTAL_ALIGNMENT_CENTER, 280, 24, Domination.BLUE if o2 == 0 else Color(1, 1, 1))
+
+
 ## Black Ops 3 style thrust meter: a segmented arc hugging the left of the crosshair.
 func _draw_thrust() -> void:
 	var p = match_ref.player if match_ref != null else null
@@ -478,9 +514,20 @@ func on_player_died(killer: String, weapon: String) -> void:
 	dead = true
 	center_msg.text = "ELIMINATED"
 	center_msg.modulate = Color(1.0, 0.4, 0.35)
-	center_sub.text = "by %s  -  %s\nYour team fights on. Spectating..." % [killer, weapon]
+	center_sub.text = "by %s  -  %s\n%s" % [killer, weapon, "Respawning..." if match_ref.dom != null else "Your team fights on. Spectating..."]
 	hint_lbl.text = "L1 / R1 switch teammate     Y fast-forward x4     START menu"
 	start_hint_t = 99999.0
+
+
+func respawn_countdown(t: float) -> void:
+	center_sub.text = "%s\nRespawning in %d" % [center_sub.text.split("\n")[0], ceili(maxf(t, 0.0))]
+
+
+func on_player_respawned() -> void:
+	dead = false
+	center_msg.text = ""
+	center_sub.text = ""
+	hint_lbl.text = ""
 
 
 func show_end(outcome: String) -> void:
@@ -496,6 +543,8 @@ func show_end(outcome: String) -> void:
 		center_msg.text = "DRAW"
 		center_msg.modulate = Color(0.9, 0.9, 0.9)
 	center_sub.text = "Blue %d alive   -   Red %d alive" % [a, r]
+	if match_ref.dom != null:
+		center_sub.text = "Blue %d   -   Red %d   points" % [int(match_ref.dom.points[0]), int(match_ref.dom.points[1])]
 	hint_lbl.text = ""
 
 
@@ -549,6 +598,19 @@ func _process(dt: float) -> void:
 		var ts := float(m.TEAM_SIZE)
 		blue_bar.size.x = 250.0 * a / ts
 		red_bar.size.x = 250.0 * r / ts
+		if m.dom != null:
+			var dpb := int(m.dom.points[0])
+			var dpr := int(m.dom.points[1])
+			team_lbl.text = "BLUE  %d          %d  RED" % [dpb, dpr]
+			blue_bar.size.x = 250.0 * dpb / float(Domination.WIN)
+			red_bar.size.x = 250.0 * dpr / float(Domination.WIN)
+			if dom_strip == null:
+				dom_strip = Control.new()
+				dom_strip.set_anchors_preset(Control.PRESET_FULL_RECT)
+				dom_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				dom_strip.draw.connect(_draw_dom)
+				root.add_child(dom_strip)
+			dom_strip.queue_redraw()
 		red_bar.position.x = 400.0 + 250.0 - red_bar.size.x
 		var tl := maxf(0.0, float(m.time_left))
 		timer_lbl.text = "%d:%02d" % [int(tl) / 60, int(tl) % 60]
@@ -746,6 +808,15 @@ func _draw_minimap() -> void:
 		if mp.x < -5 or mp.y < -5 or mp.x > sz.x + 5 or mp.y > sz.y + 5:
 			continue
 		minimap.draw_circle(mp, 4.5, Color(0.2, 0.85, 1.0) if b.team == 0 else Color(1.0, 0.22, 0.55))
+	if m.dom != null:
+		for f: Dictionary in m.dom.flags:
+			var fp := _mm(Vector2((f["pos"] as Vector3).x, (f["pos"] as Vector3).z), origin, right, fwd, c, sc)
+			var fo := int(f["owner"])
+			var fc := Domination.NEUTRAL if fo < 0 else (Domination.BLUE if fo == 0 else Domination.RED)
+			fp = fp.clamp(Vector2(12, 12), sz - Vector2(12, 12))
+			minimap.draw_circle(fp, 11.0, Color(0.02, 0.02, 0.06, 0.85))
+			minimap.draw_arc(fp, 11.0, 0.0, TAU, 24, fc, 2.0)
+			minimap.draw_string(minimap.get_theme_default_font(), fp + Vector2(-6, 7), str(f["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, fc)
 	# radar beacons, radar pings (red diamonds, fading) and downed teammates (green crosses)
 	for r: Dictionary in m.radars:
 		if int(r["team"]) != 0:

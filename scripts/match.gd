@@ -9,7 +9,13 @@ const HudScript = preload("res://scripts/hud.gd")
 
 signal finished(result: Dictionary)
 
-var TEAM_SIZE := 100          # set per map (100v100 city, 50v50 mountain)
+var TEAM_SIZE := 200          # set per map (200v200 city, 100v100 mountain)
+var mode := "war"             # "war" (one life) or "dom" (domination: 5 flags, respawns)
+var dom: Domination = null
+var force_mode := -1
+var respawn_t := -1.0
+const BOT_RESPAWN := 7.0
+const PLAYER_RESPAWN := 6.0
 var MATCH_TIME := 900.0
 var HUNT_TIME := 200.0
 var map_id := 0               # 0 Neon District (city), 1 Summit Vault (mountain), 2 firing range
@@ -120,6 +126,10 @@ func _ready() -> void:
 	city = MountainGen.new() if map_id == 1 else CityGen.new()
 	TEAM_SIZE = int(city.team_size)
 	MATCH_TIME = float(city.match_time)
+	var md := int(Game.setting("mode")) if force_mode < 0 else force_mode
+	mode = "dom" if md == 1 else "war"
+	if mode == "dom":
+		MATCH_TIME = 1500.0
 	HUNT_TIME = MATCH_TIME * 0.22
 	time_left = MATCH_TIME
 	_environment()
@@ -148,6 +158,9 @@ func _ready() -> void:
 	_make_pools()
 	_spawn_player()
 	_spawn_bots()
+	if mode == "dom":
+		dom = Domination.new(self)
+		dom.setup()
 	_build_multimeshes()
 	spec_cam = Camera3D.new()
 	spec_cam.far = 700.0
@@ -676,6 +689,13 @@ func _physics_process(dt: float) -> void:
 			_squad_think(sq)
 	if not player.alive and player_down.is_empty():
 		_spectate(dt)
+		if dom != null and respawn_t >= 0.0 and not ended:
+			respawn_t -= dt
+			hud.respawn_countdown(respawn_t)
+			if respawn_t <= 0.0:
+				_respawn_player()
+	if dom != null and not ended:
+		dom.update(dt)
 	if ended:
 		end_timer -= dt / maxf(Engine.time_scale, 0.01)
 		if end_timer <= 0.0:
@@ -736,6 +756,11 @@ func _autotest_step(dt: float) -> void:
 			if b.alive and b.has_cover:
 				covering += 1
 		print("autotest t=%.0f blue=%d red=%d on_roof=%d flying=%d lift=%d cover=%d" % [elapsed, int(alive_count[0]), int(alive_count[1]), roofs, flying, lifting, covering])
+		if dom != null:
+			var fl := ""
+			for f: Dictionary in dom.flags:
+				fl += "%s:%s(%d/%d) " % [f["name"], ["-", "B", "R"][int(f["owner"]) + 1], int(f["n"][0]), int(f["n"][1])]
+			print("DOM points %d-%d  %s player alive=%s respawn=%.1f" % [int(dom.points[0]), int(dom.points[1]), fl, str(player.alive), respawn_t])
 	if _autotest_t > 20.0 and player.alive:
 		player.alive = false
 		_player_killed(player, FRAG, false)
@@ -789,6 +814,10 @@ func _pick_goal(b: Bot) -> int:
 				sq["goal"] = _squad_goal(sq)
 			return int(sq["goal"])
 		return _follow_goal(b, sq)
+	if dom != null:
+		var fd2 := dom.flag_for(b.team, b.pos, b.role == Bot.ANCHOR)
+		if not fd2.is_empty():
+			return int(fd2["node"])
 	var hunt := elapsed > HUNT_TIME and rng.randf() < 0.7
 	if b.role == Bot.RUSHER and not b.in_spawn:
 		hunt = true
@@ -1111,6 +1140,10 @@ func _radar_sweep(r: Dictionary) -> void:
 ## Where the squad heads next, by its job.
 func _squad_goal(sq: Dictionary) -> int:
 	var leader: Bot = sq["leader"]
+	if dom != null:
+		var fd := dom.flag_for(leader.team, leader.pos, str(sq["kind"]) == "anchor")
+		if not fd.is_empty():
+			return int(fd["node"])
 	if elapsed > HUNT_TIME and str(sq["kind"]) != "anchor":
 		var c := _enemy_cluster(leader)
 		if c != Vector3.INF:
@@ -1453,7 +1486,7 @@ func _bot_path(b: Bot, dt: float, spd: float) -> void:
 		if b.cur_node == b.goal:
 			if b.role == Bot.ROOF and b.perch >= 0:
 				var pr: Dictionary = city.perches[b.perch]
-				if pr.has("lift") and city.get("tower_info") != null and not (city.tower_info as Dictionary).is_empty():
+				if (pr.has("lift") or pr.has("stairs")) and city.get("tower_info") != null and not (city.tower_info as Dictionary).is_empty():
 					_bot_lift_start(b, pr)
 					return
 				# a roof flight burns fuel by height: wait on the ground until there is enough
@@ -1475,6 +1508,8 @@ func _bot_path(b: Bot, dt: float, spd: float) -> void:
 				if sq3["leader"] == b:
 					var kind3 := str(sq3["kind"])
 					b.hold_t = rng.randf_range(15.0, 30.0) if kind3 == "anchor" else (rng.randf_range(0.5, 2.0) if kind3 == "assault" else rng.randf_range(1.5, 4.0))
+					if dom != null:
+						b.hold_t = _dom_hold(b)
 					sq3["goal"] = _squad_goal(sq3)
 					b.goal = int(sq3["goal"])
 				else:
@@ -1522,12 +1557,109 @@ func _bot_path(b: Bot, dt: float, spd: float) -> void:
 		b.yaw = lerp_angle(b.yaw, atan2(-to.x, -to.z), clampf(dt * 7.0, 0.0, 1.0))
 
 
+## Domination: how long a squad leader sits on the flag it reached (until it's ours, then a short guard).
+func _dom_hold(b: Bot) -> float:
+	for f: Dictionary in dom.flags:
+		if int(f["node"]) == b.cur_node:
+			if int(f["owner"]) != b.team:
+				return rng.randf_range(2.0, 3.5)       # keep capturing; re-checked when this runs out
+			return rng.randf_range(4.0, 10.0)
+	return rng.randf_range(0.5, 2.0)
+
+
+## Domination respawns: back at base or at a flag the team holds.
+func _respawn_bot(b: Bot) -> void:
+	b.alive = true
+	b.hp = b.max_hp
+	b.death_t = 0.0
+	b.fall = 0.0
+	b.settled = false
+	b.target = null
+	b.lost_t = 0.0
+	b.flying = false
+	b.on_roof = false
+	b.lift_state = 0
+	b.has_cover = false
+	b.hold_t = rng.randf_range(0.0, 1.0)
+	b.downed_t = 0.0
+	b.hop_t = -1.0
+	b.fuel = 100.0
+	b.pinned_t = 0.0
+	b.crouching = false
+	b.frags = 1 if rng.randf() < 0.6 else 0
+	var sp := dom.spawn_point(b.team) if rng.randf() < 0.6 else Vector3.INF
+	if sp == Vector3.INF:
+		var ents: Array = entries[b.team]
+		var en: int = ents[rng.randi() % ents.size()]
+		var np: Vector3 = city.net.pts[en]
+		b.pos = Vector3(_spawn_x(b.team) + rng.randf_range(-3.0, 3.0), 0.0, clampf(np.z + rng.randf_range(-5.0, 5.0), 3.0, city.size - 3.0))
+		b.base_y = 0.0
+		if city.has_method("spawn_band"):
+			b.base_y = (city.net as RoadNet).height_at(b.pos.x, b.pos.z)
+		b.pos.y = b.base_y
+		b.cur_node = en
+		b.next_node = en
+		b.in_spawn = true
+	else:
+		var n := city.nearest_node(sp)
+		b.cur_node = n
+		b.next_node = n
+		b.base_y = (city.net.pts[n] as Vector3).y
+		b.pos = Vector3(sp.x, b.base_y, sp.z)
+		b.in_spawn = false
+	if b.role == Bot.ROOF:
+		if b.perch >= 0:
+			city.perches[b.perch]["taken"] = false
+		b.perch = _claim_perch(b.team)
+		if b.perch < 0:
+			b.role = Bot.RIFLEMAN
+	if b.squad >= 0:
+		var mem: Array = squads[b.squad]["members"]
+		if not mem.has(b):
+			mem.append(b)
+	alive_count[b.team] = int(alive_count[b.team]) + 1
+	b.goal = _pick_goal(b)
+
+
+func _respawn_player() -> void:
+	respawn_t = -1.0
+	var sp := dom.spawn_point(0) if rng.randf() < 0.5 else Vector3.INF
+	var z: float = city.size * 0.5 + rng.randf_range(-city.size * 0.25, city.size * 0.25)
+	var pos := Vector3.ZERO
+	if sp == Vector3.INF:
+		var sb: Vector2 = city.spawn_band(0) if city.has_method("spawn_band") else Vector2(-city.spawn_depth, -4.0)
+		var sx := (sb.x + sb.y) * 0.5
+		pos = Vector3(sx, (city.net as RoadNet).height_at(sx, z) + 0.3, z)
+	else:
+		pos = sp + Vector3(0, 0.4, 0)
+	player.respawn(pos, -PI * 0.5)
+	alive_count[0] = int(alive_count[0]) + 1
+	player_bled = false
+	player.cam.make_current()
+	if OS.get_name() != "Android" and not Game.autotest and not Game.shots:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	hud.on_player_respawned()
+
+
 ## Skyscraper lift for roof/window snipers: walk into the lobby, call and ride the car, walk to the perch.
 func _bot_lift_start(b: Bot, pr: Dictionary) -> void:
 	var ti: Dictionary = city.tower_info
+	b.lift_t = 0.0
+	# window perches on skipped floors are stairs-only; lift perches up to floor 9 are a coin toss
+	var floor_n := int(pr["stairs"]) if pr.has("stairs") else int(Skyscraper.SERVED[int(pr["lift"])])
+	if pr.has("stairs") or (floor_n <= 9 and rng.randf() < 0.4):
+		var route: Array = ti["stairs"]
+		var wp: Array = [ti["entry"], (route[0] as Array)[0]]
+		for k: int in floor_n:
+			wp.append_array(route[k] as Array)
+		wp.append(pr["pos"])
+		b.lift_wp = wp
+		b.lift_state = 4
+		if Game.autotest:
+			print("STAIRS %s climbing to floor %d" % [b.callsign, floor_n])
+		return
 	b.lift_state = 1
 	b.lift_stop = int(pr["lift"])
-	b.lift_t = 0.0
 	b.lift_wp = [ti["entry"], ti["door"]]
 	if Game.autotest:
 		print("LIFT %s heading for stop %d" % [b.callsign, b.lift_stop])
@@ -1538,14 +1670,19 @@ func _bot_walk_wp(b: Bot, dt: float, spd: float) -> bool:
 		return true
 	var tgt: Vector3 = b.lift_wp[0]
 	var to := tgt - b.pos
+	var dy := to.y
 	to.y = 0.0
 	var d := to.length()
 	if d < 0.3:
+		b.pos.y = tgt.y
+		b.base_y = tgt.y
 		b.lift_wp.pop_front()
 		return b.lift_wp.is_empty()
-	b.pos += to / d * minf(spd * dt, d)
-	b.pos.y = tgt.y
-	b.base_y = tgt.y
+	var stp := minf(spd * dt, d)
+	b.pos += to / d * stp
+	# climb or drop with the walk (stairs), not in one jump
+	b.pos.y += dy * (stp / d)
+	b.base_y = b.pos.y
 	b.moving = true
 	if b.target == null:
 		b.yaw = lerp_angle(b.yaw, atan2(-to.x, -to.z), clampf(dt * 8.0, 0.0, 1.0))
@@ -1599,7 +1736,7 @@ func _bot_lift(b: Bot, dt: float) -> void:
 				b.on_roof = true
 				b.yaw = float(city.perches[b.perch]["yaw"])
 				if Game.autotest:
-					print("LIFT %s arrived at y=%.1f after %.0f s" % [b.callsign, b.pos.y, b.lift_t])
+					print("TOWER %s reached its perch at y=%.1f after %.0f s" % [b.callsign, b.pos.y, b.lift_t])
 	if b.moving:
 		b.walk_phase += dt * 9.5 * (b.speed / 5.0)
 		b.swing = sin(b.walk_phase) * 0.6
@@ -1923,6 +2060,9 @@ func _player_killed(killer, w: Dictionary, head: bool) -> void:
 		kb.kills += 1
 	hud.add_killfeed(killed_by, int(killer.team), str(w.get("name", "")), "YOU", 0, head)
 	hud.on_player_died(killed_by, str(w.get("name", "")))
+	if dom != null:
+		respawn_t = PLAYER_RESPAWN
+		stats["deaths"] = int(stats.get("deaths", 0)) + 1
 	spec_bot = null
 	spec_cam.global_position = player.cam.global_position
 	spec_cam.make_current()
@@ -1940,6 +2080,8 @@ func _bot_dead(b: Bot, dt: float) -> void:
 		b.swing = 0.0
 		b.flash_t = 0.0
 		_render_bot(b)
+	elif dom != null and b.death_t > BOT_RESPAWN and b.downed_t <= 0.0 and not ended:
+		_respawn_bot(b)
 	elif b.death_t > 40.0:
 		_hide_bot(b)
 		b.settled = true
@@ -2374,7 +2516,13 @@ func _check_end() -> void:
 		return
 	var a := int(alive_count[0])
 	var r := int(alive_count[1])
-	if a > 0 and r > 0 and time_left > 0.0:
+	if dom != null:
+		# domination: first to the score (or ahead when time runs out)
+		a = int(dom.points[0])
+		r = int(dom.points[1])
+		if a < Domination.WIN and r < Domination.WIN and time_left > 0.0:
+			return
+	elif a > 0 and r > 0 and time_left > 0.0:
 		return
 	ended = true
 	end_timer = 4.5
@@ -2420,6 +2568,8 @@ func _finish() -> void:
 		"headshots": int(stats["headshots"]),
 		"assists": int(stats["assists"]),
 		"revives": int(stats.get("revives", 0)),
+		"captures": int(stats.get("captures", 0)),
+		"mode": mode,
 		"damage": float(stats["damage"]),
 		"accuracy": float(stats["hits"]) / maxf(1.0, float(stats["shots"])),
 		"survived": player.time_alive,

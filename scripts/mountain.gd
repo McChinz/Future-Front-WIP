@@ -17,7 +17,7 @@ const T_H := 7.0           # tunnel inner height
 
 var size: float = 180.0
 var spawn_depth: float = SPAWN_DEPTH
-var team_size: int = 50
+var team_size: int = 100
 var match_time: float = 600.0
 var map_name := "Summit Vault"
 var root: Node3D

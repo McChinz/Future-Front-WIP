@@ -240,6 +240,7 @@ func show_main(focus: String = "") -> void:
 	var diff := int(Game.setting("difficulty"))
 	var deploy := _btn(left, "DEPLOY   (%s)" % Game.DIFF_NAMES[diff], _deploy)
 	_btn(left, "QUICK MATCH   (random map, time + weather)", _quick_match)
+	var mode_b := _btn(left, "MODE:  %s" % Game.MODE_NAMES[int(Game.setting("mode"))], _cycle_mode)
 	var map_b := _btn(left, "MAP:  %s" % Game.MAP_NAMES[int(Game.setting("map"))], _cycle_map)
 	var time_b := _btn(left, "TIME:  %s" % Game.TIME_NAMES[int(Game.setting("time"))], _cycle_time)
 	var wx_b := _btn(left, "WEATHER:  %s" % Game.WEATHER_NAMES[int(Game.setting("weather"))], _cycle_weather)
@@ -248,7 +249,7 @@ func show_main(focus: String = "") -> void:
 	_btn(left, "SETTINGS", show_settings)
 	_btn(left, "DATA PACK", show_pack)
 	_btn(left, "QUIT", func() -> void: get_tree().quit())
-	_focus_first(map_b if focus == "map" else (time_b if focus == "time" else (wx_b if focus == "weather" else deploy)))
+	_focus_first(mode_b if focus == "mode" else map_b if focus == "map" else (time_b if focus == "time" else (wx_b if focus == "weather" else deploy)))
 
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -278,6 +279,12 @@ func show_main(focus: String = "") -> void:
 		_lbl(v2, "No data pack found - see DATA PACK for setup.", 22, BAD)
 
 
+func _cycle_mode() -> void:
+	Game.sfx("ui_select")
+	Game.set_setting("mode", (int(Game.setting("mode")) + 1) % Game.MODE_NAMES.size())
+	show_main("mode")
+
+
 func _cycle_map() -> void:
 	Game.sfx("ui_select")
 	Game.set_setting("map", (int(Game.setting("map")) + 1) % Game.MAP_NAMES.size())
@@ -304,6 +311,7 @@ func _quick_match() -> void:
 		main_ref.force_map = randi() % 2
 		main_ref.force_day = randi() % 2
 		main_ref.force_weather = randi() % (Game.WEATHER_NAMES.size() - 1) + 1
+		main_ref.force_mode = randi() % 2
 		main_ref.start_match()
 
 

@@ -80,10 +80,8 @@ func _apply_data(d: Dictionary) -> void:
 			slot_options[slot] = []
 		slot_options[slot].append(aid)
 	bot_names = d.get("bot_names", ["Bot"])
-	if d.has("challenges"):
-		challenges = d["challenges"]
-	elif challenges.is_empty():
-		challenges = GameData.DATA.get("challenges", [])
+	# challenge goals come from the build, so an older data pack can't keep the easy targets
+	challenges = GameData.DATA.get("challenges", d.get("challenges", []))
 
 
 func weapons_for_slot(slot: String) -> Array:
@@ -253,6 +251,7 @@ const ARMOR_ORDER := ["light", "medium", "heavy"]
 const WEATHER_NAMES := ["Dynamic", "Clear", "Overcast", "Rain", "Snow", "Windy", "Storm"]
 var is_day: bool = false
 const MAP_NAMES := ["Neon District", "Summit Vault", "Random"]
+const MODE_NAMES := ["War  (one life)", "Domination  (5 flags, respawns)"]
 const TIME_NAMES := ["Night", "Day", "Random"]
 
 
@@ -378,7 +377,7 @@ func default_save() -> Dictionary:
 		"active_loadout": 0,
 		"settings": {"sens": 1.0, "invert_y": false, "aim_assist": true, "difficulty": 1, "fov": 80.0,
 			"render_scale": 1.0, "volume": 0.8, "shadows": true, "bumper_fire": false, "assist_strength": 0.6,
-			"map": 0, "time": 2, "weather": 0},
+			"map": 0, "time": 2, "weather": 0, "mode": 0},
 		"stats": {"matches": 0, "wins": 0, "kills": 0, "deaths": 0, "headshots": 0, "best_kills": 0},
 	}
 
@@ -427,11 +426,11 @@ func apply_settings() -> void:
 
 # ------------------------------------------------------------------ progression
 func player_xp_needed(lv: int) -> int:
-	return 600 + 150 * (lv - 1)
+	return 1500 + 420 * (lv - 1)
 
 
 func gun_xp_needed(lv: int) -> int:
-	return 180 + 40 * (lv - 1)
+	return 500 + 125 * (lv - 1)
 
 
 ## Returns [level, xp_into_level, xp_needed_for_next]
@@ -859,8 +858,11 @@ func apply_match_results(r: Dictionary) -> Dictionary:
 	var revs := int(r.get("revives", 0))
 	if revs > 0:
 		lines.append(["Revives x%d" % revs, revs * 150])
+	var caps := int(r.get("captures", 0))
+	if caps > 0:
+		lines.append(["Flags captured x%d" % caps, caps * 150])
 	lines.append(["Time survived %ds" % int(survived), int(survived * 2.0)])
-	if bool(r.get("alive_end", false)):
+	if bool(r.get("alive_end", false)) and str(r.get("mode", "war")) == "war":
 		lines.append(["Survived the match", 300])
 	if outcome == "win":
 		lines.append(["Victory", 600])

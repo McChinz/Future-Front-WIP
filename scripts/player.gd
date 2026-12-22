@@ -356,6 +356,29 @@ func setup(m: Node, spawn: Vector3, face_yaw: float) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+## Domination respawn: full health, full ammo, fresh thrusters.
+func respawn(at: Vector3, face_yaw: float) -> void:
+	alive = true
+	downed_t = 0.0
+	hp = max_hp
+	regen_delay = 0.0
+	fuel = 100.0
+	burnout = false
+	velocity = Vector3.ZERO
+	global_position = at
+	pos = at
+	yaw = face_yaw
+	pitch = 0.0
+	reload_t = 0.0
+	for i: int in weapons_st.size():
+		ammo[i] = int(weapons_st[i]["mag"])
+		reserve[i] = int(weapons_st[i]["mag"]) * int(weapons_st[i]["reserve"])
+	grenades = maxi(grenades, 1)
+	vm_root.visible = true
+	head.position.y = cam_h
+	cam.make_current()
+
+
 ## Back on your feet after a medic's revive.
 func revived() -> void:
 	alive = true
