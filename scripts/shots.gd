@@ -444,8 +444,8 @@ func _roads_session() -> void:
 		var out := Vector3(d.x, 0, d.y)
 		var sd := Vector3(-out.z, 0, out.x)
 		await _cam_snap(c, c2 + Vector3(0, 42.0, 0.5), c2, "18_roads_junction_%d_top" % n)
-		await _cam_snap(c, c2 + out * 26.0 + sd * 12.0 + Vector3(0, 9.0, 0), c2, "18_roads_junction_%d" % n)
-		await _cam_snap(c, c2 + out * 22.0 - sd * 3.0 + Vector3(0, 1.7, 0), c2 + Vector3(0, 3.0, 0), "18_roads_junction_%d_street" % n)
+		await _cam_snap(c, c2 + out * 18.0 - sd * 2.0 + Vector3(0, 14.0, 0), c2, "18_roads_junction_%d" % n)
+		await _cam_snap(c, c2 + out * 22.0 - sd * 3.0 + Vector3(0, 2.4, 0), c2 + Vector3(0, 2.0, 0), "18_roads_junction_%d_street" % n)
 		await _wait(0.35)
 		await _snap("18_roads_junction_%d_street_b" % n)
 	# a long street at eye level and its most curved stretch from above
@@ -470,7 +470,7 @@ func _roads_session() -> void:
 		var t2: PackedVector3Array = best["t"]
 		var q := Streets.at_arc(t2, 4.0)
 		var tg := Streets.tan_arc(t2, 4.0)
-		await _cam_snap(c, q + Streets.side_of(tg) * 2.5 + Vector3(0, 1.7, 0), q + tg * 30.0 + Vector3(0, 1.2, 0), "18_roads_street")
+		await _cam_snap(c, q + Streets.side_of(tg) * 2.5 + Vector3(0, 2.2, 0), q + tg * 30.0 + Vector3(0, 1.4, 0), "18_roads_street")
 		var q2 := Streets.at_arc(t2, Streets.arc_len(t2) * 0.5)
 		await _cam_snap(c, q2 + Vector3(10.0, 14.0, 10.0), q2, "18_roads_street_above")
 	if not curvy.is_empty():

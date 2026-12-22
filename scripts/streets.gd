@@ -295,6 +295,8 @@ func _mesh(V: PackedVector3Array, I: PackedInt32Array, mat: Material, uvs: float
 func _surfaces(asphalt: StandardMaterial3D, sidewalk: StandardMaterial3D) -> void:
 	asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
 	sidewalk.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# paving reads apart from the open ground of the blocks: a touch darker and warmer, smaller slabs
+	sidewalk.albedo_color = Color(0.44, 0.43, 0.41)
 	var curb := Game.flat_mat(Color(0.36, 0.36, 0.38), 0.85)
 	var AV := PackedVector3Array()
 	var AI := PackedInt32Array()
@@ -353,7 +355,7 @@ func _surfaces(asphalt: StandardMaterial3D, sidewalk: StandardMaterial3D) -> voi
 		for pv: Vector3 in poly:
 			AV.append(pv + Vector3(0, Y_ROAD, 0))
 		for k: int in poly.size():
-			AI.append_array(PackedInt32Array([base, base + 1 + k, base + 1 + (k + 1) % poly.size()]))
+			AI.append_array(PackedInt32Array([base, base + 1 + (k + 1) % poly.size(), base + 1 + k]))   # same winding as the road strips
 		# sidewalk ring + kerb round every corner (offset outward from the curve)
 		for cv: PackedVector3Array in corners:
 			var outer := PackedVector3Array()
@@ -367,8 +369,8 @@ func _surfaces(asphalt: StandardMaterial3D, sidewalk: StandardMaterial3D) -> voi
 				outer.append(cv[q4] + nrm * SW + Vector3(0, Y_WALK, 0))
 			var b2 := SV.size()
 			for q5: int in cv.size():
-				SV.append(inner[q5])
 				SV.append(outer[q5])
+				SV.append(inner[q5])
 			for q6: int in cv.size() - 1:
 				var a2 := b2 + q6 * 2
 				SI.append_array(PackedInt32Array([a2, a2 + 1, a2 + 2, a2 + 1, a2 + 3, a2 + 2]))
@@ -382,7 +384,7 @@ func _surfaces(asphalt: StandardMaterial3D, sidewalk: StandardMaterial3D) -> voi
 				var bb := Basis.looking_at(sg.normalized(), Vector3.UP)
 				props.add_box(curb, Transform3D(bb * Basis.from_scale(Vector3(0.3, 0.24, sg.length() + 0.12)), m0 + nn * 0.15 + Vector3(0, 0.12, 0)), 160.0)
 	_mesh(AV, AI, asphalt, 0.125)
-	_mesh(SV, SI, sidewalk, 0.125)
+	_mesh(SV, SI, sidewalk, 0.3)
 
 
 func _curb_line(curb: Material, t: PackedVector3Array, w: float, sg: float) -> void:
