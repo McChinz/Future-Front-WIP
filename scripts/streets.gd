@@ -297,6 +297,20 @@ func _mesh(V: PackedVector3Array, I: PackedInt32Array, mat: Material, uvs: float
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	city.root.add_child(mi)
+	# the ground is cut a little under the streets, so the street surfaces themselves are walked on
+	var faces := PackedVector3Array()
+	for k: int in I.size():
+		faces.append(V[I[k]])
+	var sb := StaticBody3D.new()
+	sb.collision_layer = 1
+	sb.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var shp := ConcavePolygonShape3D.new()
+	shp.backface_collision = true
+	shp.set_faces(faces)
+	cs.shape = shp
+	sb.add_child(cs)
+	city.root.add_child(sb)
 
 
 func _surfaces(asphalt: StandardMaterial3D, sidewalk: StandardMaterial3D) -> void:

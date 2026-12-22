@@ -156,8 +156,8 @@ func build() -> void:
 	lamp.position = Vector3(0, 2.83, 0)
 	car.add_child(lamp)
 	var lab := Label3D.new()
-	lab.font_size = 56
-	lab.pixel_size = 0.005
+	lab.font_size = 40
+	lab.pixel_size = 0.0022
 	lab.modulate = Color(1.0, 0.75, 0.3)
 	lab.outline_size = 8
 	lab.position = Vector3(0, 2.3, -inner + 0.16)

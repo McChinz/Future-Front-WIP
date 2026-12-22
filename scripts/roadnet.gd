@@ -23,6 +23,7 @@ var _nh: Dictionary = {}          # cell -> PackedInt32Array of nodes
 var _sh: Dictionary = {}          # cell -> PackedInt32Array of (road, seg) pairs for terrain flattening
 var _bfs: Dictionary = {}
 var flat_pad := 4.0               # flat shoulder beyond the road edge (sidewalks)
+var sink := 0.0                   # ground is cut this far below main roads/streets (their surfaces carry collision)
 var blend := 7.0                  # embankment blend distance
 # terrain grid
 var tx0 := 0.0
@@ -350,6 +351,7 @@ func _flatten(x: float, z: float, h: float) -> float:
 	var arr: PackedInt32Array = _sh[key]
 	var best := INF
 	var by := h
+	var bsink := 0.0
 	var P := Vector2(x, z)
 	var k := 0
 	while k < arr.size():
@@ -366,11 +368,13 @@ func _flatten(x: float, z: float, h: float) -> float:
 		if d < best:
 			best = d
 			by = lerpf(p[s].y, p[s + 1].y, t)
+			var kd := int(rd["kind"])
+			bsink = sink if kd == KIND_MAIN or kd == KIND_STREET else 0.0
 	if best < flat_pad:
-		return by
+		return by - bsink
 	if best < flat_pad + blend:
 		var u := (best - flat_pad) / blend
-		return lerpf(by, h, u * u * (3.0 - 2.0 * u))
+		return lerpf(by - bsink, h, u * u * (3.0 - 2.0 * u))
 	return h
 
 

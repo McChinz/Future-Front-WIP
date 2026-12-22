@@ -1496,6 +1496,7 @@ func build(parent: Node3D, seed_value: int) -> void:
 	box(Vector3(size * 0.5, -12.5, size * 0.5), Vector3(size + 600.0, 1.0, size + 600.0), concrete, false, 0.0, false)
 
 	var lots := _layout()
+	net.sink = 0.3
 	net.finalize(raw_h)
 	net.build_heights(-Outskirts.WOODS - Outskirts.EXTRA_W, -90.0, size + Outskirts.EXTRA_E, size + 90.0, 3.0, raw_h)
 	_ground(sidewalk, asphalt, grass)
