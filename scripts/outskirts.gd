@@ -140,13 +140,11 @@ func ground(city_mat: StandardMaterial3D) -> void:
 	var net: RoadNet = city.net
 	net.terrain_mesh(city.root, city_mat, city._ground_col, func(x: float, _z: float) -> bool: return x < 0.0 or x > s)
 	var wm := (Game.mat("grass", Color(0.25, 0.37, 0.17), 4.0, 1.0) as StandardMaterial3D).duplicate() as StandardMaterial3D
-	wm.vertex_color_use_as_albedo = true
-	wm.vertex_color_is_srgb = true
+	wm.albedo_color = Color(0.5, 0.6, 0.34)      # forest floor (set on the material: vertex tints wash out on some GPUs)
 	var nz: FastNoiseLite = city._noise
 	net.terrain_mesh(city.root, wm, func(x: float, z: float, _h: float, n: Vector3) -> Color: return woods_col(nz, x, z, n), func(x: float, _z: float) -> bool: return x >= 0.0)
-	var bm := StandardMaterial3D.new()
-	bm.vertex_color_use_as_albedo = true
-	bm.vertex_color_is_srgb = true
+	var bm := (Game.mat("concrete", Color(0.6, 0.59, 0.56), 3.0, 0.95) as StandardMaterial3D).duplicate() as StandardMaterial3D
+	bm.albedo_color = Color(0.86, 0.76, 0.55)    # sand
 	bm.roughness = 0.95
 	net.terrain_mesh(city.root, bm, func(x: float, z: float, h: float, _n: Vector3) -> Color: return beach_col(nz, x - s, z, h), func(x: float, _z: float) -> bool: return x <= s)
 	city.wet_mats.append([bm, bm.roughness, bm.albedo_color, 0.5])
