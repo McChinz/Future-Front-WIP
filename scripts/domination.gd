@@ -31,7 +31,7 @@ func setup() -> void:
 	var zs := [0.5, 0.3, 0.55, 0.72, 0.45]
 	for i: int in 5:
 		var fx := s * (0.14 + 0.18 * float(i))
-		var fz := s * (float(zs[i]) + m.rng.randf_range(-0.07, 0.07))
+		var fz: float = s * (float(zs[i]) + m.rng.randf_range(-0.07, 0.07))
 		var n := net.nearest(Vector3(fx, 0, fz))
 		var p: Vector3 = net.pts[n]
 		var owner := 0 if i == 0 else (1 if i == 4 else -1)

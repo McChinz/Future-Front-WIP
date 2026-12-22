@@ -13,7 +13,7 @@ var TEAM_SIZE := 200          # set per map (200v200 city, 100v100 mountain)
 var mode := "war"             # "war" (one life) or "dom" (domination: 5 flags, respawns)
 var dom: Domination = null
 var force_mode := -1
-var respawn_t := -1.0
+var dom_respawn_t := -1.0
 const BOT_RESPAWN := 7.0
 const PLAYER_RESPAWN := 6.0
 var MATCH_TIME := 900.0
@@ -689,10 +689,10 @@ func _physics_process(dt: float) -> void:
 			_squad_think(sq)
 	if not player.alive and player_down.is_empty():
 		_spectate(dt)
-		if dom != null and respawn_t >= 0.0 and not ended:
-			respawn_t -= dt
-			hud.respawn_countdown(respawn_t)
-			if respawn_t <= 0.0:
+		if dom != null and dom_respawn_t >= 0.0 and not ended:
+			dom_respawn_t -= dt
+			hud.respawn_countdown(dom_respawn_t)
+			if dom_respawn_t <= 0.0:
 				_respawn_player()
 	if dom != null and not ended:
 		dom.update(dt)
@@ -760,7 +760,7 @@ func _autotest_step(dt: float) -> void:
 			var fl := ""
 			for f: Dictionary in dom.flags:
 				fl += "%s:%s(%d/%d) " % [f["name"], ["-", "B", "R"][int(f["owner"]) + 1], int(f["n"][0]), int(f["n"][1])]
-			print("DOM points %d-%d  %s player alive=%s respawn=%.1f" % [int(dom.points[0]), int(dom.points[1]), fl, str(player.alive), respawn_t])
+			print("DOM points %d-%d  %s player alive=%s respawn=%.1f" % [int(dom.points[0]), int(dom.points[1]), fl, str(player.alive), dom_respawn_t])
 	if _autotest_t > 20.0 and player.alive:
 		player.alive = false
 		_player_killed(player, FRAG, false)
@@ -1601,7 +1601,7 @@ func _respawn_bot(b: Bot) -> void:
 		b.next_node = en
 		b.in_spawn = true
 	else:
-		var n := city.nearest_node(sp)
+		var n: int = city.nearest_node(sp)
 		b.cur_node = n
 		b.next_node = n
 		b.base_y = (city.net.pts[n] as Vector3).y
@@ -1622,7 +1622,7 @@ func _respawn_bot(b: Bot) -> void:
 
 
 func _respawn_player() -> void:
-	respawn_t = -1.0
+	dom_respawn_t = -1.0
 	var sp := dom.spawn_point(0) if rng.randf() < 0.5 else Vector3.INF
 	var z: float = city.size * 0.5 + rng.randf_range(-city.size * 0.25, city.size * 0.25)
 	var pos := Vector3.ZERO
@@ -2061,7 +2061,7 @@ func _player_killed(killer, w: Dictionary, head: bool) -> void:
 	hud.add_killfeed(killed_by, int(killer.team), str(w.get("name", "")), "YOU", 0, head)
 	hud.on_player_died(killed_by, str(w.get("name", "")))
 	if dom != null:
-		respawn_t = PLAYER_RESPAWN
+		dom_respawn_t = PLAYER_RESPAWN
 		stats["deaths"] = int(stats.get("deaths", 0)) + 1
 	spec_bot = null
 	spec_cam.global_position = player.cam.global_position
