@@ -157,7 +157,7 @@ func run() -> void:
 	Game.set_att("m4", "siderail", "peq")
 	Game.set_att("m4", "grip", "ergogrip")
 	if not "--full-shots" in OS.get_cmdline_user_args():
-		await _update_shots()          # quick pass: only what this update changed (older shots stay in the repo)
+		await _roads_session()          # quick pass: only what this update changed (older shots stay in the repo)
 		print("SHOTS DONE")
 		get_tree().quit()
 		return
@@ -407,6 +407,81 @@ func run() -> void:
 	await _weather_session(0, 1, 5, "17_city_windy_day")
 	print("SHOTS DONE")
 	get_tree().quit()
+
+
+## City street pass: overhead and street-level looks at junctions, kerbs, crosswalks, signals, wrecks and litter.
+func _roads_session() -> void:
+	main_ref.force_map = 0
+	main_ref.force_day = 1
+	main_ref.force_weather = 0
+	main_ref.start_match()
+	await _wait(4.0)
+	var m = main_ref.match_node
+	var p: PlayerController = m.player
+	await _settle(p, false)
+	p.vm_root.visible = false
+	var city = m.city
+	var st: Streets = city.streets
+	var s: float = city.size
+	var c := _free_cam(m)
+	c.fov = 60.0
+	await _cam_snap(c, Vector3(s * 0.32, 150.0, s * 0.32 + 1.0), Vector3(s * 0.32, 0.0, s * 0.32), "18_roads_top_a")
+	await _cam_snap(c, Vector3(s * 0.68, 150.0, s * 0.62 + 1.0), Vector3(s * 0.68, 0.0, s * 0.62), "18_roads_top_b")
+	# best junctions: four-way with a crosswalk and signals, then a three-way
+	var picks: Array = []
+	for want: int in [4, 3]:
+		for jd: Dictionary in st.juncs:
+			var cc: Vector3 = jd["c"]
+			if (jd["arms"] as Array).size() == want and bool(jd["cross"]) and bool(jd["signal"]) and cc.x > 40.0 and cc.x < s - 40.0 and cc.z > 40.0 and cc.z < s - 40.0:
+				picks.append(jd)
+				break
+	var n := 0
+	for jd2: Dictionary in picks:
+		n += 1
+		var c2: Vector3 = jd2["c"]
+		var arm: Dictionary = (jd2["arms"] as Array)[0]
+		var d: Vector2 = arm["d"]
+		var out := Vector3(d.x, 0, d.y)
+		var sd := Vector3(-out.z, 0, out.x)
+		await _cam_snap(c, c2 + Vector3(0, 42.0, 0.5), c2, "18_roads_junction_%d_top" % n)
+		await _cam_snap(c, c2 + out * 26.0 + sd * 12.0 + Vector3(0, 9.0, 0), c2, "18_roads_junction_%d" % n)
+		await _cam_snap(c, c2 + out * 22.0 - sd * 3.0 + Vector3(0, 1.7, 0), c2 + Vector3(0, 3.0, 0), "18_roads_junction_%d_street" % n)
+		await _wait(0.35)
+		await _snap("18_roads_junction_%d_street_b" % n)
+	# a long street at eye level and its most curved stretch from above
+	var best: Dictionary = {}
+	var bl := 0.0
+	var curvy: Dictionary = {}
+	var bc := 0.0
+	for r: Dictionary in st.roads:
+		var t: PackedVector3Array = r["t"]
+		var l := Streets.arc_len(t)
+		if l > bl and int(r["kind"]) == RoadNet.KIND_STREET:
+			bl = l
+			best = r
+		if t.size() > 4:
+			var a0 := Streets.tan_arc(t, 0.0)
+			var a1 := Streets.tan_arc(t, l * 0.5)
+			var bend := 1.0 - a0.dot(a1)
+			if bend > bc:
+				bc = bend
+				curvy = r
+	if not best.is_empty():
+		var t2: PackedVector3Array = best["t"]
+		var q := Streets.at_arc(t2, 4.0)
+		var tg := Streets.tan_arc(t2, 4.0)
+		await _cam_snap(c, q + Streets.side_of(tg) * 2.5 + Vector3(0, 1.7, 0), q + tg * 30.0 + Vector3(0, 1.2, 0), "18_roads_street")
+		var q2 := Streets.at_arc(t2, Streets.arc_len(t2) * 0.5)
+		await _cam_snap(c, q2 + Vector3(10.0, 14.0, 10.0), q2, "18_roads_street_above")
+	if not curvy.is_empty():
+		var t3: PackedVector3Array = curvy["t"]
+		var q3 := Streets.at_arc(t3, Streets.arc_len(t3) * 0.3)
+		await _cam_snap(c, q3 + Vector3(0, 55.0, 0.5), q3, "18_roads_curve")
+	print("ROADS juncs ", st.juncs.size(), " roads ", st.roads.size())
+	c.queue_free()
+	p.cam.make_current()
+	m.quit_match()
+	await _wait(2.0)
 
 
 ## Mag wells, triggers and the barrel in the exploded view, then the firing range.

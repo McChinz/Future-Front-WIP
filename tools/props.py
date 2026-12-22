@@ -22,6 +22,16 @@ MATERIALS.update({
     "leaf":      dict(color=(0.16, 0.38, 0.22), metal=0.0, rough=0.9),
     "redpaint":  dict(color=(0.65, 0.08, 0.06), metal=0.2, rough=0.5),
     "hazard":    dict(color=(1.0, 0.75, 0.1), metal=0.0, rough=0.6, emissive=(0.6, 0.4, 0.0)),
+    "cardboard": dict(color=(0.55, 0.42, 0.27), metal=0.0, rough=0.95),
+    "bag":       dict(color=(0.05, 0.05, 0.06), metal=0.1, rough=0.35),
+    "bag_blue":  dict(color=(0.12, 0.2, 0.35), metal=0.1, rough=0.4),
+    "paper":     dict(color=(0.82, 0.8, 0.74), metal=0.0, rough=0.9),
+    "rust":      dict(color=(0.35, 0.17, 0.08), metal=0.5, rough=0.8),
+    "rubble":    dict(color=(0.47, 0.46, 0.44), metal=0.0, rough=0.95),
+    "brick":     dict(color=(0.46, 0.22, 0.16), metal=0.0, rough=0.95),
+    "orange":    dict(color=(1.0, 0.36, 0.05), metal=0.0, rough=0.6),
+    "reflect":   dict(color=(0.9, 0.9, 0.9), metal=0.4, rough=0.3),
+    "wood":      dict(color=(0.5, 0.38, 0.24), metal=0.0, rough=0.9),
 })
 
 
@@ -226,6 +236,138 @@ def barrier():
     return m
 
 
+def signal_mast():
+    """Mast-arm signal: corner pole with an arm over the road (-Z); heads face -X (oncoming traffic).
+    Lenses are left dark - the game puts flashing amber lenses on them."""
+    m = Mesh()
+    vlathe([(0.0, 0.22), (0.25, 0.2), (0.3, 0.13), (6.0, 0.1), (6.05, 0.001)], "darkmetal", 14, 0, 0, m)
+    cyl_axis((0, 5.75, 0), (0, 5.75, -6.2), 0.08, "darkmetal", 10, m)
+    cyl_axis((0, 4.9, -0.05), (0, 5.72, -1.6), 0.04, "darkmetal", 8, m)     # brace
+    for zh in (-5.6, -3.2):
+        box(0, 5.2, zh, 0.3, 1.05, 0.36, "darkmetal", 0.03, m)
+        box(-0.02, 5.2, zh, 0.36, 1.18, 0.52, "dark", 0.0, m)               # backplate
+        for k in range(3):
+            y = 5.55 - k * 0.34
+            m.extend(lathe([(0.0, 0.135), (0.16, 0.135), (0.16, 0.12)], "darkmetal", 12, 0, 0, None, caps=False),
+                     chain(T_translate(-0.16, y, zh), T_rot("y", -math.pi / 2)))      # visor
+            box(-0.155, y, zh, 0.01, 0.22, 0.22, "dark", 0.0, m)
+        cyl_axis((0, 5.75, zh), (0, 5.72, zh), 0.03, "darkmetal", 6, m)
+    box(-0.06, 3.2, 0, 0.3, 0.5, 0.3, "darkmetal", 0.02, m)                 # pedestrian head on the pole
+    box(-0.215, 3.2, 0, 0.01, 0.36, 0.22, "dark", 0.0, m)
+    box(0, 5.95, -1.6, 0.03, 0.34, 1.7, "screen", 0.0, m)                  # street-name sign
+    box(-0.12, 1.1, 0, 0.08, 0.2, 0.12, "darkmetal", 0.01, m)              # push button
+    return m
+
+
+def trash_bag():
+    m = Mesh()
+    vlathe([(0.0, 0.001), (0.04, 0.22), (0.22, 0.27), (0.42, 0.2), (0.5, 0.06), (0.56, 0.03), (0.6, 0.001)], "bag", 10, 0, 0, m)
+    vlathe([(0.0, 0.001), (0.03, 0.18), (0.18, 0.22), (0.34, 0.16), (0.4, 0.04), (0.45, 0.001)], "bag", 9, 0.38, 0.12, m)
+    return m
+
+
+def cardboard():
+    m = Mesh()
+    box(0, 0.2, 0, 0.6, 0.4, 0.45, "cardboard", 0.01, m)
+    m.extend(box(0, 0, 0, 0.6, 0.008, 0.22, "cardboard", 0.0), chain(T_translate(0, 0.42, 0.3), T_rot("x", 0.9)))
+    m.extend(box(0, 0, 0, 0.6, 0.008, 0.22, "cardboard", 0.0), chain(T_translate(0, 0.43, -0.29), T_rot("x", -1.2)))
+    box(0, 0.2, 0.226, 0.56, 0.05, 0.002, "dark", 0.0, m)
+    box(0.9, 0.006, 0.1, 0.7, 0.012, 0.5, "cardboard", 0.0, m)           # flattened one beside it
+    return m
+
+
+def litter():
+    """Cans, a bottle, cups and paper scraps in one small scatter (about 1.6 m across)."""
+    m = Mesh()
+    rnd = np.random.default_rng(7)
+    for k in range(5):
+        x, z, a = rnd.uniform(-0.7, 0.7), rnd.uniform(-0.7, 0.7), rnd.uniform(0, math.pi)
+        mat = ["alu", "redpaint", "screen", "alu", "paint"][k]
+        p = lathe([(-0.06, 0.032), (0.06, 0.032)], mat, 10, 0, 0, None)
+        m.extend(p, chain(T_translate(x, 0.032, z), T_rot("y", a)))
+    p = lathe([(-0.12, 0.038), (0.04, 0.038), (0.08, 0.014), (0.12, 0.014)], "glass", 10, 0, 0, None)
+    m.extend(p, chain(T_translate(0.3, 0.038, -0.5), T_rot("y", 2.2)))
+    for k in range(9):
+        x, z, a = rnd.uniform(-0.8, 0.8), rnd.uniform(-0.8, 0.8), rnd.uniform(0, math.pi)
+        sz = rnd.uniform(0.12, 0.3)
+        m.extend(box(0, 0, 0, sz, 0.004, sz * 0.75, "paper" if k % 3 else "cardboard", 0.0), chain(T_translate(x, 0.004 + k * 0.001, z), T_rot("y", a), T_rot("x", rnd.uniform(-0.12, 0.12))))
+    return m
+
+
+def tire():
+    m = Mesh()
+    t = lathe([(-0.11, 0.2), (-0.11, 0.34), (0.11, 0.34), (0.11, 0.2), (-0.11, 0.2)], "rubber", 18, 0, 0, None, caps=False)
+    m.extend(t, chain(T_translate(0, 0.11, 0), T_rot("x", math.pi / 2)))
+    return m
+
+
+def _chunks(m, rnd, n, spread, smin, smax, mats, y0=0.0, heap=0.0):
+    for k in range(n):
+        r = math.sqrt(rnd.uniform(0, 1)) * spread
+        a = rnd.uniform(0, 2 * math.pi)
+        sx, sy, sz = rnd.uniform(smin, smax), rnd.uniform(smin, smax) * 0.6, rnd.uniform(smin, smax)
+        y = y0 + sy * 0.4 + heap * (1 - r / spread) * rnd.uniform(0.5, 1.0)
+        mat = mats[k % len(mats)]
+        m.extend(box(0, 0, 0, sx, sy, sz, mat, 0.01), chain(T_translate(r * math.cos(a), y, r * math.sin(a)),
+                 T_rot("y", rnd.uniform(0, 3)), T_rot("x", rnd.uniform(-0.5, 0.5)), T_rot("z", rnd.uniform(-0.5, 0.5))))
+
+
+def rubble_s():
+    m = Mesh()
+    _chunks(m, np.random.default_rng(3), 14, 1.1, 0.08, 0.3, ["rubble", "rubble", "brick", "concrete"])
+    return m
+
+
+def rubble_l():
+    """Collapsed-masonry heap with slabs and bent rebar (about 4 m across, 1 m tall)."""
+    m = Mesh()
+    rnd = np.random.default_rng(11)
+    _chunks(m, rnd, 30, 2.0, 0.25, 0.7, ["rubble", "concrete", "brick", "rubble"], heap=0.75)
+    for k in range(3):
+        a = k * 2.1 + 0.4
+        m.extend(box(0, 0, 0, 1.6, 0.16, 1.0, "concrete", 0.02), chain(T_translate(math.cos(a) * 0.9, 0.35, math.sin(a) * 0.9),
+                 T_rot("y", a), T_rot("z", 0.35 - k * 0.2)))
+    for k in range(5):
+        a = rnd.uniform(0, 2 * math.pi)
+        x, z = math.cos(a) * rnd.uniform(0.2, 1.2), math.sin(a) * rnd.uniform(0.2, 1.2)
+        cyl_axis((x, 0.4, z), (x + rnd.uniform(-0.6, 0.6), 1.3 + rnd.uniform(0, 0.5), z + rnd.uniform(-0.6, 0.6)), 0.014, "rust", 5, m)
+    return m
+
+
+def cone():
+    m = Mesh()
+    box(0, 0.015, 0, 0.36, 0.03, 0.36, "orange", 0.01, m)
+    vlathe([(0.03, 0.13), (0.7, 0.025), (0.71, 0.001)], "orange", 14, 0, 0, m)
+    vlathe([(0.3, 0.1), (0.42, 0.08)], "reflect", 14, 0, 0, m)
+    return m
+
+
+def pallet():
+    m = Mesh()
+    for k in range(5):
+        box(0, 0.13, -0.5 + k * 0.25, 1.2, 0.02, 0.1, "wood", 0.002, m)
+    for x in (-0.55, 0, 0.55):
+        box(x, 0.06, 0, 0.1, 0.12, 1.1, "wood", 0.002, m)
+    return m
+
+
+def tree_pit():
+    m = Mesh()
+    box(0, 0.005, 0, 1.3, 0.01, 1.3, "darkmetal", 0.0, m)
+    for k in range(6):
+        box(0, 0.012, -0.5 + k * 0.2, 1.1, 0.006, 0.05, "dark", 0.0, m)
+    return m
+
+
+def newsbox():
+    m = Mesh()
+    box(0, 0.55, 0, 0.5, 0.75, 0.45, "bag_blue", 0.02, m)
+    box(0, 0.62, -0.23, 0.38, 0.28, 0.01, "glass", 0.0, m)
+    for x in (-0.2, 0.2):
+        box(x, 0.09, 0, 0.04, 0.18, 0.4, "darkmetal", 0.0, m)
+    return m
+
+
 # ------------------------------------------------------------------ rooftop / wall equipment
 def ac_unit():
     m = Mesh()
@@ -288,7 +430,8 @@ def vent():
 
 PROPS = {"car_sedan": car_sedan, "car_coupe": car_coupe, "car_van": car_van, "lamp": lamp, "bench": bench, "bin": trash_bin,
          "vending": vending, "kiosk": kiosk, "bollard": bollard, "planter": planter, "hydrant": hydrant, "signal": signal,
-         "barrier": barrier, "ac_unit": ac_unit, "water_tank": water_tank, "antenna": antenna, "dish": dish, "vent": vent}
+         "barrier": barrier, "signal_mast": signal_mast, "trash_bag": trash_bag, "cardboard": cardboard, "litter": litter,
+         "tire": tire, "rubble_s": rubble_s, "rubble_l": rubble_l, "cone": cone, "pallet": pallet, "tree_pit": tree_pit, "newsbox": newsbox, "ac_unit": ac_unit, "water_tank": water_tank, "antenna": antenna, "dish": dish, "vent": vent}
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "models"

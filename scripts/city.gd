@@ -35,6 +35,10 @@ var banner_xf: Array = []     # vertical glyph banners: [Transform3D, Color]
 var ticker_xf: Array = []     # wrap-around news tickers: [Transform3D, Color, length]
 var roof_holos: Array = []    # rooftop holograms: {pos, shape, col, size}
 var props: PropKit            # chunked, instanced detail props
+var neon_cols: Array = NEON
+var car_cols: Array = CAR_COLS
+var streets: Streets
+var _placed: Array = []      # roads laid so far in _layout: [resampled poly, half width, end A, end B]
 var lamp_lights: Array = []   # [head position, colour] for the moving dynamic street lights
 var bldgs: Array = []         # {cx, cz, w, d, h, bx, bz}
 var plaza_pts: Array = []
@@ -1526,6 +1530,7 @@ func build(parent: Node3D, seed_value: int) -> void:
 ## for the fountain, the spire, parks and plazas. Returns the reserved lots.
 func _layout() -> Dictionary:
 	net = RoadNet.new()
+	_placed.clear()
 	var P := (size - 16.0) / float(LAT)
 	var lp: Array = []
 	for i: int in LAT + 1:
@@ -1578,17 +1583,29 @@ func _layout() -> Dictionary:
 		var poly: PackedVector2Array
 		var horizontal := a.y == b.y
 		var main := (horizontal and (a.y == 2 or a.y == 4)) or (not horizontal and a.x == 3)
+		var hwr := 8.0 if main else 6.0
+		# pick the shape once, then relax it until it clears every road already laid (sidewalks included)
+		var style := 0
+		var amt := 0.0
 		if _is_border(a, b):
 			var inward := 1.0 if perp.dot(centre - (A + B) * 0.5) > 0.0 else -1.0
-			poly = RoadNet.bezier(A, (A + B) * 0.5 + perp * inward * d.length() * rng.randf_range(0.0, 0.07), B)
+			amt = inward * rng.randf_range(0.0, 0.07)
 		elif rng.randf() < 0.35 and not main:
-			poly = RoadNet.wiggle(A, B, d.length() * rng.randf_range(0.09, 0.14), 2.0, 0.0, 36)
+			style = 1
+			amt = rng.randf_range(0.09, 0.14)
 		else:
-			var amt := rng.randf_range(0.08, 0.2) * (1.0 if rng.randf() < 0.5 else -1.0)
+			amt = rng.randf_range(0.08, 0.2) * (1.0 if rng.randf() < 0.5 else -1.0)
 			if main:
 				amt *= 0.6
-			poly = RoadNet.bezier(A, (A + B) * 0.5 + perp * d.length() * amt, B)
-		net.add_road(poly, 8.0 if main else 6.0, RoadNet.KIND_MAIN if main else RoadNet.KIND_STREET)
+		for k: float in [1.0, 0.7, 0.45, 0.25, 0.1, 0.0]:
+			if style == 1 and k > 0.0:
+				poly = RoadNet.wiggle(A, B, d.length() * amt * k, 2.0, 0.0, 36)
+			else:
+				poly = RoadNet.bezier(A, (A + B) * 0.5 + perp * d.length() * amt * k, B)
+			if _road_fits(poly, hwr, A, B, 2.0 * Streets.SW + 1.0):
+				break
+		_placed.append([RoadNet.resample(poly, 3.0), hwr, A, B])
+		net.add_road(poly, hwr, RoadNet.KIND_MAIN if main else RoadNet.KIND_STREET)
 	# cells: centres and whether all four sides survived
 	var cells: Array = []
 	for ci: int in LAT:
@@ -1635,9 +1652,64 @@ func _layout() -> Dictionary:
 		var flip := rng.randf() < 0.5
 		var pa: Vector2 = cs[0] if not flip else cs[1]
 		var pb: Vector2 = cs[3] if not flip else cs[2]
-		net.add_road(RoadNet.wiggle(pa, pb, rng.randf_range(5.0, 9.0), float(rng.randi_range(2, 4)), rng.randf() * PI, 40), 2.6, RoadNet.KIND_PATH)
-		cell["used"] = true
+		var amp := rng.randf_range(5.0, 9.0)
+		var waves := float(rng.randi_range(2, 4))
+		var ph := rng.randf() * PI
+		for k2: float in [1.0, 0.6, 0.3, 0.0]:
+			var fp := RoadNet.wiggle(pa, pb, amp * k2, waves, ph, 40)
+			if _road_fits(fp, 2.6, pa, pb, Streets.SW + 1.0):
+				net.add_road(fp, 2.6, RoadNet.KIND_PATH)
+				_placed.append([RoadNet.resample(fp, 3.0), 2.6, pa, pb])
+				cell["used"] = true
+				break
 	return lots
+
+
+## True when the road stays clear of every road already laid (edge-to-edge gap), except near the junctions it
+## shares with them, and leaves each shared junction at a clear angle from the roads already there.
+func _road_fits(poly: PackedVector2Array, h: float, A: Vector2, B: Vector2, gap: float) -> bool:
+	var rp := RoadNet.resample(poly, 3.0)
+	if rp.size() < 3:
+		return true
+	var bb := Rect2(rp[0], Vector2.ZERO)
+	for q0: Vector2 in rp:
+		bb = bb.expand(q0)
+	for pr: Array in _placed:
+		var other: PackedVector2Array = pr[0]
+		var oh := float(pr[1])
+		var need := h + oh + gap
+		var ob := Rect2(other[0], Vector2.ZERO)
+		for q1: Vector2 in other:
+			ob = ob.expand(q1)
+		if not ob.grow(need).intersects(bb):
+			continue
+		var shared: Array = []
+		for e: Vector2 in [pr[2] as Vector2, pr[3] as Vector2]:
+			if e.distance_to(A) < 1.0 or e.distance_to(B) < 1.0:
+				shared.append(e)
+		# leaving a shared junction: the two roads must split at a clear angle
+		for e2: Vector2 in shared:
+			var mine := _dir_from(rp, e2)
+			var theirs := _dir_from(other, e2)
+			if mine.dot(theirs) > cos(0.75):
+				return false
+		for q: Vector2 in rp:
+			var skip := false
+			for e3: Vector2 in shared:
+				if q.distance_to(e3) < need + 12.0:
+					skip = true
+			if skip:
+				continue
+			for i: int in other.size() - 1:
+				if RoadNet._seg_dist(q, other[i], other[i + 1]) < need:
+					return false
+	return true
+
+
+static func _dir_from(p: PackedVector2Array, e: Vector2) -> Vector2:
+	var near0 := p[0].distance_to(e) < p[p.size() - 1].distance_to(e)
+	var q := p[mini(3, p.size() - 1)] if near0 else p[maxi(p.size() - 4, 0)]
+	return (q - e).normalized()
 
 
 static func _ekey(a: Vector2i, b: Vector2i) -> String:
@@ -1711,12 +1783,14 @@ func _ground(sidewalk: Material, asphalt: Material, grass: Material) -> void:
 	net.terrain_mesh(root, tm, _ground_col)
 	var am := (asphalt as StandardMaterial3D).duplicate() as StandardMaterial3D
 	var sw := (sidewalk as StandardMaterial3D).duplicate() as StandardMaterial3D
-	net.ribbon(root, [RoadNet.KIND_MAIN, RoadNet.KIND_STREET], 3.2, 0.07, sw)
-	net.ribbon(root, [RoadNet.KIND_MAIN, RoadNet.KIND_STREET], 0.0, 0.12, am)
+	# streets: smoothed, trimmed at junctions, joined by kerbed junction plates, raised sidewalks + dressing
+	streets = Streets.new(self)
+	streets.build(am, sw)
 	for wm: StandardMaterial3D in [tm, am, sw]:
 		wet_mats.append([wm, wm.roughness, wm.albedo_color])
 	var path_m := Game.flat_mat(Color(0.42, 0.38, 0.34), 0.9)
 	net.ribbon(root, [RoadNet.KIND_PATH], 0.0, 0.1, path_m)
+	net.ribbon(root, [RoadNet.KIND_PATH], 0.45, 0.09, Game.flat_mat(Color(0.58, 0.56, 0.52), 0.9))   # paver edging
 
 
 ## Paved flats, green embankments where the ground was cut or filled.
@@ -1899,9 +1973,6 @@ static func _obb_overlap(c1: Vector2, h1: Vector2, y1: float, c2: Vector2, h2: V
 
 # ------------------------------------------------------------------ street dressing along the curves
 func _road_props() -> void:
-	var white := Game.flat_mat(Color(0.82, 0.82, 0.86), 0.7)
-	var line_mat := Game.flat_mat(Color(0.85, 0.8, 0.55), 0.8)
-	var curb := Game.flat_mat(Color(0.32, 0.32, 0.35), 0.8)
 	var ri := 0
 	for rd: Dictionary in net.roads:
 		ri += 1
@@ -1913,79 +1984,15 @@ func _road_props() -> void:
 			for i: int in range(2, p.size() - 2, 3):
 				var fb := RoadNet.frame_at(p, i)
 				var side := 1.0 if i % 2 == 0 else -1.0
-				var bp := p[i] + fb.x * side * (w + 0.5)
+				var bp := p[i] + fb.x * side * (w + 0.85)
+				if streets != null and streets._near_any_junction(bp, 3.5):
+					continue
 				props.add("bollard", Transform3D(Basis(), bp))
 				props.add_box(Game.glow_mat(NEON[ri % NEON.size()], 2.4), Transform3D(Basis.from_scale(Vector3(0.22, 0.08, 0.22)), bp + Vector3(0, 1.0, 0)), 90.0)
 				if i % 6 == 2:
 					lamp_lights.append([bp + Vector3(0, 1.4, 0), NEON[ri % NEON.size()]])
 			continue
-		var neon_edge := rng.randf() < 0.4
-		var nci := rng.randi() % NEON.size()
-		var next_lamp := rng.randi_range(1, 3)
-		var lamp_side := 1.0
-		for i2: int in p.size() - 1:
-			var B := RoadNet.frame_at(p, i2)
-			var seg := p[i2 + 1] - p[i2]
-			var sl := seg.length()
-			var mid := (p[i2] + p[i2 + 1]) * 0.5
-			var sb := Basis.looking_at(seg.normalized(), Vector3.UP)
-			var near_junction := _near_junction(p[i2], w + 6.0)
-			# curbs, centre dashes and optional neon curb lines
-			for s: float in [-1.0, 1.0]:
-				props.add_box(curb, Transform3D(sb * Basis.from_scale(Vector3(0.3, 0.22, sl + 0.1)), mid + sb.x * s * (w + 0.15) + Vector3(0, 0.15, 0)), 160.0)
-				if neon_edge:
-					neon_xf[nci].append(Transform3D(sb * Basis.from_scale(Vector3(0.05, 0.05, sl)), mid + sb.x * s * (w + 0.32) + Vector3(0, 0.3, 0)))
-			if not near_junction:
-				props.add_box(line_mat, Transform3D(sb * Basis.from_scale(Vector3(0.18, 0.02, 2.4)), mid + Vector3(0, 0.14, 0)), 120.0)
-			# street lights on alternating sides
-			next_lamp -= 1
-			if next_lamp <= 0 and not near_junction:
-				next_lamp = 4
-				lamp_side = -lamp_side
-				var lp := p[i2] + B.x * lamp_side * (w + 1.6)
-				var to_road := -B.x * lamp_side
-				props.add("lamp", Transform3D(Basis(Vector3.UP, _yaw_to(to_road)), lp))
-				props.collider(Transform3D(Basis(), lp + Vector3(0, 2.0, 0)), Vector3(0.4, 4.0, 0.4))
-				var head := lp + to_road * 3.5 + Vector3(0, 7.5, 0)
-				var lc := Color(1.0, 0.92, 0.8).lerp(NEON[(ri + i2) % NEON.size()], 0.45)
-				lamp_lights.append([head, lc])
-				pool_xf.append([Transform3D(Basis(Vector3.RIGHT, -PI * 0.5) * Basis.from_scale(Vector3(10, 10, 1)), Vector3(head.x, p[i2].y + 0.16, head.z)), lc])
-			elif not near_junction and kind == RoadNet.KIND_STREET and rng.randf() < 0.3:
-				# parked car in the kerb lane (follows the slope)
-				var s2 := 1.0 if rng.randf() < 0.5 else -1.0
-				var cp := p[i2] + B.x * s2 * (w - 1.1)
-				var r := rng.randf()
-				var kind_c := "car_sedan" if r < 0.5 else ("car_coupe" if r < 0.8 else "car_van")
-				var cb := B if rng.randf() < 0.5 else B * Basis(Vector3.UP, PI)
-				props.add(kind_c, Transform3D(cb, cp), CAR_COLS[rng.randi() % CAR_COLS.size()])
-				var csz := Vector3(2.1, 1.95, 5.1) if kind_c == "car_van" else Vector3(1.95, 1.4, 4.6)
-				props.collider(Transform3D(cb, cp + cb.y * csz.y * 0.5), csz)
-			# sidewalk furniture
-			if rng.randf() < 0.35 and not near_junction:
-				var s3 := 1.0 if rng.randf() < 0.5 else -1.0
-				_furniture(p[i2] + B.x * s3 * (w + 2.0), -B.x * s3)
-	# crosswalks and barriers at junctions
-	for n: int in net.pts.size():
-		if net.degree(n) < 3 or net.hw[n] < 5.0:
-			continue
-		var c := net.pts[n]
-		for nb: int in (net.adj[n] as PackedInt32Array):
-			if net.hw[nb] < 5.0:
-				continue
-			var dv := net.pts[nb] - c
-			dv.y = 0.0
-			dv = dv.normalized()
-			var across := Vector3(dv.z, 0, -dv.x)
-			var cc := c + dv * (net.hw[n] + 2.0)
-			var db := Basis(Vector3.UP, _yaw_to(dv))
-			for st: int in 9:
-				var o := (st - 4) * 1.2
-				props.add_box(white, Transform3D(db * Basis.from_scale(Vector3(0.55, 0.02, 2.4)), cc + across * o + Vector3(0, 0.15, 0)), 120.0)
-		if rng.randf() < 0.35:
-			var a := rng.randf() * TAU
-			var bp := c + Vector3(cos(a), 0, sin(a)) * (net.hw[n] + 1.4)
-			props.add("signal", Transform3D(Basis(Vector3.UP, a), bp))
-			props.collider(Transform3D(Basis(), bp + Vector3(0, 2.0, 0)), Vector3(0.3, 4.0, 0.3))
+		# streets are dressed by Streets (scripts/streets.gd)
 
 
 func _near_junction(p: Vector3, r: float) -> bool:
