@@ -1489,7 +1489,7 @@ func build(parent: Node3D, seed_value: int) -> void:
 		Game.mat("facade_5", Color(0.36, 0.33, 0.31), 8.0, 0.85),
 	]
 	# deep backdrop ground far below (horizon fill beyond the walls)
-	box(Vector3(size * 0.5, -12.5, size * 0.5), Vector3(size + 600.0, 1.0, size + 600.0), concrete, false, 0.0, false)
+	box(Vector3(size * 0.5, -12.5, size * 0.5), Vector3(size + 600.0, 1.0, size + 600.0), Game.flat_mat(Color(0.5, 0.05, 0.05)), false, 0.0, false)   # DEBUG red
 
 	var lots := _layout()
 	net.finalize(raw_h)

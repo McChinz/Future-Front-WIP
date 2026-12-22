@@ -484,6 +484,8 @@ func _roads_session() -> void:
 	await _cam_snap(c, Vector3(-150.0, 95.0, mid + 150.0), Vector3(s * 0.25, 0.0, mid), "19_outskirts_woods_overview")
 	await _cam_snap(c, Vector3(s + 230.0, 70.0, mid - 160.0), Vector3(s + 20.0, 0.0, mid), "19_outskirts_beach_overview")
 	var wy := net.height_at(-48.0, mid)
+	await _cam_snap(c, Vector3(-48.0, wy + 6.0, mid + 0.5), Vector3(-48.0, wy, mid), "19_debug_down_woods")
+	await _cam_snap(c, Vector3(s * 0.5 + 3.0, net.height_at(s * 0.5 + 3.0, s * 0.37) + 6.0, s * 0.37 + 0.5), Vector3(s * 0.5 + 3.0, 0.0, s * 0.37), "19_debug_down_city")
 	await _cam_snap(c, Vector3(-30.0, wy + 2.2, mid + 8.0), Vector3(-60.0, wy + 1.0, mid - 6.0), "19_outskirts_woods_camp")
 	for rr: Dictionary in st.roads:
 		if bool(rr["rural"]):

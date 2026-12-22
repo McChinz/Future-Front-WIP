@@ -454,6 +454,7 @@ func terrain_mesh(parent: Node3D, mat: Material, color_fn: Callable, skip_fn: Ca
 	mi.mesh = am
 	mi.material_override = mat
 	parent.add_child(mi)
+	print("TERRAIN verts ", verts.size(), " tris ", idx.size() / 3, " aabb ", am.get_aabb())
 	var sb := StaticBody3D.new()
 	sb.collision_layer = 1
 	sb.collision_mask = 0
