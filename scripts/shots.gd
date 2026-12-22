@@ -447,16 +447,19 @@ func _update_shots() -> void:
 			_frame(cam, g, mg, Vector3(-1.0, 0.15, 0.25), 1.6)
 			await _wait(0.3)
 			await _snap("magwin_" + gid)
-			# ghost the mag body to show the whole round stack inside
-			var ghost: Array = []
-			if mg is GeometryInstance3D:
-				ghost.append(mg)
-			for c: Node in mg.find_children("*", "GeometryInstance3D", true, false):
-				if c.name != "rounds" and c.name != "follower":
-					ghost.append(c)
-			for gi: GeometryInstance3D in ghost:
-				gi.transparency = 0.85
-			_frame(cam, g, mg, Vector3(-1.0, 0.1, 0.1), 1.5)
+			# cut-away: lift the round stack out of the mag body and hide the body, so the whole stack shows
+			for nm: String in ["rounds", "follower"]:
+				var rn := mg.find_child(nm, true, false) as Node3D
+				if rn != null:
+					var gt := rn.global_transform
+					rn.get_parent().remove_child(rn)
+					g.add_child(rn)
+					rn.global_transform = gt
+			var mr: Dictionary = d["mag_rounds"]
+			if not mr.is_empty():
+				print("SHOT magstack %s: %d of %d rounds" % [gid, (mr["mm"] as MultiMesh).visible_instance_count, int(mr["cap"])])
+			mg.visible = false
+			_frame(cam, g, mg, Vector3(-1.0, 0.1, 0.1), 1.3)
 			await _wait(0.2)
 			await _snap("magstack_" + gid)
 		g.queue_free()
