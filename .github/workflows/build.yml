@@ -120,6 +120,7 @@ jobs:
         run: |
           timeout 300 godot --headless --path . -- --autotest --weather=3 > smoke.log 2>&1 || true
           tail -n 60 smoke.log
+          grep -E "^LIFT" smoke.log | head -n 20 || true
           if grep -nE "SCRIPT ERROR|Parse Error|Failed to load script|Invalid call|Invalid get|Invalid set|Invalid access|Invalid operands|Cannot call|Nonexistent function" smoke.log; then
             echo "::error::Script errors found - copy the lines above and send them to Claude"
             exit 1
