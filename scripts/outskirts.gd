@@ -16,8 +16,8 @@ const EXTRA_E := 200.0     # and east
 const SEA_SHADER := """
 shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
-uniform vec3 deep : source_color = vec3(0.03, 0.17, 0.27);
-uniform vec3 shallow : source_color = vec3(0.12, 0.45, 0.5);
+uniform vec3 deep : source_color = vec3(0.02, 0.1, 0.17);
+uniform vec3 shallow : source_color = vec3(0.07, 0.3, 0.34);
 uniform float shore_x = 0.0;
 varying vec3 wpos;
 varying float wave;
@@ -38,7 +38,6 @@ void fragment() {
 	vec3 c = mix(shallow, deep, smoothstep(0.0, 70.0, off));
 	float ripple = sin(wpos.x * 1.3 + TIME * 2.1) * sin(wpos.z * 1.1 - TIME * 1.6);
 	float foam = (1.0 - smoothstep(0.0, 4.5 + wave * 3.0, off)) * (0.65 + 0.35 * ripple);
-	foam += smoothstep(0.2, 0.3, wave) * 0.25;
 	c = mix(c, vec3(0.92, 0.95, 0.95), clamp(foam, 0.0, 1.0));
 	ALBEDO = c;
 	ROUGHNESS = 0.06 + foam * 0.5;
@@ -137,14 +136,17 @@ func add_roads(lp: Array) -> void:
 # ------------------------------------------------------------------ ground meshes
 func ground(city_mat: StandardMaterial3D) -> void:
 	var s: float = city.size
+	city_mat.vertex_color_is_srgb = true
 	var net: RoadNet = city.net
 	net.terrain_mesh(city.root, city_mat, city._ground_col, func(x: float, _z: float) -> bool: return x < 0.0 or x > s)
 	var wm := (Game.mat("grass", Color(0.25, 0.37, 0.17), 4.0, 1.0) as StandardMaterial3D).duplicate() as StandardMaterial3D
 	wm.vertex_color_use_as_albedo = true
+	wm.vertex_color_is_srgb = true
 	var nz: FastNoiseLite = city._noise
 	net.terrain_mesh(city.root, wm, func(x: float, z: float, _h: float, n: Vector3) -> Color: return woods_col(nz, x, z, n), func(x: float, _z: float) -> bool: return x >= 0.0)
 	var bm := StandardMaterial3D.new()
 	bm.vertex_color_use_as_albedo = true
+	bm.vertex_color_is_srgb = true
 	bm.roughness = 0.95
 	net.terrain_mesh(city.root, bm, func(x: float, z: float, h: float, _n: Vector3) -> Color: return beach_col(nz, x - s, z, h), func(x: float, _z: float) -> bool: return x <= s)
 	city.wet_mats.append([bm, bm.roughness, bm.albedo_color])
@@ -294,9 +296,9 @@ func _beach() -> void:
 	# beached boats and rock groynes (cover on the sand)
 	for k2: int in 7:
 		var bp := Vector3(s + rng.randf_range(36.0, 60.0), 0.0, rng.randf_range(20.0, s - 20.0))
-		bp.y = net.height_at(bp.x, bp.z) - 0.15
+		bp.y = net.height_at(bp.x, bp.z) - 0.35
 		var yaw := rng.randf_range(-0.6, 0.6) + (PI * 0.5 if rng.randf() < 0.5 else -PI * 0.5)
-		var bb := Basis(Vector3.UP, yaw) * Basis(Vector3(0, 0, 1), rng.randf_range(0.1, 0.22))
+		var bb := Basis(Vector3.UP, yaw) * Basis(Vector3(0, 0, 1), rng.randf_range(0.06, 0.14))
 		var kind := "boat_speed" if k2 % 2 == 0 else "boat_fish"
 		var m := PropKit.mesh(kind)
 		if m != null:
@@ -304,6 +306,8 @@ func _beach() -> void:
 			mi.mesh = m
 			mi.transform = Transform3D(bb, bp)
 			city.root.add_child(mi)
+			if k2 == 0:
+				print("BEACHED boat y=%.2f ground=%.2f raw=%.2f" % [bp.y, net.height_at(bp.x, bp.z), float(city.raw_h(bp.x, bp.z))])
 			props.collider(Transform3D(Basis(Vector3.UP, yaw), bp + Vector3(0, 0.8, 0)), Vector3(2.6, 1.6, 7.5 if kind == "boat_speed" else 9.5))
 	var rock := Game.flat_mat(Color(0.4, 0.39, 0.37), 0.95)
 	for gz: float in [s * 0.15, s * 0.5, s * 0.88]:
