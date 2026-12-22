@@ -615,6 +615,12 @@ func _claim_perch(team: int) -> int:
 	if cands.is_empty():
 		return -1
 	var pick: int = cands[rng.randi() % cands.size()]
+	# the skyscraper is a prize: some snipers head for its lift perches first
+	if rng.randf() < 0.4:
+		for ci: int in cands:
+			if (perches[ci] as Dictionary).has("lift"):
+				pick = ci
+				break
 	perches[pick]["taken"] = true
 	return pick
 
@@ -1523,6 +1529,8 @@ func _bot_lift_start(b: Bot, pr: Dictionary) -> void:
 	b.lift_stop = int(pr["lift"])
 	b.lift_t = 0.0
 	b.lift_wp = [ti["entry"], ti["door"]]
+	if Game.autotest:
+		print("LIFT %s heading for stop %d" % [b.callsign, b.lift_stop])
 
 
 func _bot_walk_wp(b: Bot, dt: float, spd: float) -> bool:
@@ -1590,6 +1598,8 @@ func _bot_lift(b: Bot, dt: float) -> void:
 				b.lift_state = 0
 				b.on_roof = true
 				b.yaw = float(city.perches[b.perch]["yaw"])
+				if Game.autotest:
+					print("LIFT %s arrived at y=%.1f after %.0f s" % [b.callsign, b.pos.y, b.lift_t])
 	if b.moving:
 		b.walk_phase += dt * 9.5 * (b.speed / 5.0)
 		b.swing = sin(b.walk_phase) * 0.6
