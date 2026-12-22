@@ -120,8 +120,8 @@ func build() -> void:
 	for k4: int in range(1, FLOORS + 2):
 		var y4 := float(k4) * FH + 0.15
 		for d: int in 5:
-			var px := city.rng.randf_range(-HALF + 2.0, HALF - 2.0)
-			var pz := city.rng.randf_range(-HALF + 2.0, HALF - 2.0)
+			var px: float = city.rng.randf_range(-HALF + 2.0, HALF - 2.0)
+			var pz: float = city.rng.randf_range(-HALF + 2.0, HALF - 2.0)
 			if absf(px) < CORE + 2.0 and absf(pz) < CORE + 3.0:
 				continue
 			if k4 <= FLOORS:
