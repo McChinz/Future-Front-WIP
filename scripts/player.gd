@@ -88,6 +88,9 @@ var vm_off: Vector3 = Vector3.ZERO
 var vm_rot: Vector3 = Vector3.ZERO
 var jet_snd_t: float = 0.0
 var force_ads: bool = false
+var _fire_was := false
+var _nade_was := false
+var _tac_was := false
 var ads_override: float = -1.0   # screenshot tool: drive the aim blend directly
 const IRON_ZOOM := 1.6           # tight "lean into the sights" view through irons
 const PISTOL_IRON_ZOOM := 1.45
@@ -700,7 +703,7 @@ func _weapon(dt: float, st: Dictionary) -> void:
 			var take: int = mini(need, int(reserve[cur]))
 			ammo[cur] = int(ammo[cur]) + take
 			reserve[cur] = int(reserve[cur]) - take
-	ads = (Input.is_action_pressed("ads") or force_ads) and reload_t <= 0.0 and switch_t <= 0.0
+	ads = (Game.held("ads") or force_ads) and reload_t <= 0.0 and switch_t <= 0.0
 	if ads:
 		sprinting = false
 	var ads_speed := 1.0 / float(st["ads_time"])
@@ -730,12 +733,18 @@ func _weapon(dt: float, st: Dictionary) -> void:
 	revive_t = 0.0
 	if Input.is_action_just_pressed("reload") and revive_who == null and reload_t <= 0.0 and int(ammo[cur]) < int(st["mag"]) and int(reserve[cur]) > 0:
 		_start_reload(st)
-	if Input.is_action_just_pressed("grenade") and grenades > 0 and reload_t <= 0.0:
+	var nade_now := Game.held("grenade")
+	var nade_edge := nade_now and not _nade_was
+	_nade_was = nade_now
+	var tac_now := Game.held("tactical")
+	var tac_edge := tac_now and not _tac_was
+	_tac_was = tac_now
+	if nade_edge and grenades > 0 and reload_t <= 0.0:
 		grenades -= 1
 		var fwd := -cam.global_transform.basis.z
 		match_ref.spawn_grenade(cam.global_position + fwd * 0.6, fwd * 19.0 + Vector3.UP * 4.0 + velocity * 0.5, self)
 		Game.sfx("throw", -4.0)
-	if Input.is_action_just_pressed("tactical") and tac_left > 0 and reload_t <= 0.0:
+	if tac_edge and tac_left > 0 and reload_t <= 0.0:
 		var fwd2 := -cam.global_transform.basis.z
 		tac_left -= 1
 		if tac_kind == "emp":
@@ -747,8 +756,10 @@ func _weapon(dt: float, st: Dictionary) -> void:
 		else:
 			match_ref.deploy_radar(global_position + Vector3(fwd2.x, 0, fwd2.z).normalized() * 1.6, 0)
 			Game.sfx("ui_select", -2.0, 0.6)
-	var pressed := Input.is_action_pressed("fire")
-	var trigger := pressed if bool(st["auto"]) else Input.is_action_just_pressed("fire")
+	# semi-auto, pump and bolt guns fire once per full pull: the trigger has to be let go between shots
+	var pressed := Game.held("fire")
+	var trigger := pressed if bool(st["auto"]) else (pressed and not _fire_was)
+	_fire_was = pressed
 	if not pressed:
 		empty_clicked = false
 	if trigger and sprinting:

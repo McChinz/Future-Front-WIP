@@ -995,6 +995,74 @@ func _set_action(aname: String, events: Array, deadzone: float = 0.3) -> void:
 		InputMap.action_add_event(aname, e)
 
 
+# ------------------------------------------------------------------ analog triggers
+var trigger_bumpers := false
+var _trig_on: Array = [false, false]          # [left, right]
+var _trig_rest: Array = [0.0, 0.0]            # learned resting value per trigger
+var _trig_last: Array = [0.0, 0.0]
+var _trig_still: Array = [0.0, 0.0]           # seconds the value has stayed the same
+var _trig_frame := -1
+
+
+func _update_triggers() -> void:
+	var fr := Engine.get_process_frames()
+	if fr == _trig_frame:
+		return
+	var dt := 1.0 / maxf(Engine.get_frames_per_second(), 20.0) if _trig_frame >= 0 else 0.0
+	dt *= float(fr - _trig_frame) if _trig_frame >= 0 else 0.0
+	_trig_frame = fr
+	var pads := Input.get_connected_joypads()
+	for side: int in 2:
+		var axis := JOY_AXIS_TRIGGER_LEFT if side == 0 else JOY_AXIS_TRIGGER_RIGHT
+		var v := 0.0
+		var best := -1.0
+		for dev: int in pads:
+			var a := Input.get_joy_axis(dev, axis)
+			if absf(a - float(_trig_rest[side])) > best:
+				best = absf(a - float(_trig_rest[side]))
+				v = a
+		# a value that sits perfectly still below "fully pulled" is the trigger at rest (0 on most pads,
+		# 0.5 on the Android handhelds with the bug); a lower value always means a lower rest
+		if absf(v - float(_trig_last[side])) < 0.002:
+			_trig_still[side] = float(_trig_still[side]) + dt
+		else:
+			_trig_still[side] = 0.0
+		_trig_last[side] = v
+		if v < float(_trig_rest[side]):
+			_trig_rest[side] = v
+		elif float(_trig_still[side]) > 0.25 and v > float(_trig_rest[side]) + 0.05 and v > 0.4 and v < 0.6:
+			_trig_rest[side] = v
+		var rest: float = _trig_rest[side]
+		var th := maxf(0.2, (1.0 - rest) * 0.45)
+		var dev2 := v - rest
+		if bool(_trig_on[side]):
+			_trig_on[side] = dev2 > th * 0.55       # hysteresis: let go a little before it counts as released
+		else:
+			_trig_on[side] = dev2 > th
+
+
+## Raw analog trigger state (0 = left/L2, 1 = right/R2), with the Android rest-value fix.
+func trigger_down(side: int) -> bool:
+	_update_triggers()
+	return bool(_trig_on[side])
+
+
+## Held state of a combat action, including whichever analog trigger it is on in the current layout.
+func held(action: String) -> bool:
+	if Input.is_action_pressed(action):
+		return true
+	match action:
+		"fire":
+			return not trigger_bumpers and trigger_down(1)
+		"ads":
+			return not trigger_bumpers and trigger_down(0)
+		"grenade":
+			return trigger_bumpers and trigger_down(1)
+		"tactical":
+			return trigger_bumpers and trigger_down(0)
+	return false
+
+
 func setup_input() -> void:
 	var bumpers: bool = bool(setting("bumper_fire"))
 	_set_action("move_forward", [_key(KEY_W), _ja(JOY_AXIS_LEFT_Y, -1.0)], 0.18)
@@ -1005,14 +1073,18 @@ func setup_input() -> void:
 	_set_action("look_right", [_key(KEY_RIGHT), _ja(JOY_AXIS_RIGHT_X, 1.0)], 0.12)
 	_set_action("look_up", [_key(KEY_UP), _ja(JOY_AXIS_RIGHT_Y, -1.0)], 0.12)
 	_set_action("look_down", [_key(KEY_DOWN), _ja(JOY_AXIS_RIGHT_Y, 1.0)], 0.12)
+	# The analog triggers are NOT bound as actions: on Android handhelds (Retroid, Odin...) Godot often
+	# reports a released trigger as 0.5 instead of 0, so an axis action stays "pressed" forever after the
+	# first pull. trigger_held() reads them itself and learns each trigger's real resting value.
+	trigger_bumpers = bumpers
 	if bumpers:
 		_set_action("fire", [_mb(MOUSE_BUTTON_LEFT), _jb(JOY_BUTTON_RIGHT_SHOULDER)], 0.4)
 		_set_action("ads", [_mb(MOUSE_BUTTON_RIGHT), _jb(JOY_BUTTON_LEFT_SHOULDER)], 0.4)
-		_set_action("grenade", [_key(KEY_G), _ja(JOY_AXIS_TRIGGER_RIGHT, 1.0)], 0.4)
-		_set_action("tactical", [_key(KEY_T), _ja(JOY_AXIS_TRIGGER_LEFT, 1.0)], 0.4)
+		_set_action("grenade", [_key(KEY_G)], 0.4)
+		_set_action("tactical", [_key(KEY_T)], 0.4)
 	else:
-		_set_action("fire", [_mb(MOUSE_BUTTON_LEFT), _ja(JOY_AXIS_TRIGGER_RIGHT, 1.0)], 0.4)
-		_set_action("ads", [_mb(MOUSE_BUTTON_RIGHT), _ja(JOY_AXIS_TRIGGER_LEFT, 1.0)], 0.4)
+		_set_action("fire", [_mb(MOUSE_BUTTON_LEFT)], 0.4)
+		_set_action("ads", [_mb(MOUSE_BUTTON_RIGHT)], 0.4)
 		_set_action("grenade", [_key(KEY_G), _jb(JOY_BUTTON_RIGHT_SHOULDER)], 0.4)
 		_set_action("tactical", [_key(KEY_T), _jb(JOY_BUTTON_LEFT_SHOULDER)], 0.4)
 	_set_action("spec_prev", [_key(KEY_Q), _jb(JOY_BUTTON_LEFT_SHOULDER)])
