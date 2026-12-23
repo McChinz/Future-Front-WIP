@@ -252,7 +252,9 @@ func _ready() -> void:
 	hint_lbl = _label(root, "", 24, HORIZONTAL_ALIGNMENT_CENTER)
 	_place(hint_lbl, Control.PRESET_CENTER_BOTTOM, Vector2(-800, -100), Vector2(1600, 40))
 	hint_lbl.add_theme_font_size_override("font_size", 22)
-	hint_lbl.text = "100 v 100  -  ONE LIFE.   R2 fire  L2 aim  R1 frag  X reload  Y swap  L3 sprint  B crouch  A+A jetpack (hold to fly)  run along walls to wall-run"
+	var ts := int(match_ref.TEAM_SIZE) if match_ref != null else 200
+	var mtxt := "WAR  -  ONE LIFE" if match_ref == null or match_ref.dom == null else "DOMINATION  -  TAKE THE FLAGS, FIRST TO 500"
+	hint_lbl.text = "%d v %d  -  %s.   R2 fire" % [ts, ts, mtxt] + "  L2 aim  R1 frag  X reload  Y swap  L3 sprint  B crouch  A+A jetpack (hold to fly)  run along walls to wall-run"
 
 	# --- scoreboard
 	score_panel = PanelContainer.new()

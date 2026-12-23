@@ -232,7 +232,7 @@ func show_main(focus: String = "") -> void:
 	left.add_theme_constant_override("separation", 14)
 	h.add_child(left)
 	_lbl(left, "FUTURE FRONT", 92, Color(1, 1, 1))
-	_lbl(left, "ONE LIFE   |   JETPACKS   |   100v100 CITY  /  50v50 MOUNTAIN", 28, ACCENT)
+	_lbl(left, "WAR  /  DOMINATION   |   JETPACKS   |   200v200 CITY  /  100v100 MOUNTAIN", 28, ACCENT)
 	var sp := Control.new()
 	sp.custom_minimum_size = Vector2(0, 16)
 	left.add_child(sp)
