@@ -251,7 +251,8 @@ def cyberize(g, meta):
             tube(zc - 0.0014, zc + 0.0014, r + 0.0002, r + 0.0013, 0, cy, "neon", 20, mesh)
 
 
-SEAT_SKIP = {"m1911", "glock18", "deagle", "usp", "python", "mp7", "p90", "m870", "spas12", "ksg"}
+SEAT_SKIP = {"m1911", "glock18", "deagle", "usp", "python", "mp7", "p90", "m870", "spas12", "ksg",
+             "bizon", "pkm", "mg3", "ultimax", "mac10", "wa2000"}
 
 
 def _ray_hits(Tri, o, d):
@@ -491,8 +492,9 @@ def finalize(gid, g, meta, out_dir, preview_dir=None):
 
 GUNS = {"m4": build_m4}
 if __name__ == "__main__":
-    import guns_more
+    import guns_more, guns_new
     GUNS.update(guns_more.MORE)
+    GUNS.update(guns_new.NEW)
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else "models"

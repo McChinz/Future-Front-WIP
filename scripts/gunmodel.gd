@@ -4,18 +4,20 @@ extends RefCounted
 
 const BARREL_KEYS := {"stockbarrel": "std", "longbarrel": "long", "shortbarrel": "short", "heavybarrel": "heavy",
 	"fluted": "fluted", "matchbarrel": "match", "intsup": "std", "intsup_cqb": "short", "intsup_dmr": "long",
-	"polygonal": "fluted", "railbarrel": "heavy"}
+	"polygonal": "fluted", "railbarrel": "heavy", "val_bare": "short", "mk12_spr": "match"}
 # integral suppressor barrels: [length behind the muzzle, length past it, radius]
 const INTEGRAL := {"intsup": [0.17, 0.06, 0.021], "intsup_cqb": [0.1, 0.075, 0.025], "intsup_dmr": [0.25, 0.085, 0.0195],
 	"intsup_box": [0.16, 0.07, 0.023]}
 # procedural suppressor shapes: [length, half-width, half-height, sides (0 = box)]
 const SHAPED_CANS := {"boxsup": [0.17, 0.021, 0.021, 0], "slabsup": [0.13, 0.026, 0.0135, 0], "hexsup": [0.16, 0.02, 0.02, 6], "bladesup": [0.2, 0.0105, 0.027, 0]}
 const MAG_KEYS := {"stdmag": "mag_std", "lightmag": "mag_std", "tapemag": "mag_std", "stipplemag": "mag_std", "pulltab": "mag_std", "extmag": "mag_ext", "fastmag": "mag_fast", "drum": "mag_drum", "quad": "mag_quad",
-	"hpmag": "mag_std", "slimext": "mag_ext", "smartmag": "mag_ext"}
+	"hpmag": "mag_std", "slimext": "mag_ext", "smartmag": "mag_ext",
+	"an94_casket": "mag_quad", "vss_20": "mag_ext", "bizon_helix": "mag_ext", "pkm_200": "mag_ext", "ultimax_twin": "mag_ext"}
 const STOCK_KEYS := {"stdstock": "stock_std", "lightstock": "stock_light", "heavystock": "stock_heavy", "precision": "stock_heavy",
-	"tactical": "stock_std", "nostock": "", "foldstock": "stock_light", "mmstock": "stock_heavy", "buffertube": ""}
+	"tactical": "stock_std", "nostock": "", "foldstock": "stock_light", "mmstock": "stock_heavy", "buffertube": "",
+	"mac10_wire": "stock_heavy", "fal_para": "stock_light", "wa2000_mass": "stock_heavy"}
 # newer parts reuse a base model shape (plus procedural extras added in build)
-const MODEL_ALIAS := {"tripleport": "comp", "monocore": "suppressor", "plasmabrake": "tacbrake", "booster": "linear",
+const MODEL_ALIAS := {"an94_hyper3": "hairtrigger", "mg3_bolt": "heavybolt", "tripleport": "comp", "monocore": "suppressor", "plasmabrake": "tacbrake", "booster": "linear",
 	"spreader": "duckbill", "cobragrip": "stubby", "halfangle": "agrip", "barricade": "handstop", "dualbeam": "laser", "plaser": "plight"}
 const MUZZLE_LEN := {"comp": 0.052, "suppressor": 0.185, "suppressor_pistol": 0.13, "brake": 0.066, "choke": 0.045,
 	"flashhider": 0.05, "linear": 0.06, "duckbill": 0.07, "tacbrake": 0.07, "osprey": 0.17, "heavysup": 0.24}
@@ -37,7 +39,8 @@ const RETICLES := {"reddot": ["dot", -0.012, Color(1.0, 0.15, 0.55)], "rmr": ["t
 	"dataglass": ["chevron", -0.0225, Color(1.0, 0.7, 0.2)]}
 const SCOPE_STYLE := {"acog": 1, "lpvo": 2, "scope4": 0, "scope8": 3, "scope12": 4, "prism": 5}
 const EYEPIECE_R := {"acog": 0.0115, "prism": 0.0118, "lpvo": 0.0160, "scope4": 0.0160, "scope8": 0.0160, "scope12": 0.0160}
-const DEFAULT_DEV_LEN := {"m4": 0.055, "scarh": 0.055, "m14": 0.055, "ak74": 0.085, "rpk": 0.085, "l115": 0.075, "mp5": 0.025}
+const DEFAULT_DEV_LEN := {"m4": 0.055, "scarh": 0.055, "m14": 0.055, "ak74": 0.085, "rpk": 0.085, "l115": 0.075, "mp5": 0.025,
+	"an94": 0.025, "pkm": 0.085, "mg3": 0.075, "fal": 0.055, "mk12": 0.055, "ultimax": 0.055, "wa2000": 0.075}
 const OPTIC_REAR := {"reddot": 0.022, "holo": 0.05, "acog": 0.078, "scope4": 0.137, "scope8": 0.164, "rmr": 0.02,
 	"kobra": 0.04, "mro": 0.024, "prism": 0.042, "lpvo": 0.122, "scope12": 0.19,
 	"glassdot": 0.02, "holopane": 0.046, "projector": 0.034, "dataglass": 0.042}
@@ -497,7 +500,7 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 		"action": str(gm.get("action", "auto")), "bolt_travel": float(BOLT_TRAVEL.get(gid, 0.045)), "readouts": readouts}
 
 
-const BOLT_TRAVEL := {"ak74": 0.075, "rpk": 0.075, "svd": 0.07, "scarh": 0.06, "m14": 0.06, "m4": 0.035, "mcx": 0.035, "l115": 0.075}
+const BOLT_TRAVEL := {"an94": 0.07, "bizon": 0.05, "vss": 0.06, "asval": 0.06, "fal": 0.06, "pkm": 0.07, "mg3": 0.06, "ultimax": 0.05, "mac10": 0.05, "mk12": 0.035, "wa2000": 0.04, "intervention": 0.08, "ak74": 0.075, "rpk": 0.075, "svd": 0.07, "scarh": 0.06, "m14": 0.06, "m4": 0.035, "mcx": 0.035, "l115": 0.075}
 
 # glass readouts projected on sights: [kind, x, y below/above the sight line, z relative to the mount, font size]
 const READOUTS := {

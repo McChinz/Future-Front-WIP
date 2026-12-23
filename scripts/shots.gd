@@ -157,7 +157,7 @@ func run() -> void:
 	Game.set_att("m4", "siderail", "peq")
 	Game.set_att("m4", "grip", "ergogrip")
 	if not "--full-shots" in OS.get_cmdline_user_args():
-		await _holo_session()
+		await _newguns_session()
 		if "--fights" in OS.get_cmdline_user_args():
 			await _fight_gifs()          # quick pass: only what this update changed (older shots stay in the repo)
 		print("SHOTS DONE")
@@ -525,6 +525,45 @@ func _fight_gif(gname: String, map_id: int, day: int, wx: int, gid: String, att_
 
 
 ## Domination: flags from above and from the ground, the HUD strip while capturing, and the tower stairs.
+## The newest guns, at the hip and aimed, with one of their own parts fitted on the second shot.
+func _newguns_session() -> void:
+	main_ref.force_map = 0
+	main_ref.force_day = 1
+	main_ref.force_weather = 1
+	main_ref.start_match()
+	await _wait(4.0)
+	var m = main_ref.match_node
+	var p: PlayerController = m.player
+	p.global_position = Vector3(-14.0, 0.2, float(m.city.size) * 0.5 + 3.0)
+	p.velocity = Vector3.ZERO
+	p.yaw = -PI * 0.5
+	p.pitch = 0.04
+	await _settle(p, false)
+	var sets: Array = [["an94", ["an94_casket"]], ["asval", ["val_bare"]], ["bizon", ["bizon_helix"]], ["mac10", ["mac10_wire"]],
+		["pkm", ["pkm_200"]], ["mg3", []], ["ultimax", ["ultimax_twin"]], ["fal", ["fal_para"]], ["mk12", ["mk12_spr"]],
+		["intervention", []], ["wa2000", ["wa2000_mass"]], ["vss", ["vss_20"]]]
+	for st: Array in sets:
+		var gid: String = st[0]
+		if not GunModel.has_model(gid):
+			print("NEWGUN missing model ", gid)
+			continue
+		p.rebuild_weapon(0, gid, [])
+		p.select_weapon(0)
+		await _settle(p, false)
+		await _wait(0.25)
+		await _snap("27_%s_hip" % gid)
+		p.rebuild_weapon(0, gid, st[1] as Array)
+		p.select_weapon(0)
+		p.force_ads = true
+		await _settle(p, true)
+		await _wait(0.3)
+		await _snap("27_%s_ads" % gid)
+		var sts: Dictionary = p.weapons_st[0]
+		print("NEWGUN %s dmg %.0f rpm %.0f mag %d supp %s hyper %.0f" % [gid, float(sts["damage"]), float(sts["rpm"]), int(sts["mag"]), str(sts["suppressed"]), float(sts.get("hyper", 0))])
+		p.force_ads = false
+	main_ref.force_day = 1
+
+
 ## Ammo holograms in ADS and at the hip, at night in the city (bloom, glare and readability check).
 func _holo_session() -> void:
 	main_ref.force_map = 0

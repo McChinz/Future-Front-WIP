@@ -143,7 +143,9 @@ func reload_pack() -> void:
 	var jtxt := FileAccess.get_file_as_string(pack_path + "/data/game_data.json")
 	if jtxt != "":
 		var parsed = JSON.parse_string(jtxt)
-		if parsed is Dictionary and parsed.has("weapons") and parsed.has("attachments"):
+		# an older pack (fewer guns, old unlocks) never overrides newer data built into the game
+		if parsed is Dictionary and parsed.has("weapons") and parsed.has("attachments") \
+				and int(parsed.get("version", 0)) >= int(GameData.DATA.get("version", 0)):
 			_apply_data(parsed)
 	var tdir := pack_path + "/textures"
 	for f: String in DirAccess.get_files_at(tdir):
@@ -484,6 +486,8 @@ func att_allowed(gun_id: String, att_id: String) -> bool:
 		return true
 	if not slots.has(str(a["slot"])):
 		return false
+	if a.has("guns"):          # gun-specific part: only fits the guns it was made for
+		return (a["guns"] as Array).has(gun_id)
 	var cl: Array = a["classes"]
 	return cl.has("all") or cl.has(str(w["cls"]))
 
@@ -830,8 +834,10 @@ func compute_stats(gun_id: String, att_ids = null) -> Dictionary:
 	s["sprint_fire"] = float(SPRINT_FIRE.get(str(w["cls"]), 0.22))
 	s["swap"] = float(SWAP_TIME.get(str(w["cls"]), 0.45))
 	s["reserve_mult"] = 1.0
-	s["suppressed"] = false
-	s["integral"] = false
+	s["suppressed"] = bool(w.get("suppressed", false))     # VSS / AS Val: integral can from the factory
+	s["integral"] = bool(w.get("suppressed", false))
+	s["hyper"] = float(w.get("hyper", 0))                     # AN-94: rounds per pull fired at hyper rate
+	s["hyper_rpm"] = float(w.get("hyper_rpm", 1800))
 	s["assist"] = 1.0
 	s["rangefinder"] = false
 	s["cls"] = str(w["cls"])
@@ -863,6 +869,11 @@ func compute_stats(gun_id: String, att_ids = null) -> Dictionary:
 				s["mag"] = roundf(float(s["mag"]) * float(v))
 			elif k == "suppressed":
 				s["suppressed"] = bool(v)
+			elif k == "unsuppress":
+				s["suppressed"] = false
+				s["integral"] = false
+			elif k == "hyper":
+				s["hyper"] = float(v)
 			elif k == "rangefinder":
 				s["rangefinder"] = bool(v)
 			elif k == "set_pellets":

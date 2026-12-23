@@ -92,6 +92,7 @@ var vm_rot: Vector3 = Vector3.ZERO
 var jet_snd_t: float = 0.0
 var force_ads: bool = false
 var _fire_was := false
+var pull_shots := 0
 var _nade_was := false
 var _tac_was := false
 var ads_override: float = -1.0   # screenshot tool: drive the aim blend directly
@@ -808,6 +809,7 @@ func _weapon(dt: float, st: Dictionary) -> void:
 	_fire_was = pressed
 	if not pressed:
 		empty_clicked = false
+		pull_shots = 0
 	if trigger and sprinting:
 		sprinting = false          # firing breaks the sprint; the gun comes up after the sprint-to-fire time
 		was_sprinting = false
@@ -832,6 +834,10 @@ func _start_reload(st: Dictionary) -> void:
 func _fire(st: Dictionary) -> void:
 	ammo[cur] = int(ammo[cur]) - 1
 	fire_cd = 60.0 / float(st["rpm"])
+	# hyperburst (AN-94): the first rounds of every pull leave at 1800 rpm, before the recoil reaches you
+	pull_shots += 1
+	if pull_shots < int(st.get("hyper", 0.0)):
+		fire_cd = 60.0 / float(st.get("hyper_rpm", 1800.0))
 	sprinting = false
 	var spread := lerpf(float(st["hip_spread"]), float(st["ads_spread"]), ads_amt)
 	spread += bloom * (1.0 - ads_amt * 0.75)

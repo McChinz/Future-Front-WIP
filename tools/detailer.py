@@ -11,13 +11,14 @@ from meshkit import Mesh, box, cyl_axis, extrude, ensure_ccw, inset
 
 MAG_PROFILES = {}        # id(mesh) -> list of profiles registered by curve_mag
 
-STAMPED = {"ak74", "rpk", "svd", "mp5", "m249", "aa12", "m82"}
-MACHINED = {"m4", "mcx", "scarh", "g36c", "ump45", "vector", "aug", "p90", "mp7", "m14", "l115", "spas12", "ksg", "m870"}
+STAMPED = {"ak74", "rpk", "svd", "mp5", "m249", "aa12", "m82", "an94", "bizon", "mac10", "pkm", "mg3", "vss", "asval"}
+MACHINED = {"ultimax", "fal", "mk12", "intervention", "wa2000", "m4", "mcx", "scarh", "g36c", "ump45", "vector", "aug", "p90", "mp7", "m14", "l115", "spas12", "ksg", "m870"}
 VENTED = {"g36c", "ump45", "mp5", "aug", "p90", "vector", "spas12", "m870", "ksg", "mp7", "aa12"}
 PISTOLS = {"m1911", "glock18", "deagle", "usp", "python"}
 # magazines that get a smoked see-through window (PMAG-style / AK-12 / G36 / AUG); everything else stays solid
 WINDOW_MAGS = {"m4": ("mag_std", "mag_ext"), "mcx": ("mag_std", "mag_ext"), "g36c": ("mag_std",), "ak74": ("mag_std",),
-               "scarh": ("mag_std",), "aug": ("mag_std",)}
+               "scarh": ("mag_std",), "aug": ("mag_std",), "an94": ("mag_std", "mag_ext"),
+               "mk12": ("mag_std", "mag_ext"), "asval": ("mag_std",)}
 ROUND_PITCH = 0.0062
 
 

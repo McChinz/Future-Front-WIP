@@ -10,19 +10,22 @@ PRI_SLOTS = ["optic", "muzzle", "barrel", "handguard", "underbarrel", "siderail"
 SEC_SLOTS = ["optic", "muzzle", "underbarrel", "magazine", "grip", "trigger", "ammo"]
 
 def w(id, name, slot, cls, unlock, damage, min_damage, rng, max_range, rpm, auto, mag, reserve, reload,
-      hip, ads, recoil, ads_time, move, zoom, sound, pellets=1, headshot=1.5):
-    return dict(id=id, name=name, slot=slot, cls=cls, unlock=unlock, damage=damage, min_damage=min_damage,
+      hip, ads, recoil, ads_time, move, zoom, sound, pellets=1, headshot=1.5, extra=None, slots=None):
+    d = dict(id=id, name=name, slot=slot, cls=cls, unlock=unlock, damage=damage, min_damage=min_damage,
                 range=rng, max_range=max_range, rpm=rpm, auto=auto, mag=mag, reserve=reserve, reload=reload,
                 hip_spread=hip, ads_spread=ads, recoil=recoil, ads_time=ads_time, move=move, zoom=zoom,
                 recoil_v=recoil, recoil_h=round(recoil * H_RECOIL.get(id, 0.4), 3),
                 pellets=pellets, headshot=headshot, sound=sound,
-                slots=PRI_SLOTS if slot == "primary" else SEC_SLOTS)
+                slots=slots or (PRI_SLOTS if slot == "primary" else SEC_SLOTS))
+    d.update(extra or {})
+    return d
 
 # horizontal recoil as a fraction of vertical, per gun (how much the muzzle wanders side to side)
 H_RECOIL = {"m4": 0.35, "vector": 0.55, "m870": 0.3, "ak74": 0.6, "rpk": 0.5, "mp5": 0.35, "m14": 0.3, "scarh": 0.45,
             "l115": 0.15, "p90": 0.4, "aa12": 0.6, "m1911": 0.35, "glock18": 0.8, "deagle": 0.45, "ump45": 0.3, "g36c": 0.3,
             "spas12": 0.35, "mp7": 0.6, "aug": 0.3, "svd": 0.35, "m249": 0.55, "ksg": 0.3, "mcx": 0.4, "m82": 0.2,
-            "usp": 0.3, "python": 0.35}
+            "usp": 0.3, "python": 0.35, "an94": 0.35, "asval": 0.45, "bizon": 0.45, "mac10": 0.8, "pkm": 0.5, "mg3": 0.65,
+    "ultimax": 0.3, "fal": 0.35, "mk12": 0.25, "intervention": 0.15, "wa2000": 0.2, "vss": 0.4}
 # attachments whose recoil effect is split: id -> (vertical, horizontal) multipliers (replaces their "recoil")
 RECOIL_SPLIT = {
     "flashhider": (0.97, 0.96), "comp": (0.8, 1.05), "linear": (0.97, 0.85), "brake": (0.9, 0.7), "tacbrake": (0.82, 0.7),
@@ -62,34 +65,58 @@ DESCS = {
     "m82": "A .50 BMG anti-materiel rifle. Nothing survives a hit.",
     "usp": "A reliable .45 service pistol with a crisp trigger.",
     "python": "A .357 revolver with a ventilated rib and enormous stopping power.",
+    "an94": "The Abakan. Hyperburst: the first two rounds of every pull leave at 1800 rpm, before the recoil reaches you.",
+    "asval": "A silent 9x39 assault rifle with an integral suppressor. Deadly up close, drops off fast.",
+    "bizon": "A 64-round helical magazine runs under the barrel and doubles as the fore-grip.",
+    "mac10": "A brick of a machine pistol. 1150 rpm and wild recoil: point, pull, pray.",
+    "pkm": "A belt-fed 7.62 general-purpose machine gun. Heavy, slow to aim, hits like a battle rifle.",
+    "mg3": "A buzzsaw. 1200 rpm out of a perforated jacket with a 50-round drum.",
+    "ultimax": "A constant-recoil LMG: the softest-shooting machine gun there is, fed from a 100-round drum.",
+    "fal": "The right arm of the free world. A semi-auto 7.62 battle rifle with a heavy, honest kick.",
+    "mk12": "A special-purpose rifle: a match-grade AR that shoots fast, flat and accurate.",
+    "intervention": "A .408 CheyTac bolt gun. The hardest-hitting rifle in the game, with a 7-round mag.",
+    "wa2000": "A semi-auto bullpup sniper built around a fluted barrel. Rare, precise and quick follow-ups.",
+    "vss": "A silent auto sniper: integral suppressor, 4x scope and full-auto 9x39.",
 }
 CATS = {"ar": "Assault Rifles", "smg": "SMGs", "lmg": "LMGs", "shotgun": "Shotguns", "dmr": "Marksman Rifles", "sniper": "Sniper Rifles", "pistol": "Pistols"}
 WEAPONS = [
     w("m4", "M4 Carbine", "primary", "ar", 1, 28, 20, 40, 85, 780, True, 30, 4, 2.1, 4.0, 0.25, 0.9, 0.22, 0.95, 1.25, "ar_shot"),
     w("vector", "Vector SMG", "primary", "smg", 1, 22, 14, 18, 45, 1050, True, 25, 5, 1.8, 3.0, 0.45, 0.65, 0.16, 1.03, 1.15, "smg_shot"),
-    w("m870", "M870 Shotgun", "primary", "shotgun", 5, 16, 4, 7, 22, 75, False, 6, 5, 2.8, 5.5, 3.8, 3.0, 0.20, 0.98, 1.10, "shotgun_shot", pellets=8, headshot=1.2),
+    w("m870", "M870 Shotgun", "primary", "shotgun", 1, 16, 4, 7, 22, 75, False, 6, 5, 2.8, 5.5, 3.8, 3.0, 0.20, 0.98, 1.10, "shotgun_shot", pellets=8, headshot=1.2),
     w("ak74", "AK-74", "primary", "ar", 7, 32, 23, 45, 90, 650, True, 30, 4, 2.4, 4.2, 0.30, 1.25, 0.25, 0.93, 1.25, "ak_shot"),
-    w("rpk", "RPK Light MG", "primary", "lmg", 11, 30, 22, 50, 100, 700, True, 75, 2, 4.6, 5.5, 0.35, 1.05, 0.38, 0.86, 1.30, "lmg_shot"),
-    w("mp5", "MP5 SMG", "primary", "smg", 13, 24, 16, 22, 50, 820, True, 30, 5, 2.0, 2.8, 0.35, 0.55, 0.17, 1.02, 1.15, "smg_shot"),
-    w("m14", "M14 EBR", "primary", "dmr", 15, 52, 40, 70, 140, 330, False, 20, 3, 2.6, 5.0, 0.10, 2.0, 0.30, 0.92, 1.60, "dmr_shot", headshot=1.75),
-    w("scarh", "SCAR-H", "primary", "ar", 18, 38, 28, 50, 100, 560, True, 20, 5, 2.3, 4.5, 0.28, 1.5, 0.26, 0.92, 1.25, "dmr_shot"),
-    w("l115", "L115 Sniper", "primary", "sniper", 21, 105, 90, 120, 250, 45, False, 5, 5, 3.2, 9.0, 0.0, 4.5, 0.40, 0.88, 3.5, "sniper_shot", headshot=2.0),
+    w("rpk", "RPK Light MG", "primary", "lmg", 1, 30, 22, 50, 100, 700, True, 75, 2, 4.6, 5.5, 0.35, 1.05, 0.38, 0.86, 1.30, "lmg_shot"),
+    w("mp5", "MP5 SMG", "primary", "smg", 10, 24, 16, 22, 50, 820, True, 30, 5, 2.0, 2.8, 0.35, 0.55, 0.17, 1.02, 1.15, "smg_shot"),
+    w("m14", "M14 EBR", "primary", "dmr", 1, 52, 40, 70, 140, 330, False, 20, 3, 2.6, 5.0, 0.10, 2.0, 0.30, 0.92, 1.60, "dmr_shot", headshot=1.75),
+    w("scarh", "SCAR-H", "primary", "ar", 24, 38, 28, 50, 100, 560, True, 20, 5, 2.3, 4.5, 0.28, 1.5, 0.26, 0.92, 1.25, "dmr_shot"),
+    w("l115", "L115 Sniper", "primary", "sniper", 1, 105, 90, 120, 250, 45, False, 5, 5, 3.2, 9.0, 0.0, 4.5, 0.40, 0.88, 3.5, "sniper_shot", headshot=2.0),
     w("p90", "P90", "primary", "smg", 25, 20, 15, 20, 45, 950, True, 50, 3, 2.9, 3.2, 0.40, 0.50, 0.20, 1.00, 1.15, "smg_shot"),
-    w("aa12", "AA-12 Auto Shotgun", "primary", "shotgun", 28, 13, 3, 8, 20, 300, True, 8, 4, 3.0, 6.0, 4.5, 2.0, 0.24, 0.95, 1.10, "shotgun_shot", pellets=7, headshot=1.2),
-    w("ump45", "UMP45", "primary", "smg", 2, 30, 18, 15, 40, 600, True, 25, 5, 2.0, 3.0, 0.40, 0.75, 0.18, 1.02, 1.15, "smg_shot"),
-    w("g36c", "G36C", "primary", "ar", 6, 27, 19, 35, 75, 750, True, 30, 4, 2.0, 3.6, 0.28, 0.80, 0.21, 0.97, 1.25, "ar_shot"),
+    w("aa12", "AA-12 Auto Shotgun", "primary", "shotgun", 30, 13, 3, 8, 20, 300, True, 8, 4, 3.0, 6.0, 4.5, 2.0, 0.24, 0.95, 1.10, "shotgun_shot", pellets=7, headshot=1.2),
+    w("ump45", "UMP45", "primary", "smg", 3, 30, 18, 15, 40, 600, True, 25, 5, 2.0, 3.0, 0.40, 0.75, 0.18, 1.02, 1.15, "smg_shot"),
+    w("g36c", "G36C", "primary", "ar", 4, 27, 19, 35, 75, 750, True, 30, 4, 2.0, 3.6, 0.28, 0.80, 0.21, 0.97, 1.25, "ar_shot"),
     w("spas12", "SPAS-12", "primary", "shotgun", 8, 17, 4, 8, 22, 90, False, 8, 4, 3.0, 5.0, 3.6, 2.8, 0.22, 0.97, 1.10, "shotgun_shot", pellets=8, headshot=1.2),
-    w("mp7", "MP7A2", "primary", "smg", 10, 20, 14, 18, 40, 950, True, 40, 4, 1.9, 2.8, 0.40, 0.55, 0.15, 1.04, 1.15, "smg_shot"),
+    w("mp7", "MP7A2", "primary", "smg", 14, 20, 14, 18, 40, 950, True, 40, 4, 1.9, 2.8, 0.40, 0.55, 0.15, 1.04, 1.15, "smg_shot"),
     w("aug", "AUG A3", "primary", "ar", 12, 30, 22, 45, 90, 680, True, 30, 4, 2.3, 3.8, 0.22, 0.85, 0.26, 0.94, 1.6, "ar_shot"),
-    w("svd", "Dragunov SVD", "primary", "sniper", 14, 80, 65, 100, 200, 150, False, 10, 4, 2.7, 7.0, 0.05, 3.0, 0.34, 0.90, 3.0, "dmr_shot", headshot=1.9),
-    w("m249", "M249 SAW", "primary", "lmg", 16, 29, 21, 45, 95, 800, True, 100, 2, 5.5, 5.8, 0.40, 1.0, 0.40, 0.84, 1.3, "lmg_shot"),
-    w("ksg", "KSG Bullpup", "primary", "shotgun", 20, 15, 4, 9, 24, 80, False, 14, 3, 3.2, 5.2, 3.6, 2.6, 0.20, 0.99, 1.10, "shotgun_shot", pellets=8, headshot=1.2),
-    w("mcx", "MCX Spear", "primary", "ar", 23, 40, 30, 55, 110, 600, True, 25, 4, 2.4, 4.4, 0.25, 1.4, 0.27, 0.91, 1.25, "dmr_shot"),
-    w("m82", "Barrett M82", "primary", "sniper", 26, 140, 120, 150, 300, 90, False, 10, 3, 3.6, 10.0, 0.0, 6.0, 0.48, 0.84, 3.5, "sniper_shot", headshot=2.0),
+    w("svd", "Dragunov SVD", "primary", "sniper", 11, 80, 65, 100, 200, 150, False, 10, 4, 2.7, 7.0, 0.05, 3.0, 0.34, 0.90, 3.0, "dmr_shot", headshot=1.9),
+    w("m249", "M249 SAW", "primary", "lmg", 15, 29, 21, 45, 95, 800, True, 100, 2, 5.5, 5.8, 0.40, 1.0, 0.40, 0.84, 1.3, "lmg_shot"),
+    w("ksg", "KSG Bullpup", "primary", "shotgun", 21, 15, 4, 9, 24, 80, False, 14, 3, 3.2, 5.2, 3.6, 2.6, 0.20, 0.99, 1.10, "shotgun_shot", pellets=8, headshot=1.2),
+    w("mcx", "MCX Spear", "primary", "ar", 29, 40, 30, 55, 110, 600, True, 25, 4, 2.4, 4.4, 0.25, 1.4, 0.27, 0.91, 1.25, "dmr_shot"),
+    w("m82", "Barrett M82", "primary", "sniper", 33, 140, 120, 150, 300, 90, False, 10, 3, 3.6, 10.0, 0.0, 6.0, 0.48, 0.84, 3.5, "sniper_shot", headshot=2.0),
     w("usp", "USP45", "secondary", "pistol", 2, 40, 26, 14, 40, 400, False, 12, 5, 1.6, 2.6, 0.35, 1.5, 0.13, 1.06, 1.10, "pistol_shot"),
-    w("python", "Python .357", "secondary", "pistol", 27, 70, 45, 22, 55, 150, False, 6, 6, 2.6, 3.0, 0.25, 3.5, 0.15, 1.04, 1.15, "magnum_shot", headshot=1.8),
+    w("python", "Python .357", "secondary", "pistol", 26, 70, 45, 22, 55, 150, False, 6, 6, 2.6, 3.0, 0.25, 3.5, 0.15, 1.04, 1.15, "magnum_shot", headshot=1.8),
     w("m1911", "M1911", "secondary", "pistol", 1, 34, 22, 14, 40, 450, False, 8, 5, 1.5, 2.6, 0.35, 1.4, 0.12, 1.07, 1.10, "pistol_shot"),
-    w("glock18", "Glock 18", "secondary", "pistol", 3, 19, 13, 10, 30, 1100, True, 19, 4, 1.6, 3.2, 0.70, 0.80, 0.12, 1.07, 1.10, "pistol_shot"),
+    w("glock18", "Glock 18", "secondary", "pistol", 4, 19, 13, 10, 30, 1100, True, 19, 4, 1.6, 3.2, 0.70, 0.80, 0.12, 1.07, 1.10, "pistol_shot"),
+    w("an94", "AN-94 Abakan", "primary", "ar", 16, 30, 22, 45, 90, 600, True, 30, 4, 2.3, 4.0, 0.22, 1.05, 0.25, 0.94, 1.25, "ak_shot", extra=dict(hyper=2, hyper_rpm=1800)),
+    w("asval", "AS Val", "primary", "ar", 20, 30, 18, 25, 55, 900, True, 20, 5, 2.0, 3.4, 0.30, 0.85, 0.21, 0.97, 1.25, "ar_shot", headshot=1.6, extra=dict(suppressed=True), slots=[x for x in PRI_SLOTS if x != "muzzle"]),
+    w("bizon", "PP-19 Bizon", "primary", "smg", 18, 21, 13, 16, 38, 780, True, 64, 3, 2.8, 3.0, 0.42, 0.55, 0.18, 1.02, 1.15, "smg_shot"),
+    w("mac10", "MAC-10", "primary", "smg", 6, 23, 12, 10, 30, 1150, True, 30, 5, 1.7, 2.2, 0.55, 0.95, 0.14, 1.06, 1.12, "smg_shot"),
+    w("pkm", "PKM", "primary", "lmg", 22, 36, 27, 55, 110, 650, True, 100, 2, 5.8, 6.0, 0.38, 1.2, 0.42, 0.83, 1.3, "lmg_shot"),
+    w("mg3", "MG3", "primary", "lmg", 31, 28, 20, 40, 85, 1200, True, 50, 3, 5.2, 6.5, 0.48, 1.15, 0.40, 0.84, 1.3, "lmg_shot"),
+    w("ultimax", "Ultimax 100", "primary", "lmg", 9, 26, 19, 40, 85, 600, True, 100, 2, 5.0, 5.0, 0.30, 0.55, 0.36, 0.87, 1.3, "lmg_shot"),
+    w("fal", "FN FAL", "primary", "dmr", 13, 48, 38, 60, 120, 380, False, 20, 3, 2.5, 5.0, 0.12, 1.9, 0.28, 0.93, 1.6, "dmr_shot", headshot=1.7),
+    w("mk12", "Mk 12 SPR", "primary", "dmr", 5, 40, 30, 55, 115, 480, False, 20, 4, 2.2, 4.2, 0.08, 1.2, 0.25, 0.96, 1.6, "ar_shot", headshot=1.8),
+    w("intervention", "Intervention", "primary", "sniper", 27, 125, 105, 140, 280, 40, False, 7, 4, 3.4, 9.5, 0.0, 5.2, 0.42, 0.87, 3.5, "sniper_shot", headshot=2.2),
+    w("wa2000", "WA2000", "primary", "sniper", 17, 85, 70, 110, 220, 160, False, 6, 5, 2.9, 7.0, 0.03, 3.0, 0.36, 0.90, 3.0, "dmr_shot", headshot=1.9),
+    w("vss", "VSS Vintorez", "primary", "sniper", 23, 42, 30, 40, 90, 700, True, 10, 6, 2.2, 4.0, 0.10, 1.0, 0.28, 0.95, 3.0, "sniper_shot", headshot=1.8, extra=dict(suppressed=True), slots=[x for x in PRI_SLOTS if x != "muzzle"]),
     w("deagle", "Desert Eagle", "secondary", "pistol", 9, 58, 35, 22, 55, 220, False, 7, 5, 1.9, 3.5, 0.30, 3.2, 0.15, 1.04, 1.15, "magnum_shot", headshot=1.6),
 ]
 
@@ -276,6 +303,20 @@ ATTACHMENTS = [
     a("dragon", "Dragon's Breath", "ammo", 40, ["shotgun"], {"damage": 1.1, "range": 0.7, "max_range": 0.7, "hip_spread": 1.1}, "Fire shells: scorching up close, short reach."),
     a("headhunter", "Hydra-Shock HS", "ammo", 49, ALL, {"headshot": 1.25, "damage": 0.92}, "Rewards headshots, punishes body shots."),
     a("tungsten", "Tungsten Core", "ammo", 63, ALL, {"min_damage": 1.35, "range": 1.15, "damage": 0.96, "reserve": 0.7, "recoil": 1.08}, "Dense core: barely loses damage at range. Rare."),
+    # ---------------- gun-specific parts (only fit the gun(s) they were made for)
+    dict(a("an94_hyper3", "Hyperburst-3 Sear", "trigger", 12, ALL, {"hyper": 3, "recoil": 1.08, "ads_spread": 1.05}, "AN-94 only. Three rounds per pull at hyperburst speed instead of two. Kicks a bit harder."), guns=["an94"]),
+    dict(a("an94_casket", "60-Rd Casket Mag", "magazine", 18, ALL, {"mag_mult": 2.0, "reload": 1.3, "move": 0.96, "ads_time": 1.08}, "AN-94 only. A fat quad-column casket: double capacity, heavy."), guns=["an94"]),
+    dict(a("val_bare", "Unsuppressed Barrel", "barrel", 10, ALL, {"unsuppress": True, "damage": 1.1, "min_damage": 1.1, "range": 1.25, "max_range": 1.2, "recoil": 1.12, "ads_time": 0.94}, "AS Val and VSS. Pulls the integral can: loud, but harder hitting and longer reach."), guns=["asval", "vss"]),
+    dict(a("vss_20", "20-Rd Val Mag", "magazine", 8, ALL, {"mag_mult": 2.0, "reload": 1.1, "ads_time": 1.03}, "VSS only. Borrows the Val's 20-round mag."), guns=["vss"]),
+    dict(a("bizon_helix", "Twin-Helix 96 Mag", "magazine", 12, ALL, {"mag_mult": 1.5, "reload": 1.2, "ads_time": 1.06, "move": 0.97}, "Bizon only. A longer helical drum: 96 rounds before you reload."), guns=["bizon"]),
+    dict(a("mac10_wire", "Extended Wire Stock", "stock", 8, ALL, {"recoil": 0.75, "hip_spread": 0.92, "ads_time": 1.08, "move": 0.98}, "MAC-10 only. Pull the wire stock all the way out and actually tame it."), guns=["mac10"]),
+    dict(a("pkm_200", "200-Rd Belt Box", "magazine", 14, ALL, {"mag_mult": 2.0, "reload": 1.35, "move": 0.94, "ads_time": 1.06}, "PKM only. Double belt box: 200 rounds of suppression."), guns=["pkm"]),
+    dict(a("mg3_bolt", "Heavy Bolt 900", "charging", 10, ALL, {"rpm": 0.75, "recoil": 0.72, "hip_spread": 0.85}, "MG3 only. The heavy bolt slows it to 900 rpm and makes it far easier to hold."), guns=["mg3"]),
+    dict(a("ultimax_twin", "Twin Drum", "magazine", 12, ALL, {"mag_mult": 1.5, "reload": 1.25, "move": 0.96}, "Ultimax only. A second drum coupled on: 150 rounds."), guns=["ultimax"]),
+    dict(a("fal_para", "Para Folding Stock", "stock", 8, ALL, {"move": 1.05, "ads_time": 0.88, "swap": 0.85, "recoil": 1.1}, "FAL only. The paratrooper skeleton stock: fast and light, kicks harder."), guns=["fal"]),
+    dict(a("mk12_spr", "SPR Match Barrel", "barrel", 10, ALL, {"ads_spread": 0.5, "range": 1.25, "max_range": 1.2, "rpm": 0.9, "ads_time": 1.04}, "Mk 12 only. Stainless fluted match barrel: pinpoint and long-reaching."), guns=["mk12"]),
+    dict(a("int_408", ".408 Overbore Rounds", "ammo", 12, ALL, {"damage": 1.15, "min_damage": 1.15, "max_range": 1.3, "recoil": 1.2, "reload": 1.1}, "Intervention only. Hand-loaded hot .408: nothing gets back up."), guns=["intervention"]),
+    dict(a("wa2000_mass", "Counter-Mass Stock", "stock", 10, ALL, {"recoil": 0.72, "ads_time": 1.1, "move": 0.97}, "WA2000 only. A steel counter-mass under the stock soaks the kick."), guns=["wa2000"]),
     # ---------------- finishes (earned through weapon challenges, not bought)
     a("fin_black", "Black", "finish", 1, ALL, {"color": "#232427"}, "Default finish."),
     dict(id="fin_tan", name="Desert Tan", slot="finish", unlock=3, classes=ALL, mods={"color": "#8a7550"}, desc="Challenge: Marksman. Get 10 kills from 50 m or more.", price=0, challenge="longshot"),
@@ -307,7 +348,7 @@ for _a in ATTACHMENTS:
         rv, rh = RECOIL_SPLIT[_a["id"]]
         if abs(rv - 1.0) > 1e-6: _a["mods"]["recoil_v"] = rv
         if abs(rh - 1.0) > 1e-6: _a["mods"]["recoil_h"] = rh
-DATA = dict(version=2, categories=["ar", "smg", "lmg", "shotgun", "dmr", "sniper", "pistol"], category_names=CATS, weapons=WEAPONS, attachments=ATTACHMENTS, challenges=CHALLENGES, bot_names=BOT_NAMES)
+DATA = dict(version=3, categories=["ar", "smg", "lmg", "shotgun", "dmr", "sniper", "pistol"], category_names=CATS, weapons=WEAPONS, attachments=ATTACHMENTS, challenges=CHALLENGES, bot_names=BOT_NAMES)
 
 os.makedirs(os.path.join(PROJ, "scripts"), exist_ok=True)
 with open(os.path.join(PROJ, "scripts", "game_data.gd"), "w") as f:
