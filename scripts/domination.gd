@@ -18,6 +18,8 @@ var flags: Array = []     # {"pos", "node", "owner" (-1/0/1), "prog" (-1..1), "n
 var points: Array = [0, 0]
 var tick_t := 0.0
 var scan_t := 0.0
+var rings_fitted := false
+const RING_N := 72
 
 
 func _init(match_node) -> void:
@@ -55,16 +57,10 @@ func setup() -> void:
 func _visuals(f: Dictionary) -> void:
 	var p: Vector3 = f["pos"]
 	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = RADIUS - 0.35
-	tm.outer_radius = RADIUS
-	tm.rings = 48
-	tm.ring_segments = 6
-	ring.mesh = tm
-	ring.scale = Vector3(1, 0.25, 1)
-	ring.position = p + Vector3(0, 0.25, 0)
+	ring.mesh = _ring_mesh(p, Callable())   # rebuilt to hug the real ground on the first update
 	var rm := StandardMaterial3D.new()
 	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	ring.material_override = rm
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.add_child(ring)
@@ -143,7 +139,68 @@ func _count(f: Dictionary) -> Array:
 	return n
 
 
+## Ground height under a ring point: a ray down onto whatever is really there (street, sidewalk, kerb,
+## terrain, junction plate), falling back to the height grid.
+func _ground_y(space: PhysicsDirectSpaceState3D, x: float, z: float, top: float, ex: Array) -> float:
+	var gy := (m.city.net as RoadNet).height_at(x, z)
+	if space == null:
+		return gy
+	var q := PhysicsRayQueryParameters3D.create(Vector3(x, top, z), Vector3(x, top - 40.0, z))
+	q.exclude = ex
+	var hit := space.intersect_ray(q)
+	if not hit.is_empty():
+		var hp: Vector3 = hit["position"]
+		return maxf(hp.y, gy)
+	return gy
+
+
+## Capture ring as a band laid on the ground: a flat strip 0.18 m up plus a short glowing lip, so it
+## follows kerbs, slopes and sidewalks instead of a flat torus sinking into rising ground.
+func _ring_mesh(p: Vector3, ground: Callable) -> ArrayMesh:
+	var V := PackedVector3Array()
+	var I := PackedInt32Array()
+	for i: int in RING_N + 1:
+		var a := TAU * float(i % RING_N) / float(RING_N)
+		var d := Vector3(cos(a), 0.0, sin(a))
+		var o := p + d * RADIUS
+		var inn := p + d * (RADIUS - 0.55)
+		var yo: float = float(ground.call(o.x, o.z)) if ground.is_valid() else p.y
+		var yi: float = float(ground.call(inn.x, inn.z)) if ground.is_valid() else p.y
+		var y := maxf(yo, yi) + 0.18
+		V.append(Vector3(inn.x, y, inn.z))
+		V.append(Vector3(o.x, y, o.z))
+		V.append(Vector3(o.x, y + 0.35, o.z))
+	for i2: int in RING_N:
+		var a0 := i2 * 3
+		var b0 := a0 + 3
+		for k: int in 2:
+			I.append_array([a0 + k, b0 + k, a0 + k + 1, a0 + k + 1, b0 + k, b0 + k + 1])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = V
+	arr[Mesh.ARRAY_INDEX] = I
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
+
+
+func _fit_rings() -> void:
+	rings_fitted = true
+	var space: PhysicsDirectSpaceState3D = (m as Node3D).get_world_3d().direct_space_state
+	var ex: Array = []
+	for pl: Node in (m as Node).get_tree().get_nodes_in_group("player"):
+		if pl is CollisionObject3D:
+			ex.append((pl as CollisionObject3D).get_rid())
+	for f: Dictionary in flags:
+		var p: Vector3 = f["pos"]
+		var top := p.y + 5.0   # under any overpass deck
+		var gfn := func(x: float, z: float) -> float: return _ground_y(space, x, z, top, ex)
+		(f["ring"] as MeshInstance3D).mesh = _ring_mesh(p, gfn)
+
+
 func update(dt: float) -> void:
+	if not rings_fitted:
+		_fit_rings()
 	scan_t -= dt
 	if scan_t <= 0.0:
 		scan_t = 0.2

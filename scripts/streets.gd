@@ -149,6 +149,75 @@ func build(asphalt: StandardMaterial3D, sidewalk: StandardMaterial3D) -> void:
 	_alleys()
 
 
+## Cuts the terrain height grid down under every road surface, so no ground can show through asphalt,
+## sidewalks, junction plates, alleys, paths or the feet of overpass ramps. Runs after the surfaces are
+## laid and before the terrain mesh is built (the terrain mesh and its collision read the grid).
+func carve() -> void:
+	if net.th.is_empty():
+		return
+	# streets: their smoothed centrelines (and the junction plates) - ground well under the surface,
+	# then eased back up over a couple of metres so the verge doesn't form a cliff
+	for r: Dictionary in roads:
+		var w := float(r["hw"]) + (0.6 if bool(r["rural"]) else SW + 0.4)
+		_carve_line(r["s"] as PackedVector3Array, w, 0.4, 3.0)
+	for j: Dictionary in juncs:
+		var c: Vector3 = j["c"]
+		var rr := 0.0
+		for a: Dictionary in j["arms"]:
+			rr = maxf(rr, float(roads[int(a["r"])]["hw"]) + SW + RC)
+		if (j["arms"] as Array).size() >= 2:
+			_carve_disc(c, rr + 0.5, 0.4)
+	# alleys, footpaths and overpass ramps: a lighter cut just under their ribbons
+	for rd: Dictionary in net.roads:
+		var k := int(rd["kind"])
+		if k == RoadNet.KIND_ALLEY or k == RoadNet.KIND_PATH:
+			_carve_line(rd["p"] as PackedVector3Array, float(rd["hw"]) + 0.7, 0.12, 1.5)
+		elif k == RoadNet.KIND_BRIDGE:
+			_carve_line(rd["p"] as PackedVector3Array, float(rd["hw"]) + 1.0, 0.25, 1.5)
+
+
+## Lowers every grid vertex within w of the polyline to (road height - depth), blending to no cut over ease.
+func _carve_line(p: PackedVector3Array, w: float, depth: float, ease: float) -> void:
+	var reach := w + ease
+	for i: int in p.size() - 1:
+		var a := p[i]
+		var b := p[i + 1]
+		var i0 := maxi(0, floori((minf(a.x, b.x) - reach - net.tx0) / net.tcell))
+		var i1 := mini(net.tnx - 1, ceili((maxf(a.x, b.x) + reach - net.tx0) / net.tcell))
+		var j0 := maxi(0, floori((minf(a.z, b.z) - reach - net.tz0) / net.tcell))
+		var j1 := mini(net.tnz - 1, ceili((maxf(a.z, b.z) + reach - net.tz0) / net.tcell))
+		var ab := Vector2(b.x - a.x, b.z - a.z)
+		var l2 := maxf(ab.length_squared(), 0.0001)
+		for jj: int in range(j0, j1 + 1):
+			for ii: int in range(i0, i1 + 1):
+				var q := Vector2(net.tx0 + ii * net.tcell, net.tz0 + jj * net.tcell)
+				var t := clampf((q - Vector2(a.x, a.z)).dot(ab) / l2, 0.0, 1.0)
+				var d := q.distance_to(Vector2(a.x, a.z) + ab * t)
+				if d > reach:
+					continue
+				var y := lerpf(a.y, b.y, t) - depth
+				var lim := y if d <= w else lerpf(y, y + 4.0, (d - w) / ease)
+				var idx := jj * net.tnx + ii
+				if net.th[idx] > lim:
+					net.th[idx] = lim
+
+
+func _carve_disc(c: Vector3, r: float, depth: float) -> void:
+	var i0 := maxi(0, floori((c.x - r - 2.0 - net.tx0) / net.tcell))
+	var i1 := mini(net.tnx - 1, ceili((c.x + r + 2.0 - net.tx0) / net.tcell))
+	var j0 := maxi(0, floori((c.z - r - 2.0 - net.tz0) / net.tcell))
+	var j1 := mini(net.tnz - 1, ceili((c.z + r + 2.0 - net.tz0) / net.tcell))
+	for jj: int in range(j0, j1 + 1):
+		for ii: int in range(i0, i1 + 1):
+			var d := Vector2(net.tx0 + ii * net.tcell - c.x, net.tz0 + jj * net.tcell - c.z).length()
+			if d > r + 2.0:
+				continue
+			var lim := c.y - depth if d <= r else lerpf(c.y - depth, c.y + 3.0, (d - r) / 2.0)
+			var idx := jj * net.tnx + ii
+			if net.th[idx] > lim:
+				net.th[idx] = lim
+
+
 func _collect() -> void:
 	for ri: int in net.roads.size():
 		var rd: Dictionary = net.roads[ri]
@@ -671,6 +740,9 @@ func _lamps_and_parking() -> void:
 			side = -side
 			var lp := p + sd * side * (w + 1.6)
 			var to_road := -sd * side
+			if city.near_bridge(lp, 10.0):
+				a += rng.randf_range(26.0, 40.0)
+				continue
 			city.props.add("lamp", Transform3D(Basis(Vector3.UP, city._yaw_to(to_road)), lp + Vector3(0, Y_WALK - 0.12, 0)))
 			props.collider(Transform3D(Basis(), lp + Vector3(0, 2.0, 0)), Vector3(0.4, 4.0, 0.4))
 			var head := lp + to_road * 3.5 + Vector3(0, 7.5, 0)
@@ -841,7 +913,7 @@ func _sidewalk_life() -> void:
 			s = -s
 			var roll := rng.randf()
 			var wp := p + sd * s * (w + 2.0) + Vector3(0, Y_WALK, 0)
-			if roll < 0.45 and int(r["kind"]) == RoadNet.KIND_STREET or roll < 0.3:
+			if (roll < 0.45 and int(r["kind"]) == RoadNet.KIND_STREET or roll < 0.3) and not city.near_bridge(wp, 9.0):
 				# street tree in a grated pit
 				var tp := p + sd * s * (w + 1.7) + Vector3(0, Y_WALK, 0)
 				props.add("tree_pit", Transform3D(Basis(Vector3.UP, city._yaw_to(tg)), tp))

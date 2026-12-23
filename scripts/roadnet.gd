@@ -10,6 +10,7 @@ const KIND_PATH := 2      # footpath / alley
 const KIND_TRAIL := 3     # mountain trail
 const KIND_TUNNEL := 4
 const KIND_ALLEY := 5      # narrow back lane between buildings
+const KIND_BRIDGE := 6     # overpass: climbs over a street on a deck (heights fixed, ground not flattened)
 const HC := 12.0          # hash cell size
 
 var pts := PackedVector3Array()   # graph nodes

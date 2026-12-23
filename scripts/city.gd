@@ -43,7 +43,8 @@ var lat_n: int = LAT
 var _placed: Array = []
 var obstacles: Array = []    # cars etc. bots must walk round and can hide behind: [centre Vector2, half Vector2, yaw]
 var _obs_grid: Dictionary = {}
-var tower_info: Dictionary = {}      # roads laid so far in _layout: [resampled poly, half width, end A, end B]
+var tower_info: Dictionary = {}
+var bridges: Array = []      # overpasses: {"m", "axis", "d0", "rl", "deck_y", "s0" (street underneath), "a", "b"}      # roads laid so far in _layout: [resampled poly, half width, end A, end B]
 var lamp_lights: Array = []   # [head position, colour] for the moving dynamic street lights
 var bldgs: Array = []         # {cx, cz, w, d, h, bx, bz}
 var plaza_pts: Array = []
@@ -799,6 +800,24 @@ func cover_near(p: Vector3, threat: Vector3, reach: float) -> Variant:
 			best = dd
 			out = Vector3(spot.x, p.y, spot.y)
 	return out
+
+
+## True near the raised part of an overpass (street lamps and trees keep out from under the deck).
+func near_bridge(p: Vector3, r: float) -> bool:
+	for br: Dictionary in bridges:
+		if RoadNet._seg_dist(Vector2(p.x, p.z), br["a"], br["b"]) < r:
+			return true
+	return false
+
+
+## Distance from a 2D point to the nearest overpass road (deck, ramps and the lead-in through the blocks).
+func bridge_dist(p: Vector2) -> float:
+	var best := INF
+	for br: Dictionary in bridges:
+		var poly: PackedVector2Array = br["poly"]
+		for i: int in poly.size() - 1:
+			best = minf(best, RoadNet._seg_dist(p, poly[i], poly[i + 1]))
+	return best
 
 
 func in_bounds(p: Vector3) -> bool:
@@ -1621,6 +1640,7 @@ func build(parent: Node3D, seed_value: int) -> void:
 func _layout() -> Dictionary:
 	net = RoadNet.new()
 	_placed.clear()
+	bridges.clear()
 	var P := (size - 16.0) / float(LAT)
 	var lp: Array = []
 	for i: int in LAT + 1:
@@ -1663,6 +1683,8 @@ func _layout() -> Dictionary:
 			alive[_ekey(e2[0], e2[1])] = true
 	# road polylines
 	var edge_poly: Dictionary = {}
+	var edge_pair: Dictionary = {}
+	var edge_idx: Dictionary = {}
 	var centre := Vector2(size, size) * 0.5
 	for e3: Array in edges:
 		var a: Vector2i = e3[0]
@@ -1699,6 +1721,8 @@ func _layout() -> Dictionary:
 				break
 		_placed.append([RoadNet.resample(poly, 3.0), hwr, A, B])
 		edge_poly[_ekey(a, b)] = poly
+		edge_pair[_ekey(a, b)] = [a, b, hwr]
+		edge_idx[_ekey(a, b)] = _placed.size() - 1
 		net.add_road(poly, hwr, RoadNet.KIND_MAIN if main else RoadNet.KIND_STREET)
 	outskirts.add_roads(lp)       # winding road out through the woods
 	# cells: centres and whether all four sides survived
@@ -1740,6 +1764,76 @@ func _layout() -> Dictionary:
 		for lot2: Array in lots[key2]:
 			lot2.append(raw_h(lot2[0].x, lot2[0].y))
 			pads.append(lot2)
+	# overpasses: a road that climbs over a street on a deck, through the blocks either side
+	var cell_at: Dictionary = {}
+	for cl: Dictionary in cells:
+		cell_at[cl["ij"]] = cl
+	var ekeys: Array = edge_pair.keys()
+	for i9: int in ekeys.size():
+		var j9 := rng.randi_range(i9, ekeys.size() - 1)
+		var tmp9: Variant = ekeys[i9]
+		ekeys[i9] = ekeys[j9]
+		ekeys[j9] = tmp9
+	for ek: Variant in ekeys:
+		if bridges.size() >= 3:
+			break
+		var ep: Array = edge_pair[ek]
+		var ea: Vector2i = ep[0]
+		var eb: Vector2i = ep[1]
+		if _is_border(ea, eb):
+			continue
+		var vert := ea.x == eb.x
+		var lo := Vector2i(ea.x, mini(ea.y, eb.y)) if vert else Vector2i(mini(ea.x, eb.x), ea.y)
+		var c1: Vector2i = lo - Vector2i(1, 0) if vert else lo - Vector2i(0, 1)
+		var c2: Vector2i = lo
+		if not cell_at.has(c1) or not cell_at.has(c2) or bool(cell_at[c1]["used"]) or bool(cell_at[c2]["used"]):
+			continue
+		var k1 := _ekey(lo - Vector2i(1, 0), lo + Vector2i(-1, 1)) if vert else _ekey(lo - Vector2i(0, 1), lo + Vector2i(1, -1))
+		var k2b := _ekey(lo + Vector2i(1, 0), lo + Vector2i(1, 1)) if vert else _ekey(lo + Vector2i(0, 1), lo + Vector2i(1, 1))
+		if not edge_poly.has(k1) or not edge_poly.has(k2b):
+			continue
+		var s1: PackedVector2Array = edge_poly[k1]
+		var s0: PackedVector2Array = edge_poly[ek]
+		var s2: PackedVector2Array = edge_poly[k2b]
+		var p1 := s1[s1.size() / 2]
+		var mm := s0[s0.size() / 2]
+		var p2 := s2[s2.size() / 2]
+		var bp := RoadNet.bezier(p1, mm * 2.0 - (p1 + p2) * 0.5, p2)
+		var rs := RoadNet.resample(bp, 1.0)
+		var total := 0.0
+		var s_m := 0.0
+		var bestm := INF
+		for q9: int in rs.size():
+			if q9 > 0:
+				total += rs[q9].distance_to(rs[q9 - 1])
+			var dm := rs[q9].distance_to(mm)
+			if dm < bestm:
+				bestm = dm
+				s_m = total
+		var d0 := float(ep[2]) + Streets.SW + 4.0
+		var rl := 30.0
+		if s_m < d0 + rl + 8.0 or total - s_m < d0 + rl + 8.0:
+			continue
+		if not _road_fits(bp, 4.0, p1, p2, 2.5, 14.0, [int(edge_idx[ek])]):
+			continue
+		var deck_y := raw_h(mm.x, mm.y) + 7.5
+		var ln := total
+		var sm2 := s_m
+		var prof := func(q: Vector2, t: float) -> float:
+			var g := raw_h(q.x, q.y)
+			var dd := absf(t * ln - sm2)
+			if dd <= d0:
+				return deck_y
+			if dd < d0 + rl:
+				var u := (dd - d0) / rl
+				return maxf(lerpf(deck_y, g, u * u * (3.0 - 2.0 * u)), g)
+			return g
+		net.add_road(bp, 4.0, RoadNet.KIND_BRIDGE, false, 3.0, prof)
+		_placed.append([RoadNet.resample(bp, 3.0), 4.0, p1, p2])
+		cell_at[c1]["used"] = true
+		cell_at[c2]["used"] = true
+		var ax := (p2 - p1).normalized()
+		bridges.append({"m": mm, "axis": ax, "d0": d0, "rl": rl, "deck_y": deck_y, "s0": s0, "a": mm - ax * (d0 + rl * 0.6), "b": mm + ax * (d0 + rl * 0.6), "poly": RoadNet.resample(bp, 3.0)})
 	# winding footpaths cutting diagonally through some of the remaining blocks
 	for cell: Dictionary in cells:
 		if bool(cell["used"]) or not bool(cell["intact"]) or rng.randf() > 0.4:
@@ -1790,14 +1884,17 @@ func _layout() -> Dictionary:
 
 ## True when the road stays clear of every road already laid (edge-to-edge gap), except near the junctions it
 ## shares with them, and leaves each shared junction at a clear angle from the roads already there.
-func _road_fits(poly: PackedVector2Array, h: float, A: Vector2, B: Vector2, gap: float, end_skip: float = 0.0) -> bool:
+func _road_fits(poly: PackedVector2Array, h: float, A: Vector2, B: Vector2, gap: float, end_skip: float = 0.0, ignore: Array = []) -> bool:
 	var rp := RoadNet.resample(poly, 3.0)
 	if rp.size() < 3:
 		return true
 	var bb := Rect2(rp[0], Vector2.ZERO)
 	for q0: Vector2 in rp:
 		bb = bb.expand(q0)
-	for pr: Array in _placed:
+	for pi: int in _placed.size():
+		if ignore.has(pi):
+			continue
+		var pr: Array = _placed[pi]
 		var other: PackedVector2Array = pr[0]
 		var oh := float(pr[1])
 		var need := h + oh + gap
@@ -1903,12 +2000,16 @@ func _lot_foot(lot: Array, col: Color) -> void:
 func _ground(sidewalk: Material, asphalt: Material, grass: Material) -> void:
 	var tm := (sidewalk as StandardMaterial3D).duplicate() as StandardMaterial3D
 	tm.vertex_color_use_as_albedo = true
-	outskirts.ground(tm)          # city ground, woods floor, beach and sea bed
 	var am := (asphalt as StandardMaterial3D).duplicate() as StandardMaterial3D
 	var sw := (sidewalk as StandardMaterial3D).duplicate() as StandardMaterial3D
 	# streets: smoothed, trimmed at junctions, joined by kerbed junction plates, raised sidewalks + dressing
 	streets = Streets.new(self)
 	streets.build(am, sw)
+	Overpass.build(self, am)
+	print("OVERPASS %d built" % bridges.size())
+	# cut the ground under every road surface so no terrain pokes through, then mesh it
+	streets.carve()
+	outskirts.ground(tm)          # city ground, woods floor, beach and sea bed
 	for wm: StandardMaterial3D in [tm, am, sw]:
 		wet_mats.append([wm, wm.roughness, wm.albedo_color, 0.55 if wm == tm else 0.06])
 	var path_m := Game.flat_mat(Color(0.42, 0.38, 0.34), 0.9)
@@ -2043,6 +2144,9 @@ func _buildings(facades: Array, roof: Material) -> void:
 					ok = false
 					break
 				if net.road_excess(p.x, p.y) < net.flat_pad - (0.6 if pass_i == 0 else 1.2):
+					ok = false
+					break
+				if k == 4 and not bridges.is_empty() and bridge_dist(p) < maxf(half.x, half.y) * 1.42 + 6.5:
 					ok = false
 					break
 				for pd: Array in pads:

@@ -546,6 +546,9 @@ func _dom_session() -> void:
 	await _cam_snap(c, fpos + Vector3(-26.0, 16.0, 24.0), fpos + Vector3(0, 2.0, 0), "22_dom_flag")
 	var fc: Dictionary = d.flags[2]
 	await _cam_snap(c, (fc["pos"] as Vector3) + Vector3(20.0, 30.0, -22.0), fc["pos"], "22_dom_flag_c")
+	for fi: int in d.flags.size():
+		var fp: Vector3 = (d.flags[fi] as Dictionary)["pos"]
+		await _cam_snap(c, fp + Vector3(17.0, 3.2, 15.0), fp + Vector3(-6.0, 0.5, -4.0), "24_flag_ring_%d" % fi)
 	c.queue_free()
 	p.cam.make_current()
 	p.vm_root.visible = true
@@ -608,6 +611,32 @@ func _roads_session() -> void:
 	await _cam_snap(c, Vector3(s * 0.15, 60.0, s * 0.9), Vector3(s * 0.55, 0.0, s * 0.45), "21_city_filled")
 	await _cam_snap(c, Vector3(s * 0.6, 22.0, s * 0.62), Vector3(s * 0.45, 2.0, s * 0.45), "21_city_filled_low")
 	await _cam_snap(c, Vector3(s * 0.68, 150.0, s * 0.62 + 1.0), Vector3(s * 0.68, 0.0, s * 0.62), "18_roads_top_b")
+	# overpasses: from the side, from the street underneath, and up on the deck
+	var bn := 0
+	for br: Dictionary in city.bridges:
+		var m2: Vector2 = br["m"]
+		var ax: Vector2 = br["axis"]
+		var pv := Vector2(-ax.y, ax.x)
+		var dy: float = br["deck_y"]
+		var gy: float = (city.net as RoadNet).height_at(m2.x, m2.y)
+		var mid := Vector3(m2.x, dy, m2.y)
+		var side := Vector3(m2.x, 0, m2.y) + Vector3(pv.x, 0, pv.y) * 46.0 + Vector3(ax.x, 0, ax.y) * 18.0
+		side.y = dy + 14.0
+		await _cam_snap(c, side, mid + Vector3(0, -2.0, 0), "23_overpass_%d" % bn)
+		var under := Vector3(m2.x, gy + 1.7, m2.y) + Vector3(pv.x, 0, pv.y) * 30.0
+		await _cam_snap(c, under, Vector3(m2.x, gy + 3.5, m2.y), "23_overpass_%d_under" % bn)
+		var deck := mid - Vector3(ax.x, 0, ax.y) * (float(br["d0"]) + float(br["rl"]) * 0.7) + Vector3(0, 1.0, 0)
+		await _cam_snap(c, deck + Vector3(0, 1.0, 0), mid + Vector3(ax.x, 0, ax.y) * 20.0 + Vector3(0, 1.4, 0), "23_overpass_%d_deck" % bn)
+		# can the player actually stand on it? drop them onto the deck and see where they land
+		p.global_position = mid + Vector3(0, 3.0, 0)
+		p.velocity = Vector3.ZERO
+		for i9: int in 60:
+			await get_tree().physics_frame
+		print("BRIDGE %d deck %.1f ground %.1f player landed y %.2f" % [bn, dy, gy, p.global_position.y])
+		bn += 1
+		if bn >= 3:
+			break
+	print("BRIDGES %d" % (city.bridges as Array).size())
 	# best junctions: four-way with a crosswalk and signals, then a three-way
 	var picks: Array = []
 	for want: int in [4, 3]:
