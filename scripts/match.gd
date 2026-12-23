@@ -14,6 +14,7 @@ var mode := "war"             # "war" (one life) or "dom" (domination: 5 flags, 
 var dom: Domination = null
 var force_mode := -1
 var dom_respawn_t := -1.0
+var _autotest_killed := false
 const BOT_RESPAWN := 7.0
 const PLAYER_RESPAWN := 6.0
 var MATCH_TIME := 900.0
@@ -761,7 +762,8 @@ func _autotest_step(dt: float) -> void:
 			for f: Dictionary in dom.flags:
 				fl += "%s:%s(%d/%d) " % [f["name"], ["-", "B", "R"][int(f["owner"]) + 1], int(f["n"][0]), int(f["n"][1])]
 			print("DOM points %d-%d  %s player alive=%s respawn=%.1f" % [int(dom.points[0]), int(dom.points[1]), fl, str(player.alive), dom_respawn_t])
-	if _autotest_t > 20.0 and player.alive:
+	if _autotest_t > 20.0 and player.alive and (dom == null or not _autotest_killed):
+		_autotest_killed = true
 		player.alive = false
 		_player_killed(player, FRAG, false)
 	if _autotest_t > 25.0 and grenades.is_empty() and _autotest_t < 26.0:
@@ -1639,6 +1641,8 @@ func _respawn_player() -> void:
 	if OS.get_name() != "Android" and not Game.autotest and not Game.shots:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	hud.on_player_respawned()
+	if Game.autotest:
+		print("DOM player respawned at ", pos)
 
 
 ## Skyscraper lift for roof/window snipers: walk into the lobby, call and ride the car, walk to the perch.

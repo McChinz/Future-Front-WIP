@@ -32,7 +32,19 @@ func setup() -> void:
 	for i: int in 5:
 		var fx := s * (0.14 + 0.18 * float(i))
 		var fz: float = s * (float(zs[i]) + m.rng.randf_range(-0.07, 0.07))
-		var n := net.nearest(Vector3(fx, 0, fz))
+		# flags sit on real streets (not footpaths or alleys), so every squad can path to them
+		var n := -1
+		var bd := INF
+		for k: int in net.pts.size():
+			if net.hw[k] < 4.5:
+				continue
+			var q: Vector3 = net.pts[k]
+			var dd := Vector2(q.x - fx, q.z - fz).length_squared()
+			if dd < bd and q.x > 0.0 and q.x < s:
+				bd = dd
+				n = k
+		if n < 0:
+			n = net.nearest(Vector3(fx, 0, fz))
 		var p: Vector3 = net.pts[n]
 		var owner := 0 if i == 0 else (1 if i == 4 else -1)
 		var f := {"pos": p, "node": n, "owner": owner, "prog": float(owner == 0) - float(owner == 1), "name": NAMES[i], "n": [0, 0]}
