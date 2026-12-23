@@ -157,6 +157,7 @@ func run() -> void:
 	Game.set_att("m4", "siderail", "peq")
 	Game.set_att("m4", "grip", "ergogrip")
 	if not "--full-shots" in OS.get_cmdline_user_args():
+		await _dom_session()
 		await _roads_session()
 		if "--fights" in OS.get_cmdline_user_args():
 			await _fight_gifs()          # quick pass: only what this update changed (older shots stay in the repo)
@@ -522,6 +523,52 @@ func _fight_gif(gname: String, map_id: int, day: int, wx: int, gid: String, att_
 	print("GIF frames ", gname, " ", frames, " kills ", int(p.kills) if "kills" in p else -1)
 	m.quit_match()
 	await _wait(2.5)
+
+
+## Domination: flags from above and from the ground, the HUD strip while capturing, and the tower stairs.
+func _dom_session() -> void:
+	main_ref.force_map = 0
+	main_ref.force_day = 1
+	main_ref.force_weather = 1
+	main_ref.force_mode = 1
+	main_ref.start_match()
+	await _wait(3.0)
+	var m = main_ref.match_node
+	var p: PlayerController = m.player
+	Engine.time_scale = 4.0
+	await _wait(14.0)
+	Engine.time_scale = 1.0
+	var d: Domination = m.dom
+	var c := _free_cam(m)
+	c.fov = 62.0
+	var fb: Dictionary = d.flags[1]
+	var fpos: Vector3 = fb["pos"]
+	await _cam_snap(c, fpos + Vector3(-26.0, 16.0, 24.0), fpos + Vector3(0, 2.0, 0), "22_dom_flag")
+	var fc: Dictionary = d.flags[2]
+	await _cam_snap(c, (fc["pos"] as Vector3) + Vector3(20.0, 30.0, -22.0), fc["pos"], "22_dom_flag_c")
+	c.queue_free()
+	p.cam.make_current()
+	p.vm_root.visible = true
+	p.global_position = fpos + Vector3(4.0, 0.6, 3.0)
+	p.velocity = Vector3.ZERO
+	p.yaw = atan2(4.0, 3.0)
+	for i: int in 90:
+		await get_tree().physics_frame
+	await _snap("22_dom_capturing")
+	if m.city.tower_info.size() > 0:
+		var tw: Vector3 = m.city.landmark_pts["tower"]
+		var route: Array = m.city.tower_info["stairs"]
+		var w0: Array = route[1]
+		p.global_position = (w0[1] as Vector3) + Vector3(0, 0.4, -0.2)
+		p.yaw = PI
+		p.pitch = 0.25
+		for i2: int in 60:
+			await get_tree().physics_frame
+		await _snap("22_tower_stairs")
+		print("SHOT stairs: player y %.1f (lobby %.1f)" % [p.global_position.y, tw.y])
+	p.pitch = 0.0
+	m.quit_match()
+	await _wait(2.0)
 
 
 ## City street pass: overhead and street-level looks at junctions, kerbs, crosswalks, signals, wrecks and litter.

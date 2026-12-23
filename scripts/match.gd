@@ -162,6 +162,11 @@ func _ready() -> void:
 	if mode == "dom":
 		dom = Domination.new(self)
 		dom.setup()
+		# everyone's first orders: the flags
+		for sq: Dictionary in squads:
+			sq["goal"] = _squad_goal(sq)
+		for b: Bot in all_bots:
+			b.goal = _pick_goal(b)
 	_build_multimeshes()
 	spec_cam = Camera3D.new()
 	spec_cam.far = 700.0
