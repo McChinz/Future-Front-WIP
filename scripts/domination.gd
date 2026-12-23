@@ -145,13 +145,19 @@ func _ground_y(space: PhysicsDirectSpaceState3D, x: float, z: float, top: float,
 	var gy := (m.city.net as RoadNet).height_at(x, z)
 	if space == null:
 		return gy
-	var q := PhysicsRayQueryParameters3D.create(Vector3(x, top, z), Vector3(x, top - 40.0, z))
-	q.exclude = ex
-	var hit := space.intersect_ray(q)
-	if not hit.is_empty():
+	# skip anything standing on the ground (cars, poles, bins, crates): only the ground surfaces count
+	var skip: Array = ex.duplicate()
+	for tries: int in 6:
+		var q := PhysicsRayQueryParameters3D.create(Vector3(x, top, z), Vector3(x, top - 40.0, z))
+		q.exclude = skip
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			return gy
 		var hp: Vector3 = hit["position"]
-		return maxf(hp.y, gy)
-	return gy
+		if hp.y < gy + 0.9:
+			return maxf(hp.y, gy)
+		skip.append(hit["rid"])
+	return gy + 0.5
 
 
 ## Capture ring as a band laid on the ground: a flat strip 0.18 m up plus a short glowing lip, so it
