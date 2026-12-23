@@ -223,11 +223,11 @@ func flag_for(team: int, from: Vector3, defend: bool) -> Dictionary:
 		var under_attack := o == team and int(f["n"][1 - team]) > 0
 		var want := (o != team) if not defend else (o == team)
 		if under_attack:
-			d *= 0.4
+			d = d * 0.4 - 40.0
 		elif not want:
-			d *= 3.0 if not defend else 1.6
+			d += 260.0 if not defend else 120.0      # added, not multiplied: standing on it is no reason to stay
 		# a flag the team is already swarming is worth less to one more squad
-		d *= 1.0 + float(int(f["n"][team])) * 0.05
+		d += float(int(f["n"][team])) * 6.0
 		if d < bd:
 			bd = d
 			best = f
