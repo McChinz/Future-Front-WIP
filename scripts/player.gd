@@ -995,9 +995,12 @@ func _viewmodel(dt: float, st: Dictionary) -> void:
 	if reload_t > 0.0:
 		var u := clampf(1.0 - reload_t / float(st["reload"]), 0.0, 1.0)
 		var rf := sin(u * PI)
-		p.y -= rf * 0.08
-		rot.x -= rf * 0.25
-		rot.z += rf * 0.5           # roll the gun over to show the mag well
+		# bring the gun in toward the middle and roll it over so you can see the mag well
+		p.x -= rf * 0.09
+		p.y += rf * 0.05
+		p.z += rf * 0.04
+		rot.x += rf * 0.18
+		rot.z += rf * 0.95
 	_reload_mag(u_reload(st))
 	if switch_t > 0.0:
 		p.y -= switch_t * 0.5
