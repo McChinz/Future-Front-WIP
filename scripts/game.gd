@@ -581,7 +581,7 @@ func gun_price(id: String) -> int:
 			f = 1.2
 		"pistol":
 			f = 0.6
-	return int(round((1500.0 + ul * 350.0) * f / 100.0)) * 100
+	return int(round((1500.0 + ul * 220.0) * f / 100.0)) * 100      # rank 80 guns stay around 19k
 
 
 func is_gun_owned(id: String) -> bool:
