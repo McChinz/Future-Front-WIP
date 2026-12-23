@@ -766,12 +766,16 @@ func show_weapon_select(slot: String) -> void:
 			var locked := not Game.is_weapon_unlocked(gid)
 			var txt := "      %s" % Game.weapons[gid]["name"]
 			if locked:
-				txt += "      LOCKED  Rank %d" % int(Game.weapons[gid]["unlock"])
+				txt += "      LOCKED  Rank %d  -  %s" % [int(Game.weapons[gid]["unlock"]), _cr(Game.gun_price(gid))]
+			elif not Game.is_gun_owned(gid):
+				txt += "      BUY  " + _cr(Game.gun_price(gid))
 			else:
 				txt += "      Lv %d" % Game.gun_level(gid) + ("      EQUIPPED" if gid == cur_gid else "")
 			var wb := _btn(list, txt, func() -> void: _choose_weapon(gid), 540.0, 46.0)
 			if locked:
 				wb.modulate = Color(0.55, 0.55, 0.58)
+			elif not Game.is_gun_owned(gid):
+				wb.add_theme_color_override("font_color", GOOD if Game.credits() >= Game.gun_price(gid) else BAD)
 			wb.focus_entered.connect(_on_select_focus.bind(gid))
 			if focus_btn == null or gid == cur_gid:
 				focus_btn = wb
@@ -790,12 +794,28 @@ func _on_select_focus(gid: String) -> void:
 	Game.sfx("ui_move", -10.0)
 	_show_gun(select_prev, gid, false)
 	_weapon_info(select_info, gid, "")
+	if not Game.is_gun_owned(gid):
+		var pr := "PRICE  %s   (you have %s)" % [_cr(Game.gun_price(gid)), _cr(Game.credits())]
+		if not Game.is_weapon_unlocked(gid):
+			pr = "Reach rank %d, then buy for %s" % [int(Game.weapons[gid]["unlock"]), _cr(Game.gun_price(gid))]
+		_lbl(select_info, pr, 26, GOOD if Game.credits() >= Game.gun_price(gid) else BAD)
 
 
 func _choose_weapon(gid: String) -> void:
 	if not Game.is_weapon_unlocked(gid):
 		Game.sfx("empty")
 		return
+	if not Game.is_gun_owned(gid):
+		if not Game.buy_gun(gid):
+			Game.sfx("empty")
+			if select_info != null and is_instance_valid(select_info):
+				_weapon_info(select_info, gid, "")
+				var warn := Label.new()
+				warn.text = "Not enough credits: %s needed, you have %s." % [_cr(Game.gun_price(gid)), _cr(Game.credits())]
+				warn.add_theme_color_override("font_color", BAD)
+				select_info.add_child(warn)
+			return
+		Game.sfx("levelup", -8.0, 1.4)
 	Game.set_loadout_gun(select_slot, gid)
 	Game.sfx("ui_select")
 	var slot := select_slot

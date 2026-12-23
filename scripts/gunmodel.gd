@@ -264,6 +264,7 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 	var integral: Array = INTEGRAL.get(bar_id, [])
 	var muz := str(atts.get("muzzle", "nomuzzle")) if integral.is_empty() else "nomuzzle"
 	var slide: Node3D = null
+	var mag_node: Node3D = model.find_child(mag_key, false, false) as Node3D
 	var bolt_n: Node3D = null
 	var pump_n: Node3D = null
 	for c in model.get_children():
@@ -489,6 +490,7 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 			l3.layers = 2
 	return {"node": root, "sight_h": sight_h * BULK.y, "muzzle": muzzle, "slide": slide, "ads_z": -cheek, "optic": optic_model,
 		"eyepiece": eyepiece, "sight_a": sight_a * BULK, "sight_b": sight_b * BULK, "eye_z": cheek, "counter": counter, "reticle": reticle_node,
+		"mag": mag_node, "mag_rest": mag_node.position if mag_node != null else Vector3.ZERO,
 		"mag_rounds": mag_rounds, "bolt": bolt_n, "bolt_rest": bolt_n.position if bolt_n != null else Vector3.ZERO,
 		"pump": pump_n, "pump_rest": pump_n.position if pump_n != null else Vector3.ZERO, "eject": eject,
 		"eject_dir": _vec(gm.get("eject_dir", [1.0, 0.55, 0.3])), "shell": str(gm.get("shell", "rifle")),
@@ -846,6 +848,7 @@ void fragment() {
 	// EMP glitch: torn rows, jitter and drop-outs
 	float row = floor(uv.y * 14.0);
 	uv.x += (h1(row + t) - 0.5) * 0.25 * glitch * step(0.6, h1(row * 3.1 + t));
+	uv.x += (h1(row + t * 0.5) - 0.5) * 0.03 * step(0.93, h1(row * 7.3 + floor(TIME * 9.0)));
 	float drop = step(1.0 - glitch * 0.7, h1(t + 7.0));
 	float a = 0.0;
 	vec3 c = col.rgb;
@@ -870,7 +873,12 @@ void fragment() {
 	}
 	// edge glow underline
 	a += smoothstep(0.03, 0.0, abs(uv.y - 0.94)) * 0.35;
-	// tinted dark glass behind everything so the readout holds up against neon and bloom
+	// digital fuzz: static grain, rolling interference band, the odd torn row
+	float grain = h1(floor(uv.x * 90.0) + floor(uv.y * 48.0) * 97.0 + t * 13.0);
+	a += (grain - 0.5) * 0.16;
+	float band = smoothstep(0.08, 0.0, abs(fract(uv.y - TIME * 0.35) - 0.5));
+	a += band * 0.12;
+		// tinted dark glass behind everything so the readout holds up against neon and bloom
 	float f = clamp(a, 0.0, 1.0);
 	ALBEDO = mix(vec3(0.0, 0.035, 0.05), c * 1.05, smoothstep(0.05, 0.5, f));
 	ALPHA = max(f, 0.42) * alpha * (1.0 - drop) * (0.88 + 0.12 * sin(TIME * 37.0));
@@ -954,43 +962,6 @@ static func _ammo_holo(gm: Dictionary, eye: Vector3, pistol: bool, rear: Vector3
 	res.font_size = 22
 	res.position = Vector3(w * 0.42, h * 0.31, 0.0005)
 	root.add_child(res)
-	# projector beam from the emitter on the receiver to the panel edges
-	var local_emit := root.transform.affine_inverse() * emit
-	var corners := [Vector3(-w * 0.5, -h * 0.5, 0), Vector3(w * 0.5, -h * 0.5, 0), Vector3(w * 0.5, h * 0.5, 0), Vector3(-w * 0.5, h * 0.5, 0)]
-	var verts := PackedVector3Array()
-	var cols := PackedColorArray()
-	for k: int in 4:
-		verts.append_array(PackedVector3Array([local_emit, corners[k], corners[(k + 1) % 4]]))
-		cols.append_array(PackedColorArray([Color(0.4, 1, 1, 0.5), Color(0.4, 1, 1, 0.0), Color(0.4, 1, 1, 0.0)]))
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = verts
-	arr[Mesh.ARRAY_COLOR] = cols
-	var am := ArrayMesh.new()
-	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var bm := StandardMaterial3D.new()
-	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	bm.vertex_color_use_as_albedo = true
-	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	bm.no_depth_test = true
-	bm.render_priority = 19
-	var beam := MeshInstance3D.new()
-	beam.name = "beam"
-	beam.mesh = am
-	beam.material_override = bm
-	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(beam)
-	# emitter lens on the receiver
-	var lens := MeshInstance3D.new()
-	var lm := SphereMesh.new()
-	lm.radius = 0.0028
-	lm.height = 0.0056
-	lens.mesh = lm
-	lens.material_override = neon_material()
-	lens.position = local_emit
-	root.add_child(lens)
 	return root
 
 
@@ -1002,7 +973,6 @@ static func update_holo(holo: Node3D, n: int, mag: int, reloading: bool, glitch:
 	var num: Label3D = holo.get_node("num")
 	var cap: Label3D = holo.get_node("cap")
 	var panel: MeshInstance3D = holo.get_node("panel")
-	var beam: MeshInstance3D = holo.get_node("beam")
 	var frac := clampf(float(n) / float(maxi(mag, 1)), 0.0, 1.0)
 	var low := n <= mag / 4
 	var col := Color(1.0, 0.3, 0.4) if low else Color(0.45, 1.0, 1.0)
@@ -1031,8 +1001,17 @@ static func update_holo(holo: Node3D, n: int, mag: int, reloading: bool, glitch:
 	pm.set_shader_parameter("col", col)
 	pm.set_shader_parameter("glitch", glitch)
 	pm.set_shader_parameter("alpha", fade)
-	beam.visible = glitch < 0.5 or randf() < 0.3
-
+	# digital fuzz: the readout is never perfectly steady
+	var fz := 0.0006 * hw2 / 0.058
+	num.position.y = num.get_meta("y0", num.position.y)
+	if not num.has_meta("y0"):
+		num.set_meta("y0", num.position.y)
+	if randf() < 0.18:
+		num.position.x += (randf() - 0.5) * fz * 6.0
+		num.position.y += (randf() - 0.5) * fz * 2.0
+	if randf() < 0.05:
+		num.modulate.a *= 0.35
+		cap.modulate.a *= 0.35
 
 ## Combined local AABB of a node's meshes, in the space of `space`.
 static func _node_aabb(n: Node3D, space: Node3D) -> AABB:

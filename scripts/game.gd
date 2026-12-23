@@ -556,7 +556,58 @@ func credits() -> int:
 
 
 func att_price(aid: String) -> int:
-	return int(attachments[aid].get("price", 0)) if attachments.has(aid) else 0
+	if not attachments.has(aid):
+		return 0
+	var base := int(attachments[aid].get("price", 0))
+	if base <= 0 or str(attachments[aid].get("slot", "")) == "finish":
+		return base
+	return int(round(float(base) * 2.5 / 50.0)) * 50       # attachments cost 2.5x what they used to
+
+
+## Guns cost credits once you reach the rank that unlocks them (the starting guns are free).
+func gun_price(id: String) -> int:
+	if not weapons.has(id):
+		return 0
+	var ul := int(weapons[id]["unlock"])
+	if ul <= 1:
+		return 0
+	var f := 1.0
+	match str(weapons[id]["cls"]):
+		"sniper", "lmg":
+			f = 1.2
+		"pistol":
+			f = 0.6
+	return int(round((1500.0 + ul * 350.0) * f / 100.0)) * 100
+
+
+func is_gun_owned(id: String) -> bool:
+	if gun_price(id) <= 0:
+		return true
+	if (save.get("guns_owned", {}) as Dictionary).has(id):
+		return true
+	# guns already used before guns had prices stay owned
+	return int((save.get("gun_xp", {}) as Dictionary).get(id, 0)) > 0
+
+
+func is_weapon_usable(id: String) -> bool:
+	return is_weapon_unlocked(id) and is_gun_owned(id)
+
+
+## Buys a rank-unlocked gun. Returns true on success (or if already owned).
+func buy_gun(id: String) -> bool:
+	if is_gun_owned(id):
+		return true
+	if not is_weapon_unlocked(id):
+		return false
+	var price := gun_price(id)
+	if credits() < price:
+		return false
+	save["credits"] = credits() - price
+	if not save.has("guns_owned") or not (save["guns_owned"] is Dictionary):
+		save["guns_owned"] = {}
+	(save["guns_owned"] as Dictionary)[id] = true
+	save_game()
+	return true
 
 
 func is_owned(gun_id: String, aid: String) -> bool:
@@ -732,7 +783,7 @@ func loadout_gun(slot: String) -> String:
 	if lo.has(slot) and str(lo[slot]) == "":
 		return ""
 	var id := str(lo.get(slot, ""))
-	if weapons.has(id) and is_weapon_unlocked(id) and str(weapons[id]["slot"]) == slot:
+	if weapons.has(id) and is_weapon_usable(id) and str(weapons[id]["slot"]) == slot:
 		return id
 	return str(weapons_for_slot(slot)[0])
 

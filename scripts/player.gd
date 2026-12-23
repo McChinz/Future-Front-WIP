@@ -22,6 +22,9 @@ var downed_t := 0.0           # > 0 while bleeding out waiting for a medic
 var revive_t := 0.0           # progress of reviving a teammate (support)
 var revive_who = null
 var crouching: bool = false
+var slide_t: float = 0.0       # sliding after sprint + crouch
+var carry_t: float = 0.0       # air momentum is kept (wall jump, slide jump)
+const SLIDE_TIME := 0.85
 var moving: bool = false
 var sprinting: bool = false
 var ads: bool = false
@@ -558,8 +561,25 @@ func _move(dt: float, st: Dictionary) -> void:
 	if iv.y > -0.3 or ads:
 		sprinting = false
 	if Input.is_action_just_pressed("crouch") and on_floor:
-		crouching = not crouching
+		var hs := Vector2(velocity.x, velocity.z).length()
+		if sprinting and hs > 5.0 and slide_t <= 0.0:
+			# sprint + crouch: drop into a slide that carries (and briefly boosts) your speed
+			slide_t = SLIDE_TIME
+			var sd := Vector3(velocity.x, 0.0, velocity.z).normalized()
+			var ss := minf(hs * 1.35, 12.5)
+			velocity.x = sd.x * ss
+			velocity.z = sd.z * ss
+			crouching = true
+			Game.sfx("footstep", -3.0, 0.6)
+			if match_ref.hud != null:
+				match_ref.hud.shake = maxf(match_ref.hud.shake, 0.1)
+		else:
+			crouching = not crouching
 		sprinting = false
+	if slide_t > 0.0:
+		slide_t -= dt
+		if not on_floor and slide_t > 0.15:
+			slide_t = 0.15
 	wall_cd -= dt
 	thrusting = false
 	if on_floor:
@@ -597,6 +617,18 @@ func _move(dt: float, st: Dictionary) -> void:
 		if not wallrunning:
 			var want := dir * spd
 			var accel := 14.0 if on_floor else 3.5
+			if carry_t > 0.0:
+				carry_t -= dt
+				if on_floor:
+					carry_t = 0.0
+				else:
+					accel = 0.6          # wall-jump momentum: barely bleeds off in the air
+			if slide_t > 0.0 and on_floor:
+				# sliding: steer a little, friction eats the speed, slopes don't matter
+				want = Vector3(velocity.x, 0.0, velocity.z) * (1.0 - 1.15 * dt) + dir * 0.6
+				accel = 30.0
+				if slide_t <= 0.05 or want.length() < 3.0:
+					slide_t = 0.0
 			hv = hv.lerp(want, clampf(accel * dt, 0.0, 1.0))
 			velocity.x = hv.x
 			velocity.z = hv.z
@@ -606,6 +638,9 @@ func _move(dt: float, st: Dictionary) -> void:
 				if on_floor:
 					velocity.y = 6.8
 					crouching = false
+					if slide_t > 0.0:
+						slide_t = 0.0
+						carry_t = 0.6     # slide-jump keeps the slide speed
 				elif fuel >= 20.0 and not burnout and bool(armor_d.get("jet", true)):
 					# jetpack boost on the second jump
 					velocity.y = minf(maxf(velocity.y, 0.0) + JET_BOOST, 8.4)
@@ -640,7 +675,7 @@ func _move(dt: float, st: Dictionary) -> void:
 		var side := signf(wall_n.dot(transform.basis.x))
 		target_roll = -side * 0.16       # lean away from the wall, head tipped toward open air
 	roll = lerpf(roll, target_roll, clampf(dt * 8.0, 0.0, 1.0))
-	var h := 1.0 if crouching else 1.62
+	var h := (0.8 if slide_t > 0.0 else 1.0) if crouching else 1.62
 	cam_h = lerpf(cam_h, h, clampf(dt * 12.0, 0.0, 1.0))
 	head.position.y = cam_h
 	if moving and (is_on_floor() or wallrunning):
@@ -682,8 +717,11 @@ func _wallrun(dt: float, iv: Vector2) -> void:
 	var sink := float(armor_d.get("wall_sink", 1.2))
 	velocity.y = move_toward(velocity.y, -sink - wallrun_t * sink * 0.6, (12.0 if sink < 1.0 else 5.0) * dt)
 	if Input.is_action_just_pressed("jump"):
-		var kick := n * 6.5 + along * 3.5
-		velocity = Vector3(kick.x, 7.2, kick.z)
+		# kick off: keep the run speed and add to it, pushing out from the wall
+		var run := minf(sp * 1.3 + 1.5, 14.0)
+		var kick := along * run + n * 6.0
+		velocity = Vector3(kick.x, 7.4, kick.z)
+		carry_t = 1.1
 		_end_wallrun()
 		wall_cd = 0.3
 		Game.sfx("footstep", -4.0, 0.8)
@@ -955,10 +993,12 @@ func _viewmodel(dt: float, st: Dictionary) -> void:
 		p += Vector3(-0.05, -0.06, 0.04)
 		rot = Vector3(-0.35, 0.6, 0.15)
 	if reload_t > 0.0:
-		var rf := sin(clampf(1.0 - reload_t / float(st["reload"]), 0.0, 1.0) * PI)
-		p.y -= rf * 0.12
-		rot.x -= rf * 0.6
-		rot.z += rf * 0.4
+		var u := clampf(1.0 - reload_t / float(st["reload"]), 0.0, 1.0)
+		var rf := sin(u * PI)
+		p.y -= rf * 0.08
+		rot.x -= rf * 0.25
+		rot.z += rf * 0.5           # roll the gun over to show the mag well
+	_reload_mag(u_reload(st))
 	if switch_t > 0.0:
 		p.y -= switch_t * 0.5
 	if revive_t > 0.0:
@@ -1031,6 +1071,47 @@ func sight_error() -> Vector2:
 	return Vector2(maxf(absf(pa.x), absf(pb.x)), maxf(absf(pa.y), absf(pb.y)))
 
 
+func u_reload(st: Dictionary) -> float:
+	# tube-fed shotguns and revolvers load differently: their mags stay put
+	if str(st["cls"]) == "shotgun" and str(st.get("id", "")) != "aa12":
+		return -1.0
+	if cur < gun_meta.size() and str((gun_meta[cur] as Dictionary).get("action", "auto")) == "revolver":
+		return -1.0
+	return clampf(1.0 - reload_t / float(st["reload"]), 0.0, 1.0) if reload_t > 0.0 else -1.0
+
+
+## Magazine swap: the old mag drops out of the well, a beat for the hand to fetch a fresh one,
+## then the new one rises in and seats with a little bump.
+func _reload_mag(u: float) -> void:
+	if cur >= gun_meta.size():
+		return
+	var meta: Dictionary = gun_meta[cur]
+	var mag = meta.get("mag", null)
+	if mag == null or not is_instance_valid(mag):
+		return
+	var mn := mag as Node3D
+	var rest: Vector3 = meta.get("mag_rest", Vector3.ZERO)
+	var off := Vector3.ZERO
+	var show := true
+	if u >= 0.0:
+		var out_dir := Vector3(0.0, -1.0, 0.12)
+		if u < 0.12:
+			off = Vector3.ZERO
+		elif u < 0.34:
+			var k := (u - 0.12) / 0.22
+			off = out_dir * 0.32 * k * k
+		elif u < 0.56:
+			show = false
+		elif u < 0.82:
+			var k2 := (u - 0.56) / 0.26
+			var e := 1.0 - (1.0 - k2) * (1.0 - k2)
+			off = out_dir * 0.26 * (1.0 - e)
+		elif u < 0.88:
+			off = Vector3(0, 0.006 * sin((u - 0.82) / 0.06 * PI), 0)      # seat bump
+	mn.position = rest + off
+	mn.visible = show
+
+
 func _update_counter() -> void:
 	var mag0 := int(weapons_st[cur]["mag"])
 	GunModel.update_mag_rounds(gun_meta[cur].get("mag_rounds", {}), float(ammo[cur]) / float(maxi(mag0, 1)))
@@ -1073,6 +1154,10 @@ func select_weapon(i: int) -> void:
 		cur = i
 		for k: int in guns.size():
 			(guns[k] as Node3D).visible = k == cur
+			var mg = (gun_meta[k] as Dictionary).get("mag", null) if k < gun_meta.size() else null
+			if mg != null and is_instance_valid(mg):
+				(mg as Node3D).position = (gun_meta[k] as Dictionary).get("mag_rest", Vector3.ZERO)
+				(mg as Node3D).visible = true
 
 
 func _make_scope_lens(gun: Node3D, meta: Dictionary):

@@ -558,6 +558,21 @@ func _holo_session() -> void:
 		if gid == "m4" and (st[1] as Array).is_empty() or gid == "m1911":
 			await _wait(0.3)
 			await _snap(str(st[2]) + "_hip")
+	# reload: old mag dropping out, then the new one going in
+	for gid2: String in ["m4", "m1911"]:
+		p.rebuild_weapon(0, gid2, [])
+		p.select_weapon(0)
+		await _settle(p, false)
+		var rl: float = float(p.weapons_st[0]["reload"])
+		p.ammo[0] = 3
+		p.reload_t = rl * 0.74
+		await _wait(0.12)
+		await _snap("26_reload_out_" + gid2)
+		p.reload_t = rl * 0.33
+		await _wait(0.12)
+		await _snap("26_reload_in_" + gid2)
+		p.reload_t = 0.0
+		await _wait(0.3)
 	main_ref.force_day = 1
 
 
