@@ -157,8 +157,7 @@ func run() -> void:
 	Game.set_att("m4", "siderail", "peq")
 	Game.set_att("m4", "grip", "ergogrip")
 	if not "--full-shots" in OS.get_cmdline_user_args():
-		await _dom_session()
-		await _roads_session()
+		await _holo_session()
 		if "--fights" in OS.get_cmdline_user_args():
 			await _fight_gifs()          # quick pass: only what this update changed (older shots stay in the repo)
 		print("SHOTS DONE")
@@ -526,6 +525,42 @@ func _fight_gif(gname: String, map_id: int, day: int, wx: int, gid: String, att_
 
 
 ## Domination: flags from above and from the ground, the HUD strip while capturing, and the tower stairs.
+## Ammo holograms in ADS and at the hip, at night in the city (bloom, glare and readability check).
+func _holo_session() -> void:
+	main_ref.force_map = 0
+	main_ref.force_day = 0
+	main_ref.force_weather = 1
+	main_ref.start_match()
+	await _wait(4.0)
+	var m = main_ref.match_node
+	var p: PlayerController = m.player
+	p.global_position = Vector3(-14.0, 0.2, float(m.city.size) * 0.5 + 3.0)
+	p.velocity = Vector3.ZERO
+	p.yaw = -PI * 0.5
+	p.pitch = 0.04
+	await _settle(p, false)
+	var sets: Array = [["m4", [], "25_holo_m4_irons"], ["m4", ["holo"], "25_holo_m4_holo"], ["m4", ["acog"], "25_holo_m4_acog"],
+		["ak74", [], "25_holo_ak74"], ["mp7", [], "25_holo_mp7"], ["m1911", [], "25_holo_m1911"], ["usp", [], "25_holo_usp"],
+		["glock18", ["reddot"], "25_holo_glock_rmr"], ["deagle", [], "25_holo_deagle"]]
+	for st: Array in sets:
+		var gid: String = st[0]
+		if not GunModel.has_model(gid):
+			continue
+		p.rebuild_weapon(0, gid, st[1] as Array)
+		p.select_weapon(0)
+		p.ammo[0] = 7
+		p.force_ads = true
+		await _settle(p, true)
+		await _wait(0.3)
+		await _snap(str(st[2]))
+		p.force_ads = false
+		await _settle(p, false)
+		if gid == "m4" and (st[1] as Array).is_empty() or gid == "m1911":
+			await _wait(0.3)
+			await _snap(str(st[2]) + "_hip")
+	main_ref.force_day = 1
+
+
 func _dom_session() -> void:
 	main_ref.force_map = 0
 	main_ref.force_day = 1

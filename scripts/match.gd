@@ -238,9 +238,9 @@ func _environment() -> void:
 			env.fog_light_color = Color(0.12, 0.16, 0.26)
 		env.ambient_light_color = Color(0.34, 0.32, 0.48) if not mountain else Color(0.32, 0.38, 0.52)
 		env.ambient_light_energy = 0.75 if not mountain else 0.95
-		env.tonemap_exposure = 1.15
-		env.glow_intensity = 0.9
-		env.glow_hdr_threshold = 0.85
+		env.tonemap_exposure = 1.15 if mountain else 1.05
+		env.glow_intensity = 0.9 if mountain else 0.5
+		env.glow_hdr_threshold = 0.85 if mountain else 1.1
 		env.fog_density = 0.0045 if not mountain else 0.006
 	psm.ground_horizon_color = psm.sky_horizon_color
 	psm.ground_bottom_color = Color(0.02, 0.02, 0.03) if not is_day else Color(0.3, 0.3, 0.32)
@@ -254,7 +254,7 @@ func _environment() -> void:
 	env.fog_sky_affect = 0.25
 	env.glow_enabled = true
 	env.glow_strength = 1.1
-	env.glow_bloom = 0.04
+	env.glow_bloom = 0.04 if (is_day or mountain) else 0.0
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.1 if not is_day else 1.05
@@ -1446,7 +1446,7 @@ func _bot_update(b: Bot, dt: float) -> void:
 	if b.role == Bot.RUSHER and not b.in_spawn and b.pinned_t <= 0.0 and b.armor != "heavy":
 		if b.hop_t >= 0.0:
 			b.hop_t += dt
-			b.pos.y = b.base_y + sin(clampf(b.hop_t, 0.0, 1.0) * PI) * 3.6
+			b.pos.y = b.base_y + sin(clampf(b.hop_t, 0.0, 1.0) * PI) * 2.6
 			if b.hop_t >= 1.0:
 				b.hop_t = -1.0
 				b.pos.y = b.base_y

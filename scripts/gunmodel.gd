@@ -468,8 +468,19 @@ static func build(gid: String, atts: Dictionary, finish: Color, sleeve: Color, w
 			mi2.layers = 2      # viewmodel layer (hidden from the scope camera)
 	var counter: Node3D = null
 	if gm.has("display") and with_arms:
-		counter = _ammo_holo(gm, Vector3(0, sight_h, cheek) * BULK, pistol)
-		root.add_child(counter)
+		counter = _ammo_holo(gm, Vector3(0, sight_h, cheek) * BULK, pistol, sight_a * BULK)
+		if pistol and slide != null:
+			# rides the slide so it moves with it
+			var to_root := Transform3D.IDENTITY
+			var nd: Node = slide
+			while nd != null and nd != root:
+				to_root = (nd as Node3D).transform * to_root
+				nd = nd.get_parent()
+			counter.transform = to_root.affine_inverse() * counter.transform
+		if pistol and slide != null:
+			(slide as Node3D).add_child(counter)
+		else:
+			root.add_child(counter)
 		var hm: Array = []
 		_walk_meshes(counter, hm)
 		for h: GeometryInstance3D in hm:
@@ -822,7 +833,7 @@ static func update_mag_rounds(d: Dictionary, frac: float) -> void:
 
 const HOLO_SHADER := """
 shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+render_mode unshaded, blend_mix, depth_draw_never, depth_test_disabled, cull_disabled, shadows_disabled, fog_disabled;
 uniform float frac = 1.0;
 uniform float segs = 30.0;
 uniform vec4 col : source_color = vec4(0.3, 1.0, 1.0, 1.0);
@@ -859,8 +870,10 @@ void fragment() {
 	}
 	// edge glow underline
 	a += smoothstep(0.03, 0.0, abs(uv.y - 0.94)) * 0.35;
-	ALBEDO = c * 1.8;
-	ALPHA = clamp(a, 0.0, 1.0) * alpha * (1.0 - drop) * (0.85 + 0.15 * sin(TIME * 37.0));
+	// tinted dark glass behind everything so the readout holds up against neon and bloom
+	float f = clamp(a, 0.0, 1.0);
+	ALBEDO = mix(vec3(0.0, 0.035, 0.05), c * 1.05, smoothstep(0.05, 0.5, f));
+	ALPHA = max(f, 0.42) * alpha * (1.0 - drop) * (0.88 + 0.12 * sin(TIME * 37.0));
 }
 """
 static var _holo_shader: Shader = null
@@ -868,19 +881,32 @@ static var _holo_shader: Shader = null
 
 ## Floating holographic ammo readout that projects out from the side of the receiver:
 ## a big round count, the magazine size, and a segmented bar that drains with each shot.
-static func _ammo_holo(gm: Dictionary, eye: Vector3, pistol: bool) -> Node3D:
+static func _ammo_holo(gm: Dictionary, eye: Vector3, pistol: bool, rear: Vector3 = Vector3.INF) -> Node3D:
 	if _holo_shader == null:
 		_holo_shader = Shader.new()
 		_holo_shader.code = HOLO_SHADER
 	var emit := _vec(gm["display"]) * BULK
 	var root := Node3D.new()
 	root.name = "ammo_holo"
-	var p := emit + (Vector3(-0.046, 0.026, 0.01) if not pistol else Vector3(-0.042, 0.03, 0.02))
+	var w := 0.05
+	var h := 0.026
+	var p: Vector3
+	if pistol and rear != Vector3.INF:
+		# pistols: a small screen projected flat against the back of the slide, under the rear sight,
+		# so it sits in plain view below the sight picture instead of floating over it
+		w = 0.032
+		h = 0.0165
+		p = rear + Vector3(0, -0.0105 - h * 0.5, 0.007)
+		emit = p + Vector3(0, h * 0.5 + 0.003, -0.006)
+	else:
+		# rifles: down and to the left of the sight line, close enough to stay fully on screen in ADS
+		# (about 17 degrees left, 9 degrees down from the eye)
+		p = eye + Vector3(-0.054, -0.029, -0.17)
 	var to_eye := eye - p
 	var b := Basis.looking_at(-to_eye.normalized(), Vector3.UP)
 	root.transform = Transform3D(b, p)
-	var w := 0.058 if not pistol else 0.05
-	var h := 0.03 if not pistol else 0.026
+	root.set_meta("w", w)
+	var ls := w / 0.058          # label scale
 	var q := QuadMesh.new()
 	q.size = Vector2(w, h)
 	var pm := ShaderMaterial.new()
@@ -896,9 +922,9 @@ static func _ammo_holo(gm: Dictionary, eye: Vector3, pistol: bool) -> Node3D:
 	num.name = "num"
 	num.text = "30"
 	num.font_size = 64
-	num.pixel_size = 0.00021
+	num.pixel_size = 0.00021 * ls
 	num.outline_size = 10
-	num.outline_modulate = Color(0.0, 0.5, 0.6, 0.35)
+	num.outline_modulate = Color(0.0, 0.05, 0.08, 0.85)
 	num.modulate = Color(0.45, 1.0, 1.0)
 	num.shaded = false
 	num.double_sided = true
@@ -911,7 +937,9 @@ static func _ammo_holo(gm: Dictionary, eye: Vector3, pistol: bool) -> Node3D:
 	cap.name = "cap"
 	cap.text = "/30"
 	cap.font_size = 32
-	cap.pixel_size = 0.00021
+	cap.pixel_size = 0.00021 * ls
+	cap.outline_size = 8
+	cap.outline_modulate = Color(0.0, 0.05, 0.08, 0.85)
 	cap.modulate = Color(0.45, 1.0, 1.0, 0.6)
 	cap.shaded = false
 	cap.double_sided = true
@@ -995,7 +1023,8 @@ static func update_holo(holo: Node3D, n: int, mag: int, reloading: bool, glitch:
 		if res.text != rt:
 			res.text = rt
 		res.modulate = Color(col.r, col.g, col.b, 0.45 * vis * fade) if reserve > 0 else Color(1.0, 0.3, 0.4, 0.7 * vis * fade)
-	num.position.x = -0.024 + (randf() - 0.5) * 0.006 * glitch
+	var hw2: float = float(holo.get_meta("w", 0.058))
+	num.position.x = -hw2 * 0.42 + (randf() - 0.5) * 0.1 * hw2 * glitch
 	var pm := panel.material_override as ShaderMaterial
 	pm.set_shader_parameter("frac", frac if not reloading else 0.0)
 	pm.set_shader_parameter("segs", float(mini(mag, 40)))

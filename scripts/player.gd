@@ -255,7 +255,7 @@ const HIP_ROT := Vector3(0.0, 0.075, -0.035)   # slight inward cant at the hip s
 const PISTOL_HIP := Vector3(0.125, -0.125, -0.36)
 const ADS_Z := -0.17
 const VM_SCALE := 1.0
-const JET_BOOST := 10.5
+const JET_BOOST := 7.6
 const JET_THRUST := 31.0
 const WALLRUN_TIME := 1.8
 
@@ -354,6 +354,14 @@ func setup(m: Node, spawn: Vector3, face_yaw: float) -> void:
 	rim.light_color = Color(0.75, 0.9, 1.0)
 	rim.light_cull_mask = 2
 	cam.add_child(rim)
+	if not Game.is_day:
+		# at night these were blinding next to the dim street light: keep the shape, lose the glare
+		fill.light_energy = 0.45
+		fill.light_specular = 0.45
+		key.light_energy = 0.5
+		key.light_specular = 0.55
+		rim.light_energy = 0.35
+		rim.light_specular = 0.6
 	pos = global_position
 	if OS.get_name() != "Android" and not Game.autotest and not Game.shots:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -600,11 +608,11 @@ func _move(dt: float, st: Dictionary) -> void:
 					crouching = false
 				elif fuel >= 20.0 and not burnout and bool(armor_d.get("jet", true)):
 					# jetpack boost on the second jump
-					velocity.y = minf(maxf(velocity.y, 0.0) + JET_BOOST, 12.0)
+					velocity.y = minf(maxf(velocity.y, 0.0) + JET_BOOST, 8.4)
 					var push := dir * 2.5
 					velocity.x += push.x
 					velocity.z += push.z
-					fuel = maxf(0.0, fuel - 22.0)
+					fuel = maxf(0.0, fuel - 25.0)
 					if fuel <= 0.0:
 						burnout = true
 					fuel_delay = 1.2
@@ -612,9 +620,9 @@ func _move(dt: float, st: Dictionary) -> void:
 					Game.sfx("jet", -4.0, randf_range(0.95, 1.05))
 					if match_ref.hud != null:
 						match_ref.hud.shake = maxf(match_ref.hud.shake, 0.15)
-			if not on_floor and boosted_air and not burnout and Input.is_action_pressed("jump") and fuel > 0.0 and velocity.y < 8.5:
-				velocity.y = minf(velocity.y + JET_THRUST * dt, 8.5)
-				fuel = maxf(0.0, fuel - 34.0 * dt)
+			if not on_floor and boosted_air and not burnout and Input.is_action_pressed("jump") and fuel > 0.0 and velocity.y < 6.0:
+				velocity.y = minf(velocity.y + JET_THRUST * dt, 6.0)
+				fuel = maxf(0.0, fuel - 70.0 * dt)      # held thrust burns the meter in about a second
 				if fuel <= 0.0:
 					burnout = true
 					Game.sfx("ui_back", -6.0, 0.7)
@@ -630,7 +638,7 @@ func _move(dt: float, st: Dictionary) -> void:
 	var target_roll := 0.0
 	if wallrunning:
 		var side := signf(wall_n.dot(transform.basis.x))
-		target_roll = side * 0.16
+		target_roll = -side * 0.16       # lean away from the wall, head tipped toward open air
 	roll = lerpf(roll, target_roll, clampf(dt * 8.0, 0.0, 1.0))
 	var h := 1.0 if crouching else 1.62
 	cam_h = lerpf(cam_h, h, clampf(dt * 12.0, 0.0, 1.0))
@@ -1031,7 +1039,7 @@ func _update_counter() -> void:
 	if c == null:
 		return
 	var mag := int(weapons_st[cur]["mag"])
-	GunModel.update_holo(c as Node3D, int(ammo[cur]), mag, reload_t > 0.0, emp_amt(), lerpf(1.0, 0.55, ads_amt), int(reserve[cur]))
+	GunModel.update_holo(c as Node3D, int(ammo[cur]), mag, reload_t > 0.0, emp_amt(), lerpf(1.0, 0.85, ads_amt), int(reserve[cur]))
 	var lens = scope_quads[cur] if cur < scope_quads.size() else null
 	if lens != null:
 		var lm := (lens as MeshInstance3D).material_override as ShaderMaterial
