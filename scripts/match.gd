@@ -205,7 +205,7 @@ func _environment() -> void:
 		env.fog_light_color = Color(0.62, 0.68, 0.76) if not mountain else Color(0.8, 0.85, 0.92)
 		# less flat fill, more sun: shadows and form read instead of a grey wash
 		env.ambient_light_color = Color(0.58, 0.64, 0.76)
-		env.ambient_light_energy = 0.72
+		env.ambient_light_energy = 0.85
 		env.tonemap_exposure = 1.08 if not mountain else 0.85
 		env.glow_intensity = 0.3
 		env.glow_hdr_threshold = 1.2
@@ -254,7 +254,7 @@ func _environment() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_white = 6.0
+	env.tonemap_white = 3.5
 	env.fog_enabled = true
 	env.fog_sky_affect = 0.2
 	env.fog_aerial_perspective = 0.45       # distant blocks pick up the sky colour instead of flat grey

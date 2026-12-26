@@ -78,8 +78,10 @@ void sky() {
 	// sun: a hard disc, a tight glow and a wide warm bloom
 	float sd = dot(d, normalize(LIGHT0_DIRECTION));
 	if (LIGHT0_ENABLED) {
-		vec3 lc = LIGHT0_COLOR * LIGHT0_ENERGY;
-		c += lc * (smoothstep(0.9994, 0.9997, sd) * 18.0 * (1.0 - night * 0.85) + pow(max(sd, 0.0), 220.0) * 1.2 + pow(max(sd, 0.0), 9.0) * 0.18);
+		// energy is clamped: renderers disagree on its units, and the wide glow would wash out the whole sky
+		vec3 lc = LIGHT0_COLOR * clamp(LIGHT0_ENERGY, 0.0, 1.6);
+		c += lc * (smoothstep(0.9994, 0.9997, sd) * mix(12.0, 1.6, night) + pow(max(sd, 0.0), 220.0) * mix(1.0, 0.25, night)
+			+ pow(max(sd, 0.0), 12.0) * mix(0.14, 0.015, night));
 	}
 	// high thin cirrus streaks, stretched along one direction
 	if (up > 0.02) {
