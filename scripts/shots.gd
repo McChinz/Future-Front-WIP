@@ -157,7 +157,8 @@ func run() -> void:
 	Game.set_att("m4", "siderail", "peq")
 	Game.set_att("m4", "grip", "ergogrip")
 	if not "--full-shots" in OS.get_cmdline_user_args():
-		await _newguns_session()
+		await _look_session(1)
+		await _look_session(0)
 		if "--fights" in OS.get_cmdline_user_args():
 			await _fight_gifs()          # quick pass: only what this update changed (older shots stay in the repo)
 		print("SHOTS DONE")
@@ -525,6 +526,43 @@ func _fight_gif(gname: String, map_id: int, day: int, wx: int, gid: String, att_
 
 
 ## Domination: flags from above and from the ground, the HUD strip while capturing, and the tower stairs.
+## Visual pass check: street level and rooftop views of the city by day (1) or night (0).
+func _look_session(day: int) -> void:
+	main_ref.force_map = 0
+	main_ref.force_day = day
+	main_ref.force_weather = 1
+	main_ref.start_match()
+	await _wait(4.0)
+	var m = main_ref.match_node
+	var p: PlayerController = m.player
+	var city = m.city
+	var s: float = float(city.size)
+	var tag := "day" if day == 1 else "night"
+	# first person on a street
+	p.global_position = Vector3(-14.0, 0.2, s * 0.5 + 3.0)
+	p.velocity = Vector3.ZERO
+	p.yaw = -PI * 0.5
+	p.pitch = 0.06
+	await _settle(p, false)
+	await _wait(0.4)
+	await _snap("28_look_%s_fp" % tag)
+	p.vm_root.visible = false
+	var c := _free_cam(m)
+	var net: RoadNet = city.net
+	var spots: Array = [Vector2(s * 0.3, s * 0.4), Vector2(s * 0.55, s * 0.62), Vector2(s * 0.7, s * 0.3)]
+	var k := 0
+	for sp: Vector2 in spots:
+		var nd: int = city.nearest_node(Vector3(sp.x, 0, sp.y))
+		var np: Vector3 = net.pts[nd]
+		await _cam_snap(c, np + Vector3(6.0, 1.7, 5.0), np + Vector3(-30.0, 5.0, -24.0), "28_look_%s_street_%d" % [tag, k])
+		await _cam_snap(c, np + Vector3(0.0, 3.0, 0.0), np + Vector3(25.0, 12.0, 0.0), "28_look_%s_facade_%d" % [tag, k])
+		k += 1
+	await _cam_snap(c, Vector3(s * 0.2, 55.0, s * 0.2), Vector3(s * 0.55, 0.0, s * 0.55), "28_look_%s_wide" % tag)
+	await _cam_snap(c, Vector3(-40.0, 12.0, s * 0.3), Vector3(-10.0, 4.0, s * 0.55), "28_look_%s_woods" % tag)
+	p.vm_root.visible = true
+	main_ref.force_day = 1
+
+
 ## The newest guns, at the hip and aimed, with one of their own parts fitted on the second shot.
 func _newguns_session() -> void:
 	main_ref.force_map = 0

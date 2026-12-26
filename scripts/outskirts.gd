@@ -134,13 +134,20 @@ func add_roads(lp: Array) -> void:
 
 
 # ------------------------------------------------------------------ ground meshes
-func ground(city_mat: StandardMaterial3D) -> void:
+func ground(city_mat: Material) -> void:
 	var s: float = city.size
-	city_mat.vertex_color_is_srgb = true
+	if city_mat is StandardMaterial3D:
+		(city_mat as StandardMaterial3D).vertex_color_is_srgb = true
 	var net: RoadNet = city.net
 	net.terrain_mesh(city.root, city_mat, city._ground_col, func(x: float, _z: float) -> bool: return x < 0.0 or x > s)
-	var wm := (Game.mat("grass", Color(0.25, 0.37, 0.17), 4.0, 1.0) as StandardMaterial3D).duplicate() as StandardMaterial3D
-	wm.albedo_color = Color(0.5, 0.6, 0.34)      # forest floor (set on the material: vertex tints wash out on some GPUs)
+	var wm: Material
+	if Game.textures.has("ground_grass"):
+		wm = Look.terrain_material(1.0, Color(0.85, 0.95, 0.8))     # forest floor: grass, dirt on the slopes
+		city.wet_mats.append([wm, 0.0, Color.WHITE, 0.0])
+	else:
+		var wsm := (Game.mat("grass", Color(0.25, 0.37, 0.17), 4.0, 1.0) as StandardMaterial3D).duplicate() as StandardMaterial3D
+		wsm.albedo_color = Color(0.5, 0.6, 0.34)
+		wm = wsm
 	var nz: FastNoiseLite = city._noise
 	net.terrain_mesh(city.root, wm, func(x: float, z: float, _h: float, n: Vector3) -> Color: return woods_col(nz, x, z, n), func(x: float, _z: float) -> bool: return x >= 0.0)
 	# sand: soft noise ripples, no paving lines

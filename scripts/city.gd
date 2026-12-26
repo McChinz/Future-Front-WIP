@@ -1576,8 +1576,8 @@ func build(parent: Node3D, seed_value: int) -> void:
 	Foliage.reset()
 	wet_mats.clear()
 	_path_nodes.clear()
-	var asphalt := Game.mat("asphalt", Color(0.22, 0.22, 0.23), 6.0, 0.42, Color(0.55, 0.55, 0.62))
-	asphalt.metallic = 0.25
+	var asphalt := Game.mat("asphalt", Color(0.2, 0.2, 0.21), 7.0, 0.72, Color(0.92, 0.92, 0.95))
+	asphalt.metallic = 0.0
 	var sidewalk := Game.mat("sidewalk", Color(0.6, 0.59, 0.56), 4.0, 0.9)
 	var concrete := Game.mat("concrete", Color(0.55, 0.54, 0.52), 4.0, 0.9)
 	var grass := Game.mat("grass", Color(0.25, 0.37, 0.17), 4.0, 1.0)
@@ -1588,6 +1588,9 @@ func build(parent: Node3D, seed_value: int) -> void:
 		Game.mat("facade_3", Color(0.3, 0.36, 0.42), 8.0, 0.35),
 		Game.mat("facade_4", Color(0.66, 0.58, 0.45), 8.0, 0.85),
 		Game.mat("facade_5", Color(0.36, 0.33, 0.31), 8.0, 0.85),
+		Game.mat("facade_6", Color(0.58, 0.57, 0.55), 8.0, 0.9),
+		Game.mat("facade_7", Color(0.2, 0.21, 0.24), 8.0, 0.5),
+		Game.mat("facade_8", Color(0.8, 0.73, 0.62), 8.0, 0.9),
 	]
 	# deep backdrop ground far below (horizon fill beyond the walls)
 	box(Vector3(size * 0.5, -12.5, size * 0.5), Vector3(size + 600.0, 1.0, size + 600.0), concrete, false, 0.0, false)
@@ -1998,8 +2001,14 @@ func _lot_foot(lot: Array, col: Color) -> void:
 
 # ------------------------------------------------------------------ ground + road surfaces
 func _ground(sidewalk: Material, asphalt: Material, grass: Material) -> void:
-	var tm := (sidewalk as StandardMaterial3D).duplicate() as StandardMaterial3D
-	tm.vertex_color_use_as_albedo = true
+	# textured ground: paving on the flats, grass and worn dirt on the banks (falls back if no textures)
+	var tm: Material
+	if Game.textures.has("ground_paving"):
+		tm = Look.terrain_material()
+	else:
+		var tsm := (sidewalk as StandardMaterial3D).duplicate() as StandardMaterial3D
+		tsm.vertex_color_use_as_albedo = true
+		tm = tsm
 	var am := (asphalt as StandardMaterial3D).duplicate() as StandardMaterial3D
 	var sw := (sidewalk as StandardMaterial3D).duplicate() as StandardMaterial3D
 	# streets: smoothed, trimmed at junctions, joined by kerbed junction plates, raised sidewalks + dressing
@@ -2010,8 +2019,12 @@ func _ground(sidewalk: Material, asphalt: Material, grass: Material) -> void:
 	# cut the ground under every road surface so no terrain pokes through, then mesh it
 	streets.carve()
 	outskirts.ground(tm)          # city ground, woods floor, beach and sea bed
-	for wm: StandardMaterial3D in [tm, am, sw]:
-		wet_mats.append([wm, wm.roughness, wm.albedo_color, 0.55 if wm == tm else 0.06])
+	if tm is StandardMaterial3D:
+		wet_mats.append([tm, (tm as StandardMaterial3D).roughness, (tm as StandardMaterial3D).albedo_color, 0.55])
+	else:
+		wet_mats.append([tm, 0.0, Color.WHITE, 0.0])
+	for wm: StandardMaterial3D in [am, sw]:
+		wet_mats.append([wm, wm.roughness, wm.albedo_color, 0.06])
 	var path_m := Game.flat_mat(Color(0.42, 0.38, 0.34), 0.9)
 	net.ribbon(root, [RoadNet.KIND_PATH], 0.0, 0.1, path_m)
 	net.ribbon(root, [RoadNet.KIND_PATH], 0.45, 0.09, Game.flat_mat(Color(0.58, 0.56, 0.52), 0.9))   # paver edging

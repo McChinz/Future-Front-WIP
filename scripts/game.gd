@@ -126,7 +126,30 @@ func request_file_access() -> void:
 		OS.request_permissions()
 
 
+## World textures that ship inside the APK. They replace the data pack's older versions, so the
+## world looks the same whatever pack is installed.
+const BUILTIN_TEX := ["asphalt", "asphalt_n", "ground_dirt", "ground_dirt_n", "ground_grass", "ground_grass_n", "ground_paving", "ground_paving_n",
+	"facade_1", "facade_2", "facade_3", "facade_4", "facade_5", "facade_6", "facade_7", "facade_8"]
+
+
 func reload_pack() -> void:
+	_reload_pack()
+	for key: String in BUILTIN_TEX:
+		_builtin_tex(key)
+		if key.begins_with("facade_"):
+			_builtin_tex(key + "_n")
+			_builtin_tex(key + "_e")
+
+
+func _builtin_tex(key: String) -> void:
+	var path := "res://textures/%s.png" % key
+	if ResourceLoader.exists(path):
+		var t := load(path) as Texture2D
+		if t != null:
+			textures[key] = t
+
+
+func _reload_pack() -> void:
 	textures.clear()
 	sounds.clear()
 	_mat_cache.clear()

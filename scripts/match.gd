@@ -32,6 +32,7 @@ var weather: Node3D
 var _env: Environment
 var _sun: DirectionalLight3D
 var _psm: ProceduralSkyMaterial
+var _skym: ShaderMaterial
 const DIFF_ACC := [0.16, 0.24, 0.32, 0.41]
 const DIFF_REACT := [0.9, 0.62, 0.45, 0.32]
 const DIFF_PDMG := [0.5, 0.72, 0.9, 1.0]
@@ -199,15 +200,16 @@ func _environment() -> void:
 		psm.sky_top_color = Color(0.22, 0.42, 0.78) if not mountain else Color(0.25, 0.5, 0.9)
 		psm.sky_horizon_color = Color(0.68, 0.74, 0.82) if mood != 2 else Color(0.85, 0.7, 0.55)
 		sun.light_color = Color(1.0, 0.96, 0.88)
-		sun.light_energy = 1.45 if not mountain else 1.15
+		sun.light_energy = 1.75 if not mountain else 1.3
 		sun.rotation_degrees = Vector3(-52, 35 + mood * 40, 0)
 		env.fog_light_color = Color(0.62, 0.68, 0.76) if not mountain else Color(0.8, 0.85, 0.92)
-		env.ambient_light_color = Color(0.62, 0.66, 0.74)
-		env.ambient_light_energy = 0.75
-		env.tonemap_exposure = 1.0 if not mountain else 0.82
-		env.glow_intensity = 0.35
-		env.glow_hdr_threshold = 1.0
-		env.fog_density = 0.0028 if not mountain else 0.004
+		# less flat fill, more sun: shadows and form read instead of a grey wash
+		env.ambient_light_color = Color(0.55, 0.62, 0.76)
+		env.ambient_light_energy = 0.55
+		env.tonemap_exposure = 0.95 if not mountain else 0.8
+		env.glow_intensity = 0.3
+		env.glow_hdr_threshold = 1.2
+		env.fog_density = 0.0017 if not mountain else 0.0032
 	else:
 		if mood == 0:      # neon night
 			psm.sky_top_color = Color(0.02, 0.015, 0.05)
@@ -246,19 +248,22 @@ func _environment() -> void:
 	psm.ground_bottom_color = Color(0.02, 0.02, 0.03) if not is_day else Color(0.3, 0.3, 0.32)
 	psm.sun_angle_max = 2.0 if not is_day else 20.0
 	psm.sky_energy_multiplier = 1.0
-	sky.sky_material = psm
+	_skym = Look.sky_material(not is_day)
+	sky.sky_material = _skym
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_white = 6.0
 	env.fog_enabled = true
-	env.fog_sky_affect = 0.25
+	env.fog_sky_affect = 0.2
+	env.fog_aerial_perspective = 0.45       # distant blocks pick up the sky colour instead of flat grey
 	env.glow_enabled = true
 	env.glow_strength = 1.1
 	env.glow_bloom = 0.04 if (is_day or mountain) else 0.0
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.1 if not is_day else 1.05
-	env.adjustment_saturation = 1.15 if not is_day else 1.05
+	env.adjustment_contrast = 1.1 if not is_day else 1.08
+	env.adjustment_saturation = 1.15 if not is_day else 1.12
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -673,6 +678,7 @@ func _place_street_lights() -> void:
 
 func _physics_process(dt: float) -> void:
 	elapsed += dt
+	Look.sync_sky(_skym, _psm, float(weather.cloud) if weather != null else 0.0)
 	sound_budget = 4
 	street_light_t -= dt
 	if street_light_t <= 0.0:
