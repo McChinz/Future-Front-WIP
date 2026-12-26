@@ -78,6 +78,8 @@ func start_match() -> void:
 	if menu != null:
 		menu.queue_free()
 		menu = null
+	if match_node != null and is_instance_valid(match_node):
+		match_node.queue_free()      # never two matches (and two skies/lights) alive at once
 	match_node = MatchScript.new()
 	match_node.main_ref = self
 	match_node.force_map = force_map

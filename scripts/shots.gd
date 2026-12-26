@@ -157,8 +157,8 @@ func run() -> void:
 	Game.set_att("m4", "siderail", "peq")
 	Game.set_att("m4", "grip", "ergogrip")
 	if not "--full-shots" in OS.get_cmdline_user_args():
-		await _look_session(1)
 		await _look_session(0)
+		await _look_session(1)
 		if "--fights" in OS.get_cmdline_user_args():
 			await _fight_gifs()          # quick pass: only what this update changed (older shots stay in the repo)
 		print("SHOTS DONE")
