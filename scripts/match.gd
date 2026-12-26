@@ -200,13 +200,13 @@ func _environment() -> void:
 		psm.sky_top_color = Color(0.22, 0.42, 0.78) if not mountain else Color(0.25, 0.5, 0.9)
 		psm.sky_horizon_color = Color(0.68, 0.74, 0.82) if mood != 2 else Color(0.85, 0.7, 0.55)
 		sun.light_color = Color(1.0, 0.96, 0.88)
-		sun.light_energy = 1.75 if not mountain else 1.3
+		sun.light_energy = 1.6 if not mountain else 1.25
 		sun.rotation_degrees = Vector3(-52, 35 + mood * 40, 0)
 		env.fog_light_color = Color(0.62, 0.68, 0.76) if not mountain else Color(0.8, 0.85, 0.92)
 		# less flat fill, more sun: shadows and form read instead of a grey wash
-		env.ambient_light_color = Color(0.55, 0.62, 0.76)
-		env.ambient_light_energy = 0.55
-		env.tonemap_exposure = 0.95 if not mountain else 0.8
+		env.ambient_light_color = Color(0.58, 0.64, 0.76)
+		env.ambient_light_energy = 0.72
+		env.tonemap_exposure = 1.08 if not mountain else 0.85
 		env.glow_intensity = 0.3
 		env.glow_hdr_threshold = 1.2
 		env.fog_density = 0.0017 if not mountain else 0.0032
@@ -249,6 +249,7 @@ func _environment() -> void:
 	psm.sun_angle_max = 2.0 if not is_day else 20.0
 	psm.sky_energy_multiplier = 1.0
 	_skym = Look.sky_material(not is_day)
+	Look.sync_sky(_skym, psm, 0.0)
 	sky.sky_material = _skym
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR

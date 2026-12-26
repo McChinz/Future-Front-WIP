@@ -79,7 +79,7 @@ void sky() {
 	float sd = dot(d, normalize(LIGHT0_DIRECTION));
 	if (LIGHT0_ENABLED) {
 		vec3 lc = LIGHT0_COLOR * LIGHT0_ENERGY;
-		c += lc * (smoothstep(0.9994, 0.9997, sd) * 18.0 * (1.0 - night * 0.6) + pow(max(sd, 0.0), 220.0) * 1.2 + pow(max(sd, 0.0), 9.0) * 0.18);
+		c += lc * (smoothstep(0.9994, 0.9997, sd) * 18.0 * (1.0 - night * 0.85) + pow(max(sd, 0.0), 220.0) * 1.2 + pow(max(sd, 0.0), 9.0) * 0.18);
 	}
 	// high thin cirrus streaks, stretched along one direction
 	if (up > 0.02) {
@@ -117,7 +117,7 @@ static func terrain_material(grass_bias: float = 0.0, tint: Color = Color.WHITE)
 			m.set_shader_parameter(str(pair[0]) + "_t", Game.textures[pair[1]])
 		if Game.textures.has(str(pair[1]) + "_n"):
 			m.set_shader_parameter(str(pair[0]) + "_n", Game.textures[str(pair[1]) + "_n"])
-	m.set_shader_parameter("bright", 1.35 if Game.is_day else 0.85)
+	m.set_shader_parameter("bright", 1.12 if Game.is_day else 0.8)
 	m.set_shader_parameter("grass_bias", grass_bias)
 	m.set_shader_parameter("grass_tint", Vector3(tint.r, tint.g, tint.b))
 	return m

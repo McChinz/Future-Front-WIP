@@ -246,7 +246,7 @@ S = 1024
 n1 = tile_noise(S, 60, 5, 1); n2 = tile_noise(S, 8, 3, 2)
 agg = rng.random((S, S)); agg = (agg > 0.86) * agg
 v = 0.5 * n1 + 0.3 * n2 + 0.25 * agg
-asph = np.array([0.17, 0.17, 0.18])[None, None, :] * (0.7 + 0.6 * v)[..., None]
+asph = np.array([0.25, 0.25, 0.26])[None, None, :] * (0.7 + 0.6 * v)[..., None]
 hgt = v * 0.5
 patch = np.zeros((S, S))
 for _ in range(5):                                    # repair patches: darker, smoother rectangles
